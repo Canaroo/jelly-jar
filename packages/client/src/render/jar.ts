@@ -648,15 +648,30 @@ export class JarView extends Container {
           }
         }
 
+        // A landed pill's two halves share every effect and squash around one shared point
+        // (the pill's bottom-centre), so they always move as one piece and the seam never steps.
+        let pair: { fxKey: number; alt: number; fxX: number; ax: number; ay: number } | null = null;
+        if (cell.kind !== 'jelly' && cell.link && !isClearing) {
+          const l = cell.link;
+          if (l === 'R') pair = { fxKey: key, alt: key + 1, fxX: x, ax: 1, ay: 1 };
+          else if (l === 'L') pair = { fxKey: key - 1, alt: key, fxX: x - 1, ax: 0, ay: 1 };
+          else if (l === 'U') pair = { fxKey: key, alt: key + W, fxX: x, ax: 0.5, ay: 1 };
+          else pair = { fxKey: key - W, alt: key, fxX: x, ax: 0.5, ay: 2 };
+        }
+        const fxKey = pair ? pair.fxKey : key;
+        const fxAlt = pair ? pair.alt : key;
+        const fxX = pair ? pair.fxX : x;
+
         if (isClearing) {
           sx = sy = swell;
           ay = 0.5;
           rot = Math.sin(t * 50 + key) * 0.06 * cp;
         } else {
-          const st = this.squash.get(key);
+          const sqKey = this.squash.has(fxKey) ? fxKey : fxAlt;
+          const st = this.squash.get(sqKey);
           if (st !== undefined) {
             const a = t - st;
-            if (a > 0.25) this.squash.delete(key);
+            if (a > 0.25) this.squash.delete(sqKey);
             else {
               const s = a < 0.05 ? T.squash * (a / 0.05) : T.squash * Math.exp(-(a - 0.05) * 22) * Math.cos((a - 0.05) * 38);
               sy *= 1 - s;
@@ -666,17 +681,18 @@ export class JarView extends Container {
         }
 
         // E: ripple from a nearby lock; K: curtain call bounce on a cleared jar
-        const rp = this.ripple.get(key);
+        const rpKey = this.ripple.has(fxKey) ? fxKey : fxAlt;
+        const rp = this.ripple.get(rpKey);
         if (rp && !isClearing) {
           const a = t - rp.at;
-          if (a > 0.6) this.ripple.delete(key);
+          if (a > 0.6) this.ripple.delete(rpKey);
           else if (a > 0) {
             const w = rp.amp * Math.sin(a * 32) * Math.exp(-a * 8);
             sx *= 1 + w;
             sy *= 1 - w * 1.2;
           }
         }
-        const cu = t - this.curtainAt - x * 0.06;
+        const cu = t - this.curtainAt - fxX * 0.06;
         if (cu > 0 && cu < 1.4) {
           const ph = cu % 0.7;
           if (ph < 0.08) {
@@ -688,7 +704,7 @@ export class JarView extends Container {
             dy -= h * c * 0.45;
             sy *= 1 + h * 0.1;
             sx *= 1 - h * 0.06;
-            rot += Math.sin(((ph - 0.08) / 0.38) * Math.PI * 2) * 0.12 * (x % 2 ? 1 : -1);
+            rot += Math.sin(((ph - 0.08) / 0.38) * Math.PI * 2) * 0.12 * (fxX % 2 ? 1 : -1);
           } else if (ph < 0.54) {
             const s = Math.sin(((ph - 0.46) / 0.08) * Math.PI);
             sy *= 1 - 0.2 * s;
@@ -785,7 +801,7 @@ export class JarView extends Container {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           drawJelly(g, cell.color, c, t, isClearing ? flash : 0, mood, key, look);
         } else {
-          placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
+          placeUnit(g, px + dx, py + dy, c, sx, sy, rot, pair ? pair.ax : 0.5, pair ? pair.ay : ay);
           drawHalf(g, cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage);
           // C: a shine sweeps across as it sets
           const sh = this.shine.get(key);
@@ -924,30 +940,34 @@ export class JarView extends Container {
       let gsy = spawnScale * (1 - Math.abs(lean) * 0.08) * (1 + 0.1 * bump) * (1 - 0.2 * splat);
       const gox = this.bumpDir * c * 0.1 * Math.max(0, bump);
       const goy = (pairH / 2) * (1 - gsy / spawnScale); // keep its bottom on the floor while it squashes
-      const group = mat(gsx, gsy, lean * 0.14, mx + gox, my + goy);
+      // the idle wiggle turns the whole pill (never each half on its own, which would step the seam)
       const wig = Math.sin(t * 7) * 0.025;
+      const group = mat(gsx, gsy, lean * 0.14 + wig, mx + gox, my + goy);
       cellsNow.forEach((h, i) => {
         const v = this.vis![i];
         if (v.y > VISIBLE_H - 0.5) return;
         if (flying) {
           // hop: out of the Next box on an arc, growing to full size, a little spin on the way
+          // the whole pill flies as one piece (one transform), so the halves never tilt apart
           const ng = this.nextGeom;
           const e = Math.min(1, easeOutBack(fa));
-          const fx0 = ng.px + i * ng.pc + ng.pc / 2;
+          const fx0 = ng.px + ng.pc;
           const fy0 = ng.py + ng.pc / 2;
-          const fx1 = (this.px(v.x) + c / 2) * this.stretch; // the jar layer is stretched sideways; this layer is not
-          const fy1 = this.py(v.y) + c / 2;
+          const fx1 = mx * this.stretch; // the jar layer is stretched sideways; this layer is not
+          const fy1 = my;
           const cx = fx0 + (fx1 - fx0) * e;
           const cy = fy0 + (fy1 - fy0) * fa * fa - Math.sin(Math.PI * fa) * c * 0.7;
           const sc = ng.pc / c + (1 - ng.pc / c) * e;
           const squish = 1 + 0.18 * Math.sin(Math.PI * fa);
           const wide = 1 + (this.stretch - 1) * e;
-          placeUnit(flyG, cx - c / 2, cy - c / 2, c, (sc * wide) / squish, sc * squish, wig + Math.sin(Math.PI * 2 * fa) * 0.25, 0.5, 0.5);
+          const fly = mat((sc * wide) / squish, sc * squish, wig + Math.sin(Math.PI * 2 * fa) * 0.25, cx, cy);
+          const m = mul(fly, mul(mat(1, 1, swing, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2]));
+          flyG.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
           drawHalf(flyG, h.color, h.link, c);
           flyG.resetTransform();
           return;
         }
-        const local = mul(mat(1, 1, swing + wig, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2]);
+        const local = mul(mat(1, 1, swing, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2]);
         const m = mul(group, local);
         ag.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
         drawHalf(ag, h.color, h.link, c);
