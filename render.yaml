@@ -1,4 +1,4 @@
-# Render blueprint: one free web service (static game + room server). New → Blueprint, pick this repo.
+# Render blueprint: one free web service, the room server (the game is on GitHub Pages). New → Blueprint, pick this repo.
 services:
   - type: web
     name: jelly-jar

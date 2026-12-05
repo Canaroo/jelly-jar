@@ -36,15 +36,16 @@ function storeSeat(s: Seat | null): void {
 }
 
 /**
- * Where the room server is. A browser tab talks to the server it was loaded from; the app has no such
- * server, so it uses the saved address, else the one baked in at build time (the dev PC, or VITE_RELAY_URL).
+ * Where the room server is. A page served by the room server talks to it; the app and the GitHub Pages
+ * build have no server of their own, so they use the saved address, else the one baked in at build time
+ * (VITE_RELAY_URL: the hosted server, or the dev PC).
  */
 export function relayUrl(): string {
   const q = new URLSearchParams(location.search).get('server');
   if (q) return toRelayUrl(q);
   const saved = savedServer();
   if (saved) return toRelayUrl(saved);
-  if (NATIVE && __DEFAULT_RELAY__) return __DEFAULT_RELAY__;
+  if ((NATIVE || __STATIC_WEB__) && __DEFAULT_RELAY__) return __DEFAULT_RELAY__;
   return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
 }
 
@@ -59,8 +60,9 @@ export function toRelayUrl(input: string): string {
   return u.toString();
 }
 
-/** The web page served by that room server: QR codes from the app point friends' browsers here. */
+/** The web game for that room server: QR codes from the app point friends' browsers here. */
 export function webBase(relay = relayUrl()): string {
+  if (__WEB_URL__ && relay === __DEFAULT_RELAY__) return __WEB_URL__; // hosted rooms → the GitHub Pages game
   const u = new URL(relay);
   u.protocol = u.protocol === 'wss:' ? 'https:' : 'http:';
   u.pathname = '/';

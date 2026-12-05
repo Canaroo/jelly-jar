@@ -14,18 +14,21 @@ export interface Settings {
   sound: boolean;
   haptics: boolean;
   ghost: boolean;
+  /** On-screen controller buttons instead of finger-follow gestures. */
+  buttons: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'haptics' | 'ghost';
+type Toggle = 'music' | 'sound' | 'haptics' | 'ghost' | 'buttons';
 const TOGGLES: { key: Toggle; label: string }[] = [
   { key: 'music', label: 'Music' },
   { key: 'sound', label: 'Sound' },
   { key: 'haptics', label: 'Haptics' },
   { key: 'ghost', label: 'Ghost' },
+  { key: 'buttons', label: 'Buttons' },
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false, buttons: false };
 
 export function loadSettings(): Settings {
   try {

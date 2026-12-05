@@ -31,13 +31,17 @@
       <div id="specbadge" class="hidden" role="status">You're out · watching the others</div>
       <div id="netbadge" class="hidden" role="status">Reconnecting…</div>
       <div id="stagecard" class="hidden" role="status" aria-live="polite"></div>
+      <!-- "Buttons" setting: an on-screen controller under the jar (hidden otherwise, so the jar gets the room) -->
       <footer id="touchzone">
-        <div id="pad" aria-hidden="true">
-          <div class="pad-track"></div>
-          <div class="pad-knob"></div>
-          <span class="pad-l">⟳</span>
-          <span class="pad-r">⟳</span>
-          <span class="pad-hint">slide to move · tap to rotate ⟳ · flick ↓ to drop</span>
+        <div class="ctl ctl-move">
+          <button data-cmd="left" aria-label="Move left">◀</button>
+          <button data-cmd="soft" aria-label="Soft drop (hold)">▼</button>
+          <button data-cmd="right" aria-label="Move right">▶</button>
+        </div>
+        <div class="ctl ctl-act">
+          <button data-cmd="ccw" aria-label="Rotate left">⟲</button>
+          <button data-cmd="cw" aria-label="Rotate right">⟳</button>
+          <button data-cmd="hard" class="ctl-drop" aria-label="Drop">Drop</button>
         </div>
       </footer>
 

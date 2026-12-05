@@ -40,15 +40,21 @@ packages/
 
 ## Controls
 
-| Keyboard | Touch | Action |
-|---|---|---|
-| ← → / A D | drag sideways (relative, ~0.8 cell per column) | move |
-| ↑ / X / W | tap anywhere | rotate CW |
-| Z / Q | — | rotate CCW |
-| ↓ / S | drag down and hold | soft drop (10×, keeps lock delay) |
-| Space | fast downward flick | hard drop (instant lock) |
-| P / Esc | ❚❚ button | pause |
-| G | — | debug: receive a test garbage attack |
+Touch has two schemes, picked with the **Buttons** setting (menu or pause screen):
+
+| Keyboard | Touch: finger-follow (default) | Touch: Buttons | Action |
+|---|---|---|---|
+| ← → / A D | touch and slide anywhere: the Drop goes to the column under your finger | ◀ ▶ (hold to repeat) | move |
+| ↑ / X / W | quick tap anywhere | ⟳ | rotate CW |
+| Z / Q | — | ⟲ | rotate CCW |
+| ↓ / S | drag down and hold | ▼ (hold) | soft drop (10×, keeps lock delay) |
+| Space | fast, straight downward flick | Drop | hard drop (instant lock) |
+| P / Esc | ❚❚ / tap the Level box | ❚❚ / tap the Level box | pause |
+| G | — | — | debug: receive a test garbage attack |
+
+- **Finger-follow** ([input/touch.ts](packages/client/src/input/touch.ts)): the Drop centres on the column under your finger (with a little stickiness at column edges so it doesn't flicker). Lifting your finger never drops the piece, and steering pauses while the finger moves mostly downward, so a flick can't nudge it sideways. The jar uses the whole screen; there is no control strip. A one-time hint explains the gestures.
+- **Buttons** ([input/buttons.ts](packages/client/src/input/buttons.ts)): an on-screen controller row under the jar (the jar shrinks to make room). Gestures are off in this mode.
+- Each column step gives a light haptic tick. Ghost (landing preview) stays an opt-in setting.
 
 Rotate twice within 250 ms in a 1-wide gap to swap a vertical Drop's colors.
 
@@ -97,9 +103,7 @@ Presentation only. The rules and their timing are unchanged, except for a short 
 - **Touch grab cue:** while a finger holds the Drop, white corner brackets pinch around it, a faint lane shows where it will land and a hairline crosses the jar. The Drop lifts 5%. It fades out on release and changes nothing in the rules.
 - **Next preview** stands apart: a larger pill in a box with the stage's accent outline, a soft halo and a "NEXT" caption.
 - **Portrait phones:** Next, the Jelly trio and a Level/Score box share one strip above the jar, replacing the separate score bar, so the jar gets that height and therefore more width. Tap the Level/Score box to pause. Cells stretch sideways (up to 1.35×) so the jar reaches about 10px from the screen edges; the rules are unchanged.
-- **Thumb pad** below the jar, so your thumb never covers the board. Gestures still work anywhere on screen; the pad is the comfortable place for them.
-  - A knob follows your thumb, and the rail's notches slide one column per notch.
-  - Every tap is one clockwise step, wherever you tap; both ⟳ arrows flash. Keyboard Z still rotates counter-clockwise.
+- **Thumb pad** (replaced in 1.1 by finger-follow and the Buttons setting; see Controls).
   - The Drop swings round its centre on each turn, with a small "click" pop, instead of sliding into place.
 - **Backdrop:** drifting polka dots, with a pulsing red glow in danger and a gold glow on a win.
 - **New sounds:** intro blips, "Go!", a giggle when danger starts, a slide-whistle when a color is wiped out, and a rubbery boing for jar jiggles.
@@ -222,12 +226,11 @@ Each launch checks for a new version.
 Versus always needs the room server.
 Icons come from `npm run icons -w @jelly/client` (`scripts/icons.mjs`).
 
-**Hosting:** one Node service serves the game and the room server on one port (`npm start` after `npm run build`).
-WebSockets must be allowed, so a static-only host such as GitHub Pages can't run versus.
-Two ways to deploy it:
+**Hosting:** split in two (since 1.1):
 
-- **`render.yaml`:** a free Render web service built from the `Dockerfile`.
-- **`Dockerfile`:** also works on Fly.io, Railway and similar hosts.
+- **The game: GitHub Pages**, https://canaroo.github.io/jelly-jar/. `.github/workflows/pages.yml` runs the tests, builds with `JELLY_STATIC=1` (rooms use `VITE_RELAY_URL`, not the page's host) and publishes on every push to `main`. It never sleeps, so the game opens instantly.
+- **The rooms: Render** (`render.yaml` + `Dockerfile`), wss://jelly-jar.onrender.com/ws. Free tier: it sleeps after 15 idle minutes and takes about a minute to wake, so only a friend match waits. Every other address there redirects to the Pages game (`WEB_URL`), so old links and installs land on the new site.
+- **Self-hosting:** `npm run serve` (or the server without `WEB_URL`) still serves the game and rooms on one port.
 
 The site must be on HTTPS for the install prompt and offline support; these hosts provide it.
 

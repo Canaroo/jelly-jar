@@ -3,10 +3,12 @@ import { FPS, Game, Rng, W, dropCells, type Cmd, type Color, type GameEvent } fr
 import { encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
+import { toast } from './ui/toast';
 import { App as NativeApp } from '@capacitor/app';
 import { JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
 import { Touch } from './input/touch';
+import { Buttons } from './input/buttons';
 import { audio } from './audio/audio';
 import { haptic, setHaptics } from './haptics';
 import { installTunePanel } from './dev/tunePanel';
@@ -63,6 +65,9 @@ portrait.addEventListener('change', relayout);
 relayout();
 
 let settings: Settings = loadSettings();
+/** Input wanted on (a round is live); the touch objects exist once `inputReady`. */
+let inputOn = false;
+let inputReady = false;
 let game: Game | null = null;
 let paused = true;
 let acc = 0;
@@ -80,6 +85,12 @@ function applySettings(s: Settings): void {
   audio.setMusicOn(s.music);
   audio.setSfxOn(s.sound);
   setHaptics(s.haptics);
+  // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
+  if (document.body.classList.contains('buttons') !== s.buttons) {
+    document.body.classList.toggle('buttons', s.buttons);
+    relayout();
+  }
+  if (inputReady) setInputEnabled(inputOn);
 }
 applySettings(settings);
 onTune(() => audio.applyVolumes());
@@ -140,40 +151,33 @@ function stage(id: string): void {
 
 // internal testing only: never part of a production build
 if (import.meta.env.DEV) installTunePanel({ stage, garbage: sendTestGarbage, nextTheme: () => startLevel(Math.min(LAST_LEVEL, (game?.level ?? settings.level - 1) + 1)) });
-const touch = new Touch(appEl, () => jar.cell * jar.stretch);
+/** Gestures steer by the column under the finger: where the jar's columns are on screen right now. */
+const touch = new Touch(appEl, () => {
+  const width = jar.cell * jar.stretch;
+  return { left: arena.getBoundingClientRect().left + jar.x, width };
+});
+const buttons = new Buttons(document.getElementById('touchzone')!);
+inputReady = true;
+setInputEnabled(false);
 
-// --- thumb pad feedback (purely visual; gestures work anywhere on screen)
-const pad = document.getElementById('pad')!;
-const padL = pad.querySelector<HTMLElement>('.pad-l')!;
-const padR = pad.querySelector<HTMLElement>('.pad-r')!;
-let tickTimer = 0;
-touch.onStep = () => {
-  pad.classList.add('tick');
-  clearTimeout(tickTimer);
-  tickTimer = window.setTimeout(() => pad.classList.remove('tick'), 50);
-};
-touch.onTap = () => {
-  for (const el of [padL, padR]) {
-    el.classList.remove('flash');
-    void el.offsetWidth;
-    el.classList.add('flash');
+/** First round on a touchscreen with gestures: say how they work, once. */
+function controlsHint(): void {
+  if (settings.buttons || !matchMedia('(pointer: coarse)').matches) return;
+  try {
+    if (localStorage.getItem('jellyjar.hint.follow')) return;
+    localStorage.setItem('jellyjar.hint.follow', '1');
+  } catch {
+    return;
   }
-  setTimeout(() => [padL, padR].forEach((el) => el.classList.remove('flash')), 170);
-};
-function updatePad(): void {
-  const f = paused ? null : touch.finger;
-  pad.classList.toggle('active', !!f);
-  pad.style.setProperty('--step', `${Math.max(8, jar.cell * jar.stretch * 0.8)}px`);
-  if (!f) return;
-  const r = pad.getBoundingClientRect();
-  const x = Math.min(r.width - 22, Math.max(22, f.x - r.left));
-  pad.style.setProperty('--knob', `${x}px`);
-  pad.style.setProperty('--track-shift', `${f.x - f.x0}px`);
+  toast('Slide to steer · tap to rotate · flick down to drop', 6);
 }
 
 function setInputEnabled(on: boolean): void {
+  inputOn = on;
   keyboard.enabled = on;
-  touch.enabled = on;
+  // one touch scheme at a time: the on-screen buttons, or finger-follow gestures anywhere
+  touch.enabled = on && !settings.buttons;
+  buttons.enabled = on && settings.buttons;
 }
 
 function startLevel(level: number): void {
@@ -192,6 +196,7 @@ function startLevel(level: number): void {
   }
   introPending = true;
   setMood(null);
+  controlsHint();
   paused = false;
   acc = 0;
   setInputEnabled(true);
@@ -353,6 +358,7 @@ app.ticker.add((ticker) => {
     // let the Jellies pop in; swallow any early input
     keyboard.tick();
     touch.tick();
+    buttons.tick();
   }
   if (game && !paused && introPending && !inIntro) {
     introPending = false;
@@ -364,9 +370,9 @@ app.ticker.add((ticker) => {
     acc += dt;
     while (acc >= STEP_MS && game && !paused) {
       acc -= STEP_MS;
-      const cmds = [...injected, ...keyboard.tick(), ...touch.tick()];
+      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(game.active)];
       injected = [];
-      onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft }));
+      onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft }));
     }
     const danger = game.dangerous;
     audio.setIntense(danger || game.jellies < 4);
@@ -376,7 +382,6 @@ app.ticker.add((ticker) => {
   }
 
   if (mode === 'versus' && game && room?.phase === 'playing') sendSnapshot(game);
-  updatePad();
 
   // keep rendering after win/lose so the celebration / grins play out
   if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing });

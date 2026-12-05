@@ -49,8 +49,11 @@ function relay(): Plugin {
 
   export default defineConfig(({ mode }) => {
     // .env files aren't in process.env while the config runs; a shell variable still wins
-    const relayUrl = process.env.VITE_RELAY_URL || loadEnv(mode, process.cwd(), 'VITE_').VITE_RELAY_URL;
+    const env = { ...loadEnv(mode, process.cwd(), 'VITE_'), ...process.env };
+    const relayUrl = env.VITE_RELAY_URL;
     return {
+    // relative paths: the same build works at a site's root (local server) or in a folder (GitHub Pages /jelly-jar/)
+    base: './',
     plugins: [relay(), versionFiles()],
     // list of every built file: the service worker caches all of them for offline play
     build: { manifest: 'asset-manifest.json' },
@@ -60,6 +63,10 @@ function relay(): Plugin {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
       __LAN_HOST__: JSON.stringify(lanHost()),
       __DEFAULT_RELAY__: JSON.stringify(relayUrl || (lanHost() ? `ws://${lanHost()}:5173/ws` : '')),
+      // where the web game lives (GitHub Pages): QR links and update checks from the app point here
+      __WEB_URL__: JSON.stringify(env.VITE_WEB_URL || ''),
+      // a static host (GitHub Pages) has no room server of its own: the page uses __DEFAULT_RELAY__
+      __STATIC_WEB__: JSON.stringify(env.JELLY_STATIC === '1'),
     },
   };
 });
