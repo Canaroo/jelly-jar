@@ -101,6 +101,16 @@ Presentation only. The rules and their timing are unchanged, except for a short 
 - **Level intro:** Jellies pop in one by one with rising blips under a bouncy "Level N", then "Go!". The simulation waits for it.
 - **Drop:** slides and swings smoothly between cells (visual smoothing only), pops in on spawn and wiggles while falling.
 - **Chains** (since 1.6): each chain step slams in a "2× CHAIN!" label that squashes into place, fires shockwave rings and a confetti-and-stars cannon from the cleared cells, flashes the jar, and runs the rim rainbow for a moment. All of it grows with the chain step, as do the pop bursts, the screen shake, a rising slide-whistle swoop with sparkle notes, and a longer haptic buzz.
+- **Goo feel** (since 1.7): presentation only, no rule changes.
+  - **Moves:** the Drop leans into each sideways step and springs back; the trailing half lags a touch, and the halves pull apart on a goo strand while it spins.
+  - **Walls:** a blocked sideways move squishes the Drop against the glass with a rubbery squeak (a `bump` event from the core, rate-limited).
+  - **Landing:** the Drop splats wider as it touches down, with a wet "blorp" and two droplets. When it locks, a shine sweeps across each half.
+  - **Ripples:** a lock or a garbage landing sends a wobble out through nearby pieces and Jellies (about 3 cells).
+  - **Goodbyes:** each popped Jelly leaves a little ghost that floats up, sways and waves. When one Jelly is left, the jar dims around it in a spotlight and a nervous two-note sting plays.
+  - **Curtain call:** clearing the jar makes the remaining pieces bounce in a wave, twice, before the result card.
+  - **Trio cheers:** the three big Jellies jump for joy on chains, higher for bigger chains.
+  - **UI:** buttons squish on press and boing back on release; setting chips wobble when toggled; the title letters bob and wobble when poked; the score and Jelly count bounce like jelly.
+  - **Sound:** soft squelches on moves with a voice per color (Ruby low, Cobalt middle, Amber high), a bloop on turns, a tiny "set" glint on lock.
 - **Jar jiggle:** the whole jar squashes like jelly on hard drops, chains, garbage, wins and losses.
 - **Words:** "Nice!" / "Jiggly!" / "Gelicious!" / "Jam-tastic!" for chains, plus "Double!", "Bye Ruby!", "Speed up!", "Jar-velous!" and "Overflow!". Rapid chains replace each other instead of piling up.
 - **Incoming garbage** droplets have little angry eyes.

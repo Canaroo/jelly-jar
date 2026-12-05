@@ -71,6 +71,9 @@ function bindToggles(s: Settings, onChange: (s: Settings) => void): void {
       const k = b.dataset.t as Toggle;
       s[k] = !s[k];
       b.classList.toggle('on', s[k]);
+      b.classList.remove('flip');
+      void b.offsetWidth; // restart the wobble
+      b.classList.add('flip');
       b.setAttribute('aria-pressed', String(s[k]));
       saveSettings(s);
       onChange(s);

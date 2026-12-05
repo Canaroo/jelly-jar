@@ -75,6 +75,15 @@ interface Confetto {
   star: boolean;
 }
 
+interface Ghost {
+  x: number;
+  y: number;
+  color: number;
+  life: number;
+  max: number;
+  seed: number;
+}
+
 interface Bubble {
   x: number;
   y: number;
@@ -84,6 +93,15 @@ interface Bubble {
 }
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Blend a color toward white. */
+function lighten(c: number, k: number): number {
+  const ch = (sh: number) => {
+    const v = (c >> sh) & 255;
+    return Math.round(v + (255 - v) * k) << sh;
+  };
+  return ch(16) | ch(8) | ch(0);
+}
 
 /** Juice layer: radial droplets, glass splatter stains, hard-drop trails, chain popups, ambient bubbles. */
 export class Fx {
@@ -101,6 +119,7 @@ export class Fx {
   private bubbles: Bubble[] = [];
   private rings: Ring[] = [];
   private confetti: Confetto[] = [];
+  private ghosts: Ghost[] = [];
   private flashColor = 0xffffff;
   private flashLife = 0;
   private flashMax = 1;
@@ -191,6 +210,12 @@ export class Fx {
     }
   }
 
+  /** A popped Jelly's little ghost floats up, swaying and waving goodbye. */
+  ghost(x: number, y: number, color: number): void {
+    if (this.ghosts.length > 14) this.ghosts.shift();
+    this.ghosts.push({ x, y, color, life: 1.6, max: 1.6, seed: Math.random() * 6 });
+  }
+
   /** Whole-jar flash. */
   flash(color: number, alpha: number, life = 0.25): void {
     if (alpha < this.flashPeak * (this.flashLife / this.flashMax)) return;
@@ -273,6 +298,7 @@ export class Fx {
     this.trails = [];
     this.rings = [];
     this.confetti = [];
+    this.ghosts = [];
     this.flashLife = 0;
     for (const p of this.texts) p.text.destroy();
     this.texts = [];
@@ -356,6 +382,33 @@ export class Fx {
       }
     }
     this.confetti = this.confetti.filter((p) => p.life > 0);
+    for (const gh of this.ghosts) {
+      gh.life -= dt;
+      const age = gh.max - gh.life;
+      const a = Math.min(1, age / 0.15) * Math.min(1, gh.life / 0.5) * 0.8;
+      const r = cell * 0.3;
+      const gx = gh.x + Math.sin(age * 4 + gh.seed) * cell * 0.22;
+      const gy = gh.y - age * cell * 1.5 - Math.min(1, age / 0.2) * cell * 0.3;
+      const body = lighten(gh.color, 0.55);
+      // head and body with a wavy hem
+      o.circle(gx, gy, r).fill({ color: body, alpha: a });
+      o.rect(gx - r, gy, r * 2, r * 0.9).fill({ color: body, alpha: a });
+      for (let k = 0; k < 3; k++) {
+        const hx = gx - r + r / 3 + (k * 2 * r) / 3;
+        o.circle(hx, gy + r * 0.9 + Math.sin(age * 12 + k * 2) * r * 0.08, r / 3).fill({ color: body, alpha: a });
+      }
+      // waving arm
+      const wave = Math.sin(age * 16) * 0.6;
+      const ax = gx + r * 0.95;
+      const ay = gy + r * 0.15;
+      o.moveTo(ax, ay).lineTo(ax + Math.cos(-1.2 + wave) * r * 0.75, ay + Math.sin(-1.2 + wave) * r * 0.75).stroke({ width: r * 0.32, color: body, alpha: a, cap: 'round' });
+      // happy face
+      o.circle(gx - r * 0.35, gy - r * 0.1, r * 0.11).fill({ color: 0x0b1020, alpha: a });
+      o.circle(gx + r * 0.35, gy - r * 0.1, r * 0.11).fill({ color: 0x0b1020, alpha: a });
+      o.moveTo(gx + Math.cos(0.2) * r * 0.22, gy + r * 0.12 + Math.sin(0.2) * r * 0.22);
+      o.arc(gx, gy + r * 0.12, r * 0.22, 0.2, Math.PI - 0.2).stroke({ width: r * 0.09, color: 0x0b1020, alpha: a });
+    }
+    this.ghosts = this.ghosts.filter((gh) => gh.life > 0);
     if (this.flashLife > 0) {
       this.flashLife -= dt;
       const k = Math.max(0, this.flashLife / this.flashMax);

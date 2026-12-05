@@ -104,6 +104,15 @@ export class Trio extends Container {
     });
   }
 
+  private cheerAt = -9;
+  private cheerBig = 1;
+
+  /** Big chain: the trio jumps for joy (the more chain, the higher). */
+  cheer(t: number, chain: number): void {
+    this.cheerAt = t;
+    this.cheerBig = Math.min(chain, 5);
+  }
+
   update(t: number, beatPulse: number, danger: boolean, lost: boolean): void {
     const g = this.g.clear();
     g.roundRect(this.x0, this.y0, this.panelW, this.panelH, 12).fill({ color: GLASS, alpha: 0.85 }).stroke({ width: 1, color: GRID_LINE });
@@ -144,6 +153,15 @@ export class Trio extends Container {
         const k = Math.max(0, 1 - flinch / 0.2);
         sy = 1 - 0.25 * k;
         sx = 1 + 0.15 * k;
+      } else if (t - this.cheerAt < 0.4 + this.cheerBig * 0.2 && !lost) {
+        // cheering: staggered hops with a spin
+        const a = t - this.cheerAt - i * 0.07;
+        const ph = a > 0 ? (a % 0.36) / 0.36 : 0;
+        mood = 'glee';
+        dy = -Math.sin(ph * Math.PI) * size * (0.12 + this.cheerBig * 0.04);
+        sy = 1 + Math.sin(ph * Math.PI) * 0.08 - (ph > 0.9 ? 0.12 : 0);
+        sx = 1 / sy;
+        rot = Math.sin(a * 14) * 0.18;
       } else if (lost || danger) {
         // cackling: bouncing in place
         mood = 'glee';

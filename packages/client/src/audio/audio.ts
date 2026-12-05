@@ -24,6 +24,9 @@ const BASS = [0, null, null, 12, null, null, 0, null, 7, null, 0, null, null, 12
 // per-16th marimba: index into chord tones (null = rest)
 const MEL = [0, null, 2, 1, null, 3, 2, null, 1, null, 2, 3, null, 2, 1, null];
 
+/** Per-color voice for squelches (MIDI): Ruby low, Cobalt middle, Amber high. */
+const VOICE = [64, 69, 74];
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -157,15 +160,48 @@ export class AudioEngine {
 
   // ------------------------------------------------------------------ sfx
 
-  move(): void {
+  /** Soft squelch per column moved; each color has its own voice (Ruby low, Cobalt mid, Amber high). */
+  move(color = 0): void {
     if (!this.ok()) return;
-    this.osc('triangle', 1650, this.now, 0.05, 0.025, this.sfxBus);
+    const t = this.now;
+    const f = mtof(VOICE[color] ?? 69) * (1 + (Math.random() - 0.5) * 0.06);
+    this.osc('sine', f, t, 0.09, 0.06, this.sfxBus, { freqEnd: f * 0.7 });
+    this.osc('triangle', 1650, t, 0.025, 0.02, this.sfxBus);
+    this.noise(t, 0.035, 0.035, 'lowpass', 700, this.sfxBus);
+  }
+
+  /** Rubbery squeak: a Drop squished against a wall, or a poked title. */
+  squeak(dir = 1): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const f = 820 + (dir > 0 ? 60 : 0) + Math.random() * 80;
+    this.osc('sine', f, t, 0.1, 0.09, this.sfxBus, { freqEnd: f * 1.7 });
+    this.osc('sine', f * 1.7, t + 0.07, 0.05, 0.06, this.sfxBus, { freqEnd: f * 1.2 });
+  }
+
+  /** Wet "blorp" as a Drop touches down. */
+  land(color = 0): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const f = mtof((VOICE[color] ?? 69) - 12);
+    this.osc('sine', f, t, 0.22, 0.12, this.sfxBus, { freqEnd: f * 0.45 });
+    this.noise(t, 0.07, 0.06, 'lowpass', 500, this.sfxBus);
+  }
+
+  /** Nervous two-note sting: one Jelly left. */
+  lastOne(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.marimba(57 + this.transpose, t, 0.7, this.sfxBus);
+    this.marimba(56 + this.transpose, t + 0.22, 0.7, this.sfxBus);
+    this.osc('triangle', mtof(45 + this.transpose), t + 0.22, 0.12, 0.4, this.sfxBus);
   }
 
   rotate(quick: boolean): void {
     if (!this.ok()) return;
     const t = this.now;
     this.marimba(quick ? 91 : 88, t, 0.5, this.sfxBus);
+    this.osc('sine', 420, t, 0.07, 0.08, this.sfxBus, { freqEnd: 760 }); // bloop as it turns
     if (quick) this.marimba(96, t + 0.05, 0.35, this.sfxBus);
   }
 
@@ -174,6 +210,7 @@ export class AudioEngine {
     const t = this.now;
     this.osc('sine', 180, t, 0.5, 0.09, this.sfxBus, { freqEnd: 70 });
     this.noise(t, 0.05, 0.12, 'lowpass', 900, this.sfxBus);
+    this.osc('sine', 2400, t + 0.07, 0.03, 0.05, this.sfxBus); // tiny "set" glint
   }
 
   hardDrop(rows: number): void {

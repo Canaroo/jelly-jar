@@ -71,6 +71,8 @@ export class JarView extends Container {
   statsRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Called as each Jelly pops into existence during the level intro. */
   onPlip?: (index: number, total: number) => void;
+  /** The falling Drop just touched down (for a splat sound). */
+  onLand?: () => void;
 
   private jarLayer = new Container();
   private glass = new Graphics();
@@ -114,6 +116,20 @@ export class JarView extends Container {
   private spawnAt = -9;
   /** Chain step of the current cascade (1 = plain clear); juices up pops and the rim. */
   private chainNow = 1;
+  // goo feel (1.7): lean into moves, squish on walls, splat on landing, shine on lock, ripples, curtain call
+  private moveLag = 0;
+  private trackX: number | null = null;
+  private moveAt = -9;
+  private moveDir = 0;
+  private bumpAt = -9;
+  private bumpDir = 0;
+  private landAt = -9;
+  private wasGrounded = false;
+  private shine = new Map<number, number>();
+  private ripple = new Map<number, { at: number; amp: number }>();
+  private curtainAt = -99;
+  private lastOneAt = -1;
+  private spotG = new Graphics();
   private chainGlowAt = -9;
   private chainGlowLevel = 0;
   /** Level start: the first Drop waits in the Next box until releaseFirst(), then hops in. */
@@ -130,7 +146,7 @@ export class JarView extends Container {
 
   constructor() {
     super();
-    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.cells, this.ghostG, this.activeG, this.fx.over, this.rim);
+    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.cells, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
     this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups);
   }
@@ -217,6 +233,11 @@ export class JarView extends Container {
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
     this.squash.clear();
+    this.shine.clear();
+    this.ripple.clear();
+    this.curtainAt = -99;
+    this.bumpAt = -9;
+    this.landAt = -9;
     this.startle.clear();
     this.tintLife = 0;
     this.shake = 0;
@@ -269,6 +290,21 @@ export class JarView extends Container {
     this.nextBounce = this.now; // the box "pops" as the next one slides in
   }
 
+  /** Sympathetic wobble that spreads out from some cells through the stack. */
+  private rippleFrom(cells: Pos[], skip: Set<number>, amp: number): void {
+    const game = this.lastGame;
+    if (!game) return;
+    for (let y = 0; y < VISIBLE_H; y++)
+      for (let x = 0; x < W; x++) {
+        const k = y * W + x;
+        if (skip.has(k) || !game.board.get(x, y)) continue;
+        let d = 99;
+        for (const p of cells) d = Math.min(d, Math.hypot(p.x - x, p.y - y));
+        if (d > 3.2) continue;
+        this.ripple.set(k, { at: this.now + d * 0.05, amp: amp * (1 - d / 3.6) });
+      }
+  }
+
   kick(magnitude: number, frames: number): void {
     magnitude *= reducedMotion?.matches ? 0 : T.shake;
     if (magnitude <= 0) return;
@@ -295,7 +331,16 @@ export class JarView extends Container {
   }
 
   /** Turn simulation events into juice. Call after game.step(). */
+  private lastGame: Game | null = null;
+
   onEvents(events: GameEvent[], game: Game): EventSummary {
+    this.lastGame = game;
+    const ax = game.active?.x ?? null;
+    if (ax !== null && this.trackX !== null && ax !== this.trackX && events.some((e) => e.type === 'move') && !events.some((e) => e.type === 'spawn')) {
+      this.moveAt = this.now;
+      this.moveDir = Math.sign(ax - this.trackX);
+    }
+    this.trackX = ax;
     const c = this.cell;
     const mid = (W * c) / 2;
     const wiped: Color[] = [];
@@ -323,9 +368,20 @@ export class JarView extends Container {
           }
           this.rotPulseAt = this.now;
           break;
-        case 'lock':
+        case 'lock': {
+          const locked = new Set(e.cells.map((p) => p.y * W + p.x));
           for (const p of e.cells) {
             this.squash.set(p.y * W + p.x, this.now);
+            this.shine.set(p.y * W + p.x, this.now + 0.06);
+          }
+          this.rippleFrom(e.cells, locked, 0.085);
+          break;
+        }
+        case 'bump':
+          // a blocked move: squish against the wall (rate-limited: held moves retry every frame)
+          if (this.now - this.bumpAt > 0.3) {
+            this.bumpAt = this.now;
+            this.bumpDir = e.dir;
           }
           break;
         case 'clear': {
@@ -350,6 +406,7 @@ export class JarView extends Container {
             this.fx.burstConfetti(cx, cy, 10 + big * 9, [...cols, 0xffffff, 0xffbe00, 0xff7ad9, 0x7cf0ff], 0.8 + big * 0.12);
             this.fx.flash(ch >= 3 ? 0xfff3c4 : 0xffffff, 0.08 + big * 0.045, 0.22 + big * 0.04);
             this.chainGlowAt = this.now;
+            this.trio.cheer(this.now, ch);
             this.chainGlowLevel = big;
             const color = ch >= 4 ? [0xff2a55, 0xffffff] : ch === 3 ? [0xffbe00, 0xffffff] : [0xffffff, 0x7cf0ff];
             this.fx.wordPopup(`${ch}× CHAIN${'!'.repeat(Math.min(ch - 1, 3))}`, cx, cy, c * (0.62 + big * 0.1), color, 1.0, 'chainCount', 0.9 + big * 0.25);
@@ -372,7 +429,10 @@ export class JarView extends Container {
             if (this.chainNow >= 2) this.fx.ring(cx, cy, col, c * 0.15, c * 0.9, c * 0.08, 0.3);
             this.fx.stain(cx, cy, col, c);
             this.tintColor = col;
-            if (p.kind === 'jelly') hit.add(p.color);
+            if (p.kind === 'jelly') {
+              hit.add(p.color);
+              this.fx.ghost(cx, cy, col);
+            }
             sx += p.x;
             sy += p.y;
             // neighbours jump out of their skin
@@ -393,12 +453,14 @@ export class JarView extends Container {
           break;
         }
         case 'garbageIn':
+          this.rippleFrom(e.cells, new Set(), 0.07);
           this.jiggle(0.045);
           break;
         case 'speedUp':
           this.fx.wordPopup('Speed up!', mid, VISIBLE_H * c * 0.35, c * 0.75, [0x8fd3ff, 0xffffff]);
           break;
         case 'won':
+          this.curtainAt = this.now + 0.25;
           for (let i = 0; i < 30; i++) {
             const color = PALETTE[(i % 3) as Color];
             this.fx.burst(Math.random() * W * c, VISIBLE_H * c * (0.3 + Math.random() * 0.6), color, c, 5, 1.4);
@@ -474,6 +536,7 @@ export class JarView extends Container {
         if (Math.abs(Math.abs(d) - Math.PI) < 0.01 && this.lastRotDir) d = -this.lastRotDir * Math.PI;
         this.visAng += Math.abs(d) < 0.002 ? d : d * kr;
       }
+      this.moveLag = tc.x - this.visC.x;
       const dx = Math.cos(this.visAng) * 0.5;
       const dy = Math.sin(this.visAng) * 0.5;
       this.vis = [
@@ -563,6 +626,37 @@ export class JarView extends Container {
           }
         }
 
+        // E: ripple from a nearby lock; K: curtain call bounce on a cleared jar
+        const rp = this.ripple.get(key);
+        if (rp && !isClearing) {
+          const a = t - rp.at;
+          if (a > 0.6) this.ripple.delete(key);
+          else if (a > 0) {
+            const w = rp.amp * Math.sin(a * 32) * Math.exp(-a * 8);
+            sx *= 1 + w;
+            sy *= 1 - w * 1.2;
+          }
+        }
+        const cu = t - this.curtainAt - x * 0.06;
+        if (cu > 0 && cu < 1.4) {
+          const ph = cu % 0.7;
+          if (ph < 0.08) {
+            const s = Math.sin((ph / 0.08) * Math.PI);
+            sy *= 1 - 0.18 * s;
+            sx *= 1 + 0.12 * s;
+          } else if (ph < 0.46) {
+            const h = Math.sin(((ph - 0.08) / 0.38) * Math.PI);
+            dy -= h * c * 0.45;
+            sy *= 1 + h * 0.1;
+            sx *= 1 - h * 0.06;
+            rot += Math.sin(((ph - 0.08) / 0.38) * Math.PI * 2) * 0.12 * (x % 2 ? 1 : -1);
+          } else if (ph < 0.54) {
+            const s = Math.sin(((ph - 0.46) / 0.08) * Math.PI);
+            sy *= 1 - 0.2 * s;
+            sx *= 1 + 0.14 * s;
+          }
+        }
+
         if (cell.kind === 'jelly') {
           const startledAt = this.startle.get(key);
           const startleAge = startledAt === undefined ? 9 : t - startledAt;
@@ -629,6 +723,18 @@ export class JarView extends Container {
         } else {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           drawHalf(g, cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage);
+          // C: a shine sweeps across as it sets
+          const sh = this.shine.get(key);
+          if (sh !== undefined && !isClearing) {
+            const a = (t - sh) / 0.32;
+            if (a > 1) this.shine.delete(key);
+            else if (a > 0) {
+              const u = 0.18 + a * 0.64;
+              g.moveTo(c * (u - 0.12), c * 0.24)
+                .lineTo(c * (u + 0.06), c * 0.76)
+                .stroke({ width: c * 0.09, color: 0xffffff, alpha: 0.75 * Math.sin(a * Math.PI), cap: 'round' });
+            }
+          }
         }
         g.resetTransform();
       }
@@ -638,6 +744,28 @@ export class JarView extends Container {
       this.onPlip?.(appeared, this.introCount);
     }
     if (lost) g.rect(0, 0, jarW, jarH).fill({ color: INK, alpha: 0.25 });
+
+    // G: the last Jelly of the level gets a spotlight
+    const sp = this.spotG.clear();
+    if (game.jellies === 1 && !lost && game.phase !== 'won') {
+      if (this.lastOneAt < 0) this.lastOneAt = t;
+      let jx = -1;
+      let jy = -1;
+      for (let y = 0; y < VISIBLE_H && jx < 0; y++)
+        for (let x = 0; x < W; x++)
+          if (game.board.get(x, y)?.kind === 'jelly') {
+            jx = this.px(x) + c / 2;
+            jy = this.py(y) + c / 2;
+            break;
+          }
+      if (jx >= 0) {
+        const k = Math.min(1, (t - this.lastOneAt) / 0.6);
+        const r = c * (1.25 + 0.06 * Math.sin(t * 5));
+        sp.rect(0, 0, jarW, jarH).fill({ color: INK, alpha: 0.3 * k });
+        sp.circle(jx, jy, r).cut();
+        sp.circle(jx, jy, r).stroke({ width: 2, color: 0xfff3c4, alpha: 0.5 * k });
+      }
+    } else this.lastOneAt = -1;
 
     // --- ghost + active Drop
     const gg = this.ghostG.clear();
@@ -704,10 +832,55 @@ export class JarView extends Container {
       if (fa >= 1 && fa < 1.25) this.rotPulseAt = Math.max(this.rotPulseAt, this.firstFlyAt + FIRST_FLY);
       const spawnScale = flying ? 1 : (sa < 0.22 ? 0.55 + 0.45 * easeOutBack(sa / 0.22) : 1) * (1 + 0.05 * k + rotPop);
       const swing = -(this.visAng - this.visAngT); // screen y is flipped
-      cellsNow.forEach((h, i) => {
+      // A: goo. Lean into sideways moves, the trailing half lags, the pair spreads as it spins, joined by a strand
+      const ma = t - this.moveAt;
+      const kick = ma < 0.04 ? ma / 0.04 : ma < 0.5 ? Math.exp(-(ma - 0.04) * 9) * Math.cos((ma - 0.04) * 20) : 0;
+      const lean = Math.max(-1, Math.min(1, this.moveLag * 1.6 + this.moveDir * 0.75 * kick));
+      const spread = Math.min(0.3, Math.abs(swing) * 0.35);
+      const midX = (this.vis[0].x + this.vis[1].x) / 2;
+      const midY = (this.vis[0].y + this.vis[1].y) / 2;
+      // B: wall squish
+      const ba = t - this.bumpAt;
+      const bump = ba < 0.05 ? ba / 0.05 : ba < 0.4 ? Math.exp(-(ba - 0.05) * 12) * Math.cos((ba - 0.05) * 28) : 0;
+      // C: landing splat
+      const grounded = game.grounded;
+      if (grounded && !this.wasGrounded && t - this.spawnAt > 0.05) {
+        this.landAt = t;
+        this.onLand?.();
+        for (const v of this.vis) this.fx.burst(this.px(v.x) + c / 2, this.py(v.y) + c * 0.95, PALETTE[cellsNow[0].color], c, 2, 0.35);
+      }
+      this.wasGrounded = grounded;
+      const la = t - this.landAt;
+      const splat = la < 0.04 ? la / 0.04 : la < 0.45 ? Math.exp(-(la - 0.04) * 10) * Math.cos((la - 0.04) * 26) : 0;
+      const parts = cellsNow.map((h, i) => {
         const v = this.vis![i];
+        let ox = 0;
+        let oy = 0;
+        const behind = Math.sign(v.x - midX) * Math.sign(lean) < 0;
+        if (behind) ox -= lean * 0.14 * c;
+        ox += (v.x - midX) * spread * c;
+        oy -= (v.y - midY) * spread * c;
+        let sx = spawnScale * (1 + Math.abs(lean) * 0.16);
+        let sy = spawnScale * (1 - Math.abs(lean) * 0.1);
+        sx *= 1 - 0.22 * bump;
+        sy *= 1 + 0.14 * bump;
+        ox += this.bumpDir * c * 0.1 * Math.max(0, bump);
+        sx *= 1 + 0.22 * splat;
+        sy *= 1 - 0.24 * splat;
+        oy += (c * (1 - sy / spawnScale)) / 2;
+        return { h, v, i, x: this.px(v.x) + ox, y: this.py(v.y) + oy, sx, sy, rot: Math.sin(t * 7 + i * 2) * 0.025 + swing + lean * 0.18 };
+      });
+      // the strand between the halves, visible when they pull apart
+      const [p0, p1] = parts;
+      const gap = Math.hypot(p1.x - p0.x, p1.y - p0.y) - c;
+      if (!flying && gap > c * 0.02 && p0.v.y <= VISIBLE_H - 0.5 && p1.v.y <= VISIBLE_H - 0.5) {
+        ag.moveTo(p0.x + c / 2, p0.y + c / 2)
+          .lineTo(p1.x + c / 2, p1.y + c / 2)
+          .stroke({ width: c * Math.max(0.16, 0.42 - gap / c), color: mix(PALETTE[p0.h.color], PALETTE[p1.h.color], 0.5), alpha: 0.9, cap: 'round' });
+      }
+      parts.forEach(({ h, v, i, x, y, sx, sy, rot }) => {
         if (v.y > VISIBLE_H - 0.5) return;
-        const wig = Math.sin(t * 7 + i * 2) * 0.025 + swing;
+        const wig = rot;
         if (flying) {
           // hop: out of the Next box on an arc, growing to full size, a little spin on the way
           const ng = this.nextGeom;
@@ -725,7 +898,8 @@ export class JarView extends Container {
           drawHalf(flyG, h.color, h.link, c);
           flyG.resetTransform();
           return;
-        } else placeUnit(ag, this.px(v.x), this.py(v.y), c, spawnScale, spawnScale, wig, 0.5, 0.5);
+        }
+        placeUnit(ag, x, y, c, sx, sy, rot, 0.5, 0.5);
         drawHalf(ag, h.color, h.link, c);
         ag.resetTransform();
       });

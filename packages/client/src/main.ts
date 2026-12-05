@@ -326,6 +326,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused && mode === 'solo') togglePause();
 });
 
+// poke the title and it wobbles (with a squeak)
+document.getElementById('overlay')!.addEventListener('pointerdown', (e) => {
+  const h = (e.target as Element).closest('h1');
+  if (!h || !h.querySelector('span')) return;
+  h.classList.remove('poke');
+  void (h as HTMLElement).offsetWidth;
+  h.classList.add('poke');
+  audio.unlock();
+  audio.squeak(1);
+});
+
 const shown = { score: -1, jellies: -1 };
 function bump(el: HTMLElement): void {
   el.classList.remove('bump');
@@ -354,14 +365,26 @@ function setMood(mood: 'danger' | 'won' | null): void {
 }
 
 jar.onPlip = (i, n) => audio.plip(i, n);
+jar.onLand = () => audio.land(game?.active?.a ?? 0);
+let bumpSoundAt = -9;
+/** The game whose "one Jelly left" sting has played. */
+let lastOneFor: Game | null = null;
 
 function onGameEvents(events: GameEvent[]): void {
   const { wiped } = jar.onEvents(events, game!);
   if (wiped.length) setTimeout(() => audio.faint(), 120);
   for (const e of events) {
     switch (e.type) {
+      case 'bump':
+        // held moves retry every frame against a wall: squeak once, not every frame
+        if (time - bumpSoundAt > 0.3) {
+          bumpSoundAt = time;
+          audio.squeak(e.dir);
+          haptic('move');
+        }
+        break;
       case 'move':
-        audio.move();
+        audio.move(game?.active?.a ?? 0);
         haptic('move');
         break;
       case 'rotate':
@@ -382,6 +405,10 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'pop':
         audio.pop(e.cells.length);
+        if (game && game.jellies === 1 && lastOneFor !== game) {
+          lastOneFor = game;
+          setTimeout(() => audio.lastOne(), 350);
+        }
         updateHud();
         break;
       case 'attack':

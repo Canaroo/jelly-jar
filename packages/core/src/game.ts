@@ -36,6 +36,8 @@ export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
 export type GameEvent =
   | { type: 'spawn' }
   | { type: 'move' }
+  /** A sideways move was blocked by a wall or the stack (presentation only). */
+  | { type: 'bump'; dir: -1 | 1 }
   | { type: 'rotate'; quick: boolean }
   | { type: 'hardDrop'; rows: number }
   | { type: 'lock'; cells: Pos[] }
@@ -243,7 +245,7 @@ export class Game {
           this.active = n;
           this.onMoved();
           this.emit({ type: 'move' });
-        }
+        } else this.emit({ type: 'bump', dir: cmd === 'left' ? -1 : 1 });
         return false;
       }
       case 'cw':
