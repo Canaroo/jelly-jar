@@ -148,6 +148,8 @@ export class JarView extends Container {
   private curtainAt = -99;
   private lastOneAt = -1;
   private spotG = new Graphics();
+  /** Glow behind the last Jelly of the level. */
+  private glowG = new Graphics();
   private chainGlowAt = -9;
   private chainGlowLevel = 0;
   /** Level start: the first Drop waits in the Next box until releaseFirst(), then hops in. */
@@ -164,7 +166,7 @@ export class JarView extends Container {
 
   constructor() {
     super();
-    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.cells, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
+    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
     this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups);
   }
@@ -583,6 +585,25 @@ export class JarView extends Container {
       }
     }
     const byColor = game.jelliesByColor();
+    // the last Jelly of the level: it glows and gets very nervous
+    let loneKey = -1;
+    let lonePos: { x: number; y: number; color: Color } | null = null;
+    if (game.jellies === 1 && game.phase !== 'lost' && game.phase !== 'won') {
+      for (let y = 0; y < VISIBLE_H && loneKey < 0; y++)
+        for (let x = 0; x < W; x++) {
+          const cl = game.board.get(x, y);
+          if (cl?.kind === 'jelly') {
+            loneKey = y * W + x;
+            lonePos = { x, y, color: cl.color };
+            break;
+          }
+        }
+      if (this.lastOneAt < 0) this.lastOneAt = t;
+    } else this.lastOneAt = -1;
+    const loneRamp = this.lastOneAt < 0 ? 0 : Math.min(1, (t - this.lastOneAt) / 0.8);
+    // nervousness rises as the falling Drop gets close (1 = calm-ish, 2 = terrified)
+    let nerves = 1;
+    if (lonePos && dropCenter) nerves += Math.max(0, Math.min(1, 1 - (Math.hypot(dropCenter.x - lonePos.x, dropCenter.y - lonePos.y) - 1) / 5));
     const lost = game.phase === 'lost';
     const beatPulse = opts.beat > 0 ? Math.exp(-opts.beat * 7) : 0;
     const introAge = t - this.introStart;
@@ -684,7 +705,7 @@ export class JarView extends Container {
           if (lost) mood = 'glee';
           else if (isClearing) mood = 'surprised';
           else if (startleAge >= 0 && startleAge < 0.5) mood = 'surprised';
-          else if (byColor[cell.color] === 1) mood = 'panic';
+          else if (byColor[cell.color] === 1 || key === loneKey) mood = 'panic';
           else if (danger) mood = 'glee';
           else if (worried.has(key)) mood = 'worried';
 
@@ -699,6 +720,12 @@ export class JarView extends Container {
           } else {
             const ang = Math.sin(t * 0.4 + key * 1.3) * 2.6 + key;
             look = { x: Math.cos(ang) * 0.6 * T.eyeTrack, y: Math.sin(ang) * 0.35 * T.eyeTrack };
+          }
+          const lone = key === loneKey && !isClearing && mood === 'panic';
+          if (lone) {
+            // eyes dart side to side, glancing up now and then
+            const dart = Math.sin(t * (2.2 * nerves) + Math.sin(t * 5.3) * 1.5);
+            look = { x: Math.sign(dart) * 0.95 * T.eyeTrack, y: (Math.sin(t * 1.7) > 0.6 ? 0.7 : -0.1) * T.eyeTrack };
           }
 
           if (!isClearing) {
@@ -719,6 +746,25 @@ export class JarView extends Container {
               if (mood === 'panic') {
                 sy *= 1 - Math.abs(Math.sin(t * 9 + key)) * 0.08 * T.panic;
                 dx += Math.sin(t * 34 + key) * c * 0.015 * T.panic;
+              }
+              if (lone) {
+                const k = loneRamp * T.panic;
+                // knees knocking: a fast shiver that gets worse as the Drop closes in
+                dx += Math.sin(t * 47) * c * 0.025 * nerves * k;
+                dy += Math.abs(Math.sin(t * 23)) * c * 0.015 * nerves * k;
+                // shrinking away from the Drop
+                if (dropCenter) rot -= Math.sign(dropCenter.x - x || 1) * 0.07 * (nerves - 0.6) * k;
+                // a big nervous gulp every so often
+                const gp = (t * 0.8) % 1;
+                if (gp < 0.1) {
+                  const g = Math.sin((gp / 0.1) * Math.PI);
+                  sy *= 1 - 0.16 * g * k;
+                  sx *= 1 + 0.1 * g * k;
+                } else if (gp < 0.22) {
+                  const g = Math.sin(((gp - 0.1) / 0.12) * Math.PI);
+                  sy *= 1 + 0.12 * g * k;
+                  sx *= 1 - 0.07 * g * k;
+                }
               }
               // idle hop every several seconds, staggered per Jelly
               if (mood === 'calm' && !inIntro && T.idleLife > 0) {
@@ -763,27 +809,31 @@ export class JarView extends Container {
     }
     if (lost) g.rect(0, 0, jarW, jarH).fill({ color: INK, alpha: 0.25 });
 
-    // G: the last Jelly of the level gets a spotlight
-    const sp = this.spotG.clear();
-    if (game.jellies === 1 && !lost && game.phase !== 'won') {
-      if (this.lastOneAt < 0) this.lastOneAt = t;
-      let jx = -1;
-      let jy = -1;
-      for (let y = 0; y < VISIBLE_H && jx < 0; y++)
-        for (let x = 0; x < W; x++)
-          if (game.board.get(x, y)?.kind === 'jelly') {
-            jx = this.px(x) + c / 2;
-            jy = this.py(y) + c / 2;
-            break;
-          }
-      if (jx >= 0) {
-        const k = Math.min(1, (t - this.lastOneAt) / 0.6);
-        const r = c * (1.25 + 0.06 * Math.sin(t * 5));
-        sp.rect(0, 0, jarW, jarH).fill({ color: INK, alpha: 0.3 * k });
-        sp.circle(jx, jy, r).cut();
-        sp.circle(jx, jy, r).stroke({ width: 2, color: 0xfff3c4, alpha: 0.5 * k });
+    // G: the last Jelly glows, pulsing faster as the Drop closes in, and flings off sweat drops
+    const glow = this.glowG.clear();
+    const sweat = this.spotG.clear();
+    if (lonePos && loneRamp > 0) {
+      const jx = this.px(lonePos.x) + c / 2;
+      const jy = this.py(lonePos.y) + c / 2;
+      const col = mix(PALETTE[lonePos.color], 0xffffff, 0.3);
+      const pulse = 0.5 + 0.5 * Math.sin(t * (3 + 3 * nerves));
+      for (const [rk, al] of [[1.25, 0.08], [0.95, 0.13], [0.72, 0.2]] as const) {
+        glow.circle(jx, jy, c * rk * (1 + 0.08 * pulse)).fill({ color: col, alpha: al * loneRamp * (0.7 + 0.3 * pulse) });
       }
-    } else this.lastOneAt = -1;
+      for (let i = 0; i < 2; i++) {
+        const life = 0.75;
+        const ph = ((t + i * life * 0.5) % life) / life;
+        const side = Math.floor((t + i * life * 0.5) / life) % 2 ? 1 : -1;
+        const sx0 = jx + side * c * 0.32;
+        const sy0 = jy - c * 0.3;
+        const px = sx0 + side * ph * c * 0.6;
+        const py = sy0 - Math.sin(ph * Math.PI) * c * 0.35 + ph * ph * c * 0.5;
+        const r = c * 0.07;
+        const al = (1 - ph) * loneRamp * 0.9;
+        sweat.circle(px, py, r).fill({ color: 0xbfe6ff, alpha: al });
+        sweat.poly([px - r, py - r * 0.2, px + r, py - r * 0.2, px, py - r * 2.2]).fill({ color: 0xbfe6ff, alpha: al });
+      }
+    }
 
     // --- ghost + active Drop
     const gg = this.ghostG.clear();

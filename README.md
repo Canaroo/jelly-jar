@@ -110,7 +110,7 @@ Presentation only. The rules and their timing are unchanged, except for a short 
   - **Walls:** a blocked sideways move squishes the Drop against the glass with a rubbery squeak (a `bump` event from the core, rate-limited).
   - **Landing:** the Drop splats wider as it touches down, with a wet "blorp" and two droplets. When it locks, a shine sweeps across each half.
   - **Ripples:** a lock or a garbage landing sends a wobble out through nearby pieces and Jellies (about 3 cells).
-  - **Goodbyes:** each popped Jelly leaves a little ghost that floats up, sways and waves. When one Jelly is left, the jar dims around it in a spotlight and a nervous two-note sting plays.
+  - **Goodbyes:** each popped Jelly leaves a little ghost that floats up, sways and waves. When one Jelly is left, a nervous two-note sting plays and that last Jelly starts to glow and panic: it shivers, darts its eyes around, gulps, sweats and leans away from a falling Drop, getting more jittery the closer the Drop comes.
   - **Curtain call:** clearing the jar makes the remaining pieces bounce in a wave, twice, before the result card.
   - **Trio cheers:** the three big Jellies jump for joy on chains, higher for bigger chains.
   - **UI:** buttons squish on press and boing back on release; setting chips wobble when toggled; the title letters bob and wobble when poked; the score and Jelly count bounce like jelly.
