@@ -78,7 +78,7 @@ All event-driven: the core emits `lock`, `clear`, `pop`, `hardDrop`, `speedUp`, 
 - **Feel**: 3-frame squash + spring on lock; 120 ms swell + white flash on matched cells; radial juice droplets; 1.5 s splatter stains on the glass; brief liquid tint in the popped color; hard-drop trails; GDD screen-shake scale (2px/80ms → 6px/180ms); "Double!" / "N Chain!" / "Speed up!" popups; Next-preview bounce; HUD number bump; ambient bubbles that speed up in danger.
 - **Telegraph**: incoming garbage shows as bobbing droplets above the target columns with a faint column guide.
 - **Audio** ([src/audio/audio.ts](packages/client/src/audio/audio.ts)), fully procedural, no asset files: marimba rotation clicks, move ticks, lock thud, hard-drop whoosh, cascade arpeggio C5→D5→E5→G5→A5→C6 with random detune, wet pops, pneumatic garbage chime, win/lose stings.
-  Music is a 4-bar marimba + synth-bass loop at 125 BPM that switches to 145 BPM, +1 semitone, extra hats, on the next bar line when the jar is in danger or fewer than 4 Jellies remain.
+  Music is a 4-bar lead + synth-bass loop. Since 1.11 it heats up by steps, 120 to 150 BPM, as the jar fills (row 7 up to the danger rows) or Jellies run low, with shakers from about a third of the way, offbeat sparkles and extra hats from 60%, and an extra kick from 80%. In danger a low pulse throbs on every eighth and the key lifts a semitone. When one Jelly is left it hushes to a heartbeat kick, a tick-tock and a creeping two-note riff. Tempo changes land on bar lines; the danger pulse and suspense groove come in on the next beat. When danger passes there is a soft "phew".
 - **Haptics** ([src/haptics.ts](packages/client/src/haptics.ts)): named patterns (move, rotate, lock, clear, chain, garbageWarn, garbageLand, win, lose). Android web only until the Capacitor wrapper.
 - **Settings**: Music / Sound / Haptics / Ghost toggles on the menu and pause screens, saved locally.
 - Dev builds expose `__jj()` in the console to inspect or stage the live Game.
@@ -111,6 +111,7 @@ Presentation only. The rules and their timing are unchanged, except for a short 
   - **Landing:** the Drop splats wider as it touches down, with a wet "blorp" and two droplets. When it locks, a shine sweeps across each half.
   - **Ripples:** a lock or a garbage landing sends a wobble out through nearby pieces and Jellies (about 3 cells).
   - **Goodbyes:** each popped Jelly leaves a little ghost that floats up, sways and waves. When one Jelly is left, a nervous two-note sting plays and that last Jelly starts to glow and panic: it shivers, darts its eyes around, gulps, sweats and leans away from a falling Drop, getting more jittery the closer the Drop comes.
+  - **Reactions (1.11):** Jellies next to a popped Jelly get over their fright, then turn sad, watch its ghost float away and wave goodbye. A Drop landing right on a Jelly's head makes it squash with its eyes squeezed shut ("oof"). As the stack climbs, Jellies glance up more and wobble faster, and near the top some start to look worried. When danger passes, everyone takes a breath and lets out a deflating sigh. Two nearby Jellies of the same color now and then glance at each other and bob together.
   - **Curtain call:** clearing the jar makes the remaining pieces bounce in a wave, twice, before the result card.
   - **Trio cheers:** the three big Jellies jump for joy on chains, higher for bigger chains.
   - **UI:** buttons squish on press and boing back on release; setting chips wobble when toggled; the title letters bob and wobble when poked; the score and Jelly count bounce like jelly.
@@ -138,7 +139,7 @@ Press **`** (backquote) or open `/?tune` to show the **Juice tuning** panel. Dev
 
 ## Stages
 
-Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. You reach the next level by popping every Jelly. Each level has its own backdrop, jar rim color and music key, from [src/ui/stages.ts](packages/client/src/ui/stages.ts).
+Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. You reach the next level by popping every Jelly. Each level has its own backdrop, jar rim color, music key and (since 1.11) music flavor: the same tune on its own lead instrument with its own rhythm and swing (marimba, bubbly blips, soft pluck, fizzy pop, steel pan, kalimba, music box, soda organ, bells, shimmery chimes), and the stage-opening flourish plays on it, from [src/ui/stages.ts](packages/client/src/ui/stages.ts).
 
 | Level | Theme | Backdrop motif | Jellies | Start rows | Speed × |
 |---|---|---|---|---|---|

@@ -13,7 +13,10 @@ export type Mood =
   | 'surprised' // startled by a nearby pop / about to pop
   | 'glee' // you're in danger (or lost) and they love it
   | 'happy' // content squint
-  | 'dizzy'; // knocked out (sidebar specimen wiped out)
+  | 'dizzy' // knocked out (sidebar specimen wiped out)
+  | 'oof' // a Drop just landed on its head: eyes squeezed shut
+  | 'sad' // watching a popped neighbour's ghost float away
+  | 'relieved'; // danger passed: eyes closed, a little "phew"
 
 export interface Look {
   x: number;
@@ -171,6 +174,25 @@ export function drawJelly(
         eyeWhite(g, ex, ey, c * 0.11, c * 0.11, { x: jitter, y: -0.6 }, c * 0.028, c);
         break;
       }
+      case 'oof': {
+        // squeezed shut: > <
+        const s2 = ex < c / 2 ? 1 : -1;
+        g.moveTo(ex - s2 * c * 0.07, ey - c * 0.06)
+          .lineTo(ex + s2 * c * 0.06, ey)
+          .lineTo(ex - s2 * c * 0.07, ey + c * 0.06)
+          .stroke({ width: c * 0.045, color: INK, cap: 'round', join: 'round' });
+        break;
+      }
+      case 'relieved':
+        arcEye(g, ex, ey + c * 0.02, c * 0.075, false, c);
+        break;
+      case 'sad':
+        eyeWhite(g, ex, ey + c * 0.01, c * 0.1, c * 0.1, look, c * 0.045, c);
+        // droopy brows, high in the middle
+        g.moveTo(ex - c * 0.08, ey - c * 0.11 + (ex < c / 2 ? c * 0.035 : -c * 0.015))
+          .lineTo(ex + c * 0.08, ey - c * 0.11 + (ex < c / 2 ? -c * 0.015 : c * 0.035))
+          .stroke({ width: c * 0.03, color: INK, cap: 'round' });
+        break;
       case 'worried':
         eyeWhite(g, ex, ey, c * 0.1, c * 0.1, { x: look.x * 0.5, y: -0.8 }, c * 0.045, c);
         // tilted worry brows
@@ -205,6 +227,22 @@ export function drawJelly(
       break;
     case 'worried':
       g.moveTo(c * 0.42, c * 0.72).quadraticCurveTo(c * 0.5, c * 0.66, c * 0.58, c * 0.72).stroke({ width: c * 0.035, color: INK, cap: 'round' });
+      break;
+    case 'oof':
+      // gritted wobbly line
+      g.moveTo(c * 0.38, c * 0.7)
+        .lineTo(c * 0.44, c * 0.67)
+        .lineTo(c * 0.5, c * 0.71)
+        .lineTo(c * 0.56, c * 0.67)
+        .lineTo(c * 0.62, c * 0.7)
+        .stroke({ width: c * 0.03, color: INK, cap: 'round', join: 'round' });
+      break;
+    case 'sad':
+      g.moveTo(c * 0.42, c * 0.72).quadraticCurveTo(c * 0.5, c * 0.65, c * 0.58, c * 0.72).stroke({ width: c * 0.03, color: INK, cap: 'round' });
+      break;
+    case 'relieved':
+      // "phew": a small round exhale
+      g.ellipse(c * 0.5, c * 0.69, c * 0.04, c * 0.035).fill({ color: INK });
       break;
     case 'dizzy':
       g.moveTo(c * 0.38, c * 0.7)

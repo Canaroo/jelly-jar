@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { VISIBLE_H, W, dropCells, type Color, type Game, type GameEvent, type Pos } from '@jelly/core';
+import { DANGER_ROW, VISIBLE_H, W, dropCells, type Color, type Game, type GameEvent, type Pos } from '@jelly/core';
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
@@ -147,6 +147,11 @@ export class JarView extends Container {
   private ripple = new Map<number, { at: number; amp: number }>();
   private curtainAt = -99;
   private lastOneAt = -1;
+  // 1.11 reactions: goodbye wave, "oof", sigh of relief
+  private farewell = new Map<number, { at: number; x: number; y: number }>();
+  private oof = new Map<number, number>();
+  private wasDangerR = false;
+  private reliefAt = -9;
   private spotG = new Graphics();
   /** Glow behind the last Jelly of the level. */
   private glowG = new Graphics();
@@ -395,6 +400,11 @@ export class JarView extends Container {
             this.shine.set(p.y * W + p.x, this.now + 0.06);
           }
           this.rippleFrom(e.cells, locked, 0.085);
+          // B: "oof" for a Jelly that a Drop just landed on
+          for (const p of e.cells) {
+            const below = game.board.get(p.x, p.y - 1);
+            if (below?.kind === 'jelly' && !locked.has((p.y - 1) * W + p.x)) this.oof.set((p.y - 1) * W + p.x, this.now);
+          }
           break;
         }
         case 'bump':
@@ -459,7 +469,12 @@ export class JarView extends Container {
             for (let dy = -2; dy <= 2; dy++)
               for (let dx = -2; dx <= 2; dx++) {
                 const n = game.board.get(p.x + dx, p.y + dy);
-                if (n?.kind === 'jelly') this.startle.set((p.y + dy) * W + p.x + dx, this.now + Math.random() * 0.08);
+                if (n?.kind === 'jelly') {
+                  const nk = (p.y + dy) * W + p.x + dx;
+                  this.startle.set(nk, this.now + Math.random() * 0.08);
+                  // A: once the fright passes, it turns to watch the ghost float off and waves goodbye
+                  if (p.kind === 'jelly') this.farewell.set(nk, { at: this.now + 0.45 + Math.random() * 0.1, x: p.x, y: p.y });
+                }
               }
           }
           this.lastPop = { x: sx / e.cells.length, y: sy / e.cells.length, t: this.now };
@@ -585,6 +600,46 @@ export class JarView extends Container {
       }
     }
     const byColor = game.jelliesByColor();
+    // C: rising worry. 0 while the stack is low, 1 as it reaches the danger rows
+    let topRow = -1;
+    for (let y = VISIBLE_H - 1; y >= 0 && topRow < 0; y--)
+      for (let x = 0; x < W; x++) if (game.board.get(x, y)) { topRow = y; break; }
+    const heat = Math.max(0, Math.min(1, (topRow - 6) / (DANGER_ROW - 1 - 6)));
+    // D: danger just passed: everyone sighs with relief
+    if (this.wasDangerR && !danger && game.phase !== 'lost' && game.phase !== 'won') this.reliefAt = t;
+    this.wasDangerR = danger;
+    const reliefAge = t - this.reliefAt;
+    // E: buddies. Two nearby Jellies of the same color now and then glance at each other and bob together
+    const buddy = new Map<number, { x: number; y: number; env: number }>();
+    if (!danger && game.phase !== 'lost') {
+      const js: { k: number; x: number; y: number; c: Color }[] = [];
+      for (let y = 0; y < VISIBLE_H; y++)
+        for (let x = 0; x < W; x++) {
+          const cl = game.board.get(x, y);
+          if (cl?.kind === 'jelly') js.push({ k: y * W + x, x, y, c: cl.color });
+        }
+      const nearest = new Map<number, (typeof js)[number]>();
+      for (const a of js) {
+        let best: (typeof js)[number] | null = null;
+        let bd = 2.3;
+        for (const b of js) {
+          if (b === a || b.c !== a.c) continue;
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < bd) {
+            bd = d;
+            best = b;
+          }
+        }
+        if (best) nearest.set(a.k, best);
+      }
+      for (const a of js) {
+        const b = nearest.get(a.k);
+        if (!b || nearest.get(b.k)?.k !== a.k) continue; // only mutual pairs
+        const pid = Math.min(a.k, b.k) * 131 + Math.max(a.k, b.k);
+        const ph = (t * 0.1 + ((pid * 0.6180339) % 1)) % 1;
+        if (ph < 0.12) buddy.set(a.k, { x: b.x, y: b.y, env: Math.sin((ph / 0.12) * Math.PI) });
+      }
+    }
     // the last Jelly of the level: it glows and gets very nervous
     let loneKey = -1;
     let lonePos: { x: number; y: number; color: Color } | null = null;
@@ -721,9 +776,22 @@ export class JarView extends Container {
           if (lost) mood = 'glee';
           else if (isClearing) mood = 'surprised';
           else if (startleAge >= 0 && startleAge < 0.5) mood = 'surprised';
+          const oofAt = this.oof.get(key);
+          const oofAge = oofAt === undefined ? 9 : t - oofAt;
+          if (oofAge > 0.6) this.oof.delete(key);
+          const fw = this.farewell.get(key);
+          const fwAge = fw ? t - fw.at : -1;
+          if (fw && fwAge > 1.3) this.farewell.delete(key);
+          const bud = buddy.get(key);
+          if (mood !== 'calm') {
+            /* already decided */
+          } else if (oofAge < 0.55) mood = 'oof';
+          else if (fw && fwAge >= 0 && fwAge < 1.3) mood = 'sad';
           else if (byColor[cell.color] === 1 || key === loneKey) mood = 'panic';
           else if (danger) mood = 'glee';
           else if (worried.has(key)) mood = 'worried';
+          else if (reliefAge < 1.3) mood = 'relieved';
+          else if (heat > 0.7 && Math.sin(t * 0.7 + key * 1.7) > 0.2) mood = 'worried';
 
           // where to look: the falling Drop, a fresh pop, or idly around
           let look: Look;
@@ -736,6 +804,20 @@ export class JarView extends Container {
           } else {
             const ang = Math.sin(t * 0.4 + key * 1.3) * 2.6 + key;
             look = { x: Math.cos(ang) * 0.6 * T.eyeTrack, y: Math.sin(ang) * 0.35 * T.eyeTrack };
+          }
+          if (mood === 'sad' && fw) {
+            // watch the ghost drift up and away
+            const gx = fw.x - x;
+            const gy = fw.y + fwAge * 2.2 - y;
+            const len = Math.hypot(gx, gy) || 1;
+            look = { x: (gx / len) * T.eyeTrack, y: -(gy / len) * T.eyeTrack };
+          } else if (mood === 'calm' && bud) {
+            const bx = bud.x - x;
+            const by = -(bud.y - y);
+            const len = Math.hypot(bx, by) || 1;
+            look = { x: (bx / len) * T.eyeTrack, y: (by / len) * T.eyeTrack };
+          } else if (mood === 'calm' && heat > 0.2 && Math.sin(t * 1.1 + key * 2.3) > 1 - heat * 0.9) {
+            look = { x: look.x * 0.3, y: -0.9 * T.eyeTrack }; // nervous glance up at the rising stack
           }
           const lone = key === loneKey && !isClearing && mood === 'panic';
           if (lone) {
@@ -754,14 +836,34 @@ export class JarView extends Container {
               dy -= Math.abs(Math.sin(t * 9 + key)) * c * 0.12 * T.panic;
               rot = Math.sin(t * 9 + key) * 0.06 * T.panic;
             } else {
-              const speed = mood === 'panic' ? 16 : mood === 'worried' ? 8 : 2.5;
-              const amp = mood === 'calm' ? 0.02 * T.wobble : (mood === 'panic' ? 0.05 : 0.03) * T.panic;
+              const speed = mood === 'panic' ? 16 : mood === 'worried' ? 8 : 2.5 + heat * 5;
+              const amp = mood === 'calm' ? 0.02 * (1 + heat * 1.2) * T.wobble : (mood === 'panic' ? 0.05 : 0.03) * T.panic;
               const wob = Math.sin(t * speed + key * 0.7) * amp;
               sx *= 1 + wob + beatPulse * 0.04 * T.beatBob;
               sy *= 1 - wob - beatPulse * 0.07 * T.beatBob;
               if (mood === 'panic') {
                 sy *= 1 - Math.abs(Math.sin(t * 9 + key)) * 0.08 * T.panic;
                 dx += Math.sin(t * 34 + key) * c * 0.015 * T.panic;
+              }
+              if (mood === 'oof') {
+                // flattened, then springs back
+                const s = Math.exp(-oofAge * 7) * Math.cos(oofAge * 18);
+                sy *= 1 - 0.2 * s;
+                sx *= 1 + 0.14 * s;
+              } else if (mood === 'sad') {
+                // a little side-to-side goodbye wave, sagging slightly
+                const env = Math.sin((fwAge / 1.3) * Math.PI);
+                rot += Math.sin(fwAge * 13) * 0.1 * env;
+                sy *= 1 - 0.04 * env;
+              } else if (mood === 'relieved') {
+                // "phew": a quick breath in, then a long deflating sigh
+                const a = reliefAge;
+                const sig = a < 0.25 ? Math.sin((a / 0.25) * Math.PI * 0.5) * 0.06 : -0.1 * Math.sin(Math.min(1, (a - 0.25) / 1.05) * Math.PI);
+                sy *= 1 + sig;
+                sx *= 1 - sig * 0.6;
+              } else if (mood === 'calm' && bud) {
+                // bob in step with its buddy (same phase for both)
+                dy -= Math.abs(Math.sin(t * 7)) * c * 0.06 * bud.env;
               }
               if (lone) {
                 const k = loneRamp * T.panic;

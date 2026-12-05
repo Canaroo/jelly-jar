@@ -1,5 +1,5 @@
 import { Application } from 'pixi.js';
-import { FPS, Game, Rng, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
+import { DANGER_ROW, FPS, Game, Rng, VISIBLE_H, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
 import { encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
@@ -132,11 +132,29 @@ function sendTestGarbage(): void {
   haptic('garbageWarn');
 }
 
+/**
+ * How heated the round is, 0→1, for the music: the higher of how full the jar is (from row 7 up to
+ * the danger rows) and how few Jellies are left.
+ */
+function tensionOf(g: Game): number {
+  let top = -1;
+  for (let y = VISIBLE_H - 1; y >= 0 && top < 0; y--)
+    for (let x = 0; x < W; x++)
+      if (g.board.get(x, y)) {
+        top = y;
+        break;
+      }
+  const full = Math.max(0, Math.min(1, (top - 6) / (DANGER_ROW - 1 - 6)));
+  const left = g.jellies <= 3 ? 0.5 + (3 - g.jellies) * 0.15 : Math.max(0, 1 - g.jellies / Math.max(1, g.startJellies)) * 0.5;
+  return Math.max(full, left);
+}
+
 /** Backdrop, jar accent and music key for a level. Returns whether the theme changed. */
 function applyTheme(level: number, animate = true): boolean {
   const info = stageInfo(level);
   jar.setAccent(hexNum(info.theme.accent));
   audio.setKey(info.theme.key);
+  audio.setStage(info.themeIndex);
   return showTheme(info.themeIndex, animate);
 }
 applyTheme(settings.level, false);
@@ -534,8 +552,9 @@ app.ticker.add((ticker) => {
       onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft }));
     }
     const danger = game.dangerous;
-    audio.setIntense(danger || game.jellies < 4);
+    audio.setTension(tensionOf(game), danger, game.jellies === 1 && game.phase !== 'won' && game.phase !== 'lost');
     if (danger && !wasDanger) audio.giggle();
+    if (!danger && wasDanger && game.phase !== 'lost') audio.phew();
     if (danger !== wasDanger) setMood(danger ? 'danger' : null);
     wasDanger = danger;
   }

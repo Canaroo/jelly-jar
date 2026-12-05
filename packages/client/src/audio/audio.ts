@@ -2,7 +2,9 @@
  * Fully procedural audio (Web Audio, zero asset files):
  *  - marimba-style voices for UI/rotation and the cascade arpeggio
  *  - noise-based whooshes, splats and hats
- *  - a 4-bar marimba + synth-bass loop at 125 BPM that shifts to 145 BPM, +1 semitone, when intense
+ *  - a 4-bar loop (lead + synth bass) that each stage plays on its own instrument; it speeds up
+ *    by steps as the jar heats up (120 → 150 BPM), pulses in danger, and hushes to a heartbeat
+ *    when one Jelly is left
  */
 
 import { T } from '../tuning';
@@ -21,8 +23,34 @@ const CHORDS = [
 ];
 // per-16th bass: semitone offsets from root (null = rest)
 const BASS = [0, null, null, 12, null, null, 0, null, 7, null, 0, null, null, 12, 10, null];
-// per-16th marimba: index into chord tones (null = rest)
-const MEL = [0, null, 2, 1, null, 3, 2, null, 1, null, 2, 3, null, 2, 1, null];
+// per-16th lead: index into chord tones (null = rest). One tune, four rhythms; each stage picks one.
+const MELS: (number | null)[][] = [
+  [0, null, 2, 1, null, 3, 2, null, 1, null, 2, 3, null, 2, 1, null], // the original
+  [0, null, 1, null, 2, null, 3, null, 2, null, 1, null, 0, null, 2, null], // bouncy
+  [0, null, null, 2, null, null, 3, null, null, 1, null, 2, null, null, 3, null], // syncopated
+  [0, null, null, null, 2, null, 1, null, 3, null, null, null, 2, null, null, 1], // lilting, sparse
+];
+
+type Voice = 'marimba' | 'bubble' | 'pluck' | 'fizz' | 'steel' | 'kalimba' | 'musicbox' | 'organ' | 'bell' | 'chime';
+interface StageSound {
+  voice: Voice;
+  mel: number;
+  /** Delay of the off 16ths, as a fraction of a 16th (0 = straight). */
+  swing: number;
+}
+/** Same song everywhere; each stage (in THEMES order) plays it on its own instrument with its own lilt. */
+const STAGE_SOUND: StageSound[] = [
+  { voice: 'marimba', mel: 0, swing: 0 }, // Sunny Shelf
+  { voice: 'bubble', mel: 1, swing: 0.1 }, // Bubble Lagoon
+  { voice: 'pluck', mel: 3, swing: 0.15 }, // Mint Meadow
+  { voice: 'fizz', mel: 2, swing: 0 }, // Lime Fizz
+  { voice: 'steel', mel: 2, swing: 0.12 }, // Citrus Grove
+  { voice: 'kalimba', mel: 1, swing: 0 }, // Berry Patch
+  { voice: 'musicbox', mel: 3, swing: 0.18 }, // Cotton Candy
+  { voice: 'organ', mel: 0, swing: 0.1 }, // Grape Soda
+  { voice: 'bell', mel: 3, swing: 0.2 }, // Blueberry Night
+  { voice: 'chime', mel: 1, swing: 0 }, // Sprinkle Galaxy
+];
 
 /** Per-color voice for squelches (MIDI): Ruby low, Cobalt middle, Amber high. */
 const VOICE = [64, 69, 74];
@@ -40,10 +68,16 @@ export class AudioEngine {
 
   private step = 0;
   private nextTime = 0;
-  private bpm = 125;
+  private bpm = 120;
   private transpose = 0;
   private baseKey = 0;
-  private wantIntense = false;
+  private wantHeat = 0;
+  private wantDanger = false;
+  private wantLast = false;
+  private heat = 0;
+  private danger = false;
+  private suspense = false;
+  private stageSound: StageSound = STAGE_SOUND[0];
   private anchorTime = 0; // time of a downbeat at the current tempo, for beatPhase()
 
   /** Must be called from a user gesture (iOS/Chrome autoplay rules). */
@@ -422,16 +456,41 @@ export class AudioEngine {
     this.baseKey = k;
   }
 
-  /** Rising four-note "new stage" flourish in the stage's key. */
+  /** The stage's flavor: its lead instrument, tune pattern and swing (index into STAGE_SOUND). */
+  setStage(index: number): void {
+    this.stageSound = STAGE_SOUND[((index % STAGE_SOUND.length) + STAGE_SOUND.length) % STAGE_SOUND.length];
+  }
+
+  /** Rising four-note "new stage" flourish, on the stage's own instrument and in its key. */
   stageIn(): void {
     if (!this.ok()) return;
     const t = this.now;
-    [72, 76, 79, 84].forEach((n, i) => this.marimba(n + this.baseKey, t + i * 0.075, 0.55 - i * 0.05, this.sfxBus));
+    [72, 76, 79, 84].forEach((n, i) => this.lead(n + this.baseKey, t + i * 0.075, 0.6 - i * 0.05, this.sfxBus));
     this.osc('sine', 300, t, 0.5, 0.08, this.sfxBus, { freqEnd: 900 });
   }
 
+  /**
+   * How tense the round is. heat 0→1 speeds the music up by steps (120 → 150 BPM) and brings in
+   * shakers and extra hats; danger adds a low throbbing pulse and lifts the key a semitone;
+   * lastOne switches to the suspense groove (heartbeat, tick-tock, creeping riff).
+   */
+  setTension(heat: number, danger: boolean, lastOne: boolean): void {
+    this.wantHeat = Math.max(0, Math.min(1, heat));
+    this.wantDanger = danger;
+    this.wantLast = lastOne;
+  }
+
+  /** Back-compat: "intense" is just high heat. */
   setIntense(on: boolean): void {
-    this.wantIntense = on;
+    this.setTension(on ? 0.8 : 0, false, false);
+  }
+
+  /** Soft "phew" when danger passes: a breathy sigh that drifts down. */
+  phew(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.noise(t, 0.55, 0.07, 'bandpass', 1400, this.sfxBus, 350);
+    this.osc('sine', 640, t + 0.05, 0.07, 0.45, this.sfxBus, { attack: 0.06, freqEnd: 330 });
   }
 
   startMusic(): void {
@@ -439,7 +498,10 @@ export class AudioEngine {
     this.step = 0;
     this.nextTime = this.ctx.currentTime + 0.08;
     this.anchorTime = this.nextTime;
-    this.bpm = 125;
+    this.bpm = 120;
+    this.heat = 0;
+    this.danger = false;
+    this.suspense = false;
     this.transpose = this.baseKey;
     this.timer = window.setInterval(() => this.schedule(), 25);
   }
@@ -461,14 +523,18 @@ export class AudioEngine {
     const ctx = this.ctx!;
     while (this.nextTime < ctx.currentTime + 0.12) {
       const s = this.step % 64;
+      if (s % 4 === 0) {
+        // the suspense groove and danger pulse can come in on any beat
+        this.suspense = this.wantLast;
+        this.danger = this.wantDanger;
+      }
       if (s % 16 === 0) {
-        // apply tempo/key change only on bar lines
-        const bpm = this.wantIntense ? 145 : 125;
-        const tr = this.baseKey + (this.wantIntense ? 1 : 0);
-        if (bpm !== this.bpm || tr !== this.transpose) {
-          this.bpm = bpm;
-          this.transpose = tr;
-        }
+        // tempo, layers and key change only on bar lines, so the groove never stumbles
+        this.heat = this.wantDanger ? 1 : this.wantHeat;
+        const bpm = this.suspense ? 128 : 120 + Math.round(this.heat * 6) * 5;
+        const tr = this.baseKey + (this.wantDanger ? 1 : 0);
+        this.bpm = bpm;
+        this.transpose = tr;
         this.anchorTime = this.nextTime;
       }
       this.playStep(s, this.nextTime);
@@ -477,26 +543,97 @@ export class AudioEngine {
     }
   }
 
-  private playStep(s: number, t: number): void {
+  /** The stage's lead instrument. */
+  private lead(midi: number, t: number, vel: number, dest: AudioNode): void {
+    const f = mtof(midi);
+    switch (this.stageSound.voice) {
+      case 'bubble': // a blip that pops up into the note
+        this.osc('sine', f * 0.72, t, 0.3 * vel, 0.05, dest, { freqEnd: f });
+        this.osc('sine', f, t + 0.03, 0.38 * vel, 0.24, dest);
+        break;
+      case 'pluck':
+        this.osc('triangle', f, t, 0.42 * vel, 0.22, dest);
+        this.osc('sine', f * 2, t, 0.1 * vel, 0.05, dest);
+        break;
+      case 'fizz': // short buzzy pop with a fizzy tick
+        this.osc('square', f, t, 0.08 * vel, 0.08, dest);
+        this.osc('sine', f, t, 0.3 * vel, 0.2, dest);
+        this.noise(t, 0.02, 0.05 * vel, 'highpass', 8000, dest);
+        break;
+      case 'steel': // steel-pan-ish: bright near-harmonic partials
+        this.osc('sine', f, t, 0.36 * vel, 0.5, dest, { attack: 0.006 });
+        this.osc('sine', f * 2, t, 0.17 * vel, 0.32, dest, { detune: 8 });
+        this.osc('sine', f * 3.01, t, 0.07 * vel, 0.18, dest);
+        break;
+      case 'kalimba':
+        this.osc('sine', f, t, 0.46 * vel, 0.4, dest);
+        this.osc('sine', f * 5.4, t, 0.1 * vel, 0.04, dest);
+        break;
+      case 'musicbox': // an octave up, tinkly and long
+        this.osc('sine', f * 2, t, 0.3 * vel, 0.8, dest);
+        this.osc('sine', f * 8, t, 0.05 * vel, 0.07, dest);
+        break;
+      case 'organ': // two slightly detuned reeds, like a fizzy soda organ
+        this.osc('triangle', f, t, 0.22 * vel, 0.28, dest, { attack: 0.02, detune: -8 });
+        this.osc('triangle', f, t, 0.22 * vel, 0.28, dest, { attack: 0.02, detune: 8 });
+        this.osc('sine', f * 2, t, 0.06 * vel, 0.2, dest);
+        break;
+      case 'bell':
+        this.osc('sine', f, t, 0.3 * vel, 0.9, dest);
+        this.osc('sine', f * 2.76, t, 0.1 * vel, 0.4, dest);
+        this.osc('sine', f * 5.4, t, 0.04 * vel, 0.15, dest);
+        break;
+      case 'chime': // shimmery, an octave up, with a soft echo
+        this.osc('sine', f * 2, t, 0.24 * vel, 0.6, dest);
+        this.osc('sine', f * 6, t, 0.05 * vel, 0.2, dest);
+        this.osc('sine', f * 2, t + (60 / this.bpm) * 0.75, 0.08 * vel, 0.5, dest);
+        break;
+      default:
+        this.marimba(midi, t, vel, dest);
+    }
+  }
+
+  private playStep(s: number, t0: number): void {
     const bus = this.musicBus;
     const chord = CHORDS[Math.floor(s / 16)];
     const i = s % 16;
     const tr = this.transpose;
-    const intense = this.bpm > 130;
+    const sixteenth = 60 / this.bpm / 4;
+    const t = t0 + (i % 2 === 1 ? this.stageSound.swing * sixteenth : 0);
 
+    if (this.suspense) {
+      // one Jelly left: hush down to a heartbeat, a tick-tock and a creeping two-note riff
+      if (i === 0 || i === 8) this.osc('sine', 110, t, 0.55, 0.16, bus, { freqEnd: 40 }); // lub
+      if (i === 3 || i === 11) this.osc('sine', 95, t, 0.32, 0.12, bus, { freqEnd: 38 }); // dub
+      if (i === 0) this.osc('triangle', mtof(chord.root + tr), t, 0.2, 0.9, bus);
+      if (i % 4 === 0) {
+        this.osc('square', i % 8 === 0 ? 2100 : 1600, t, 0.025, 0.012, bus); // tick… tock
+        this.noise(t, 0.012, 0.03, 'highpass', 6000, bus);
+      }
+      if (i === 6) this.lead(chord.tones[0] + tr, t, 0.32, bus);
+      if (i === 14) this.lead(chord.tones[0] + 1 + tr, t, 0.32, bus);
+      return;
+    }
+
+    const heat = this.heat;
     const b = BASS[i];
     if (b !== null) {
       const f = mtof(chord.root + b + tr);
       this.osc('triangle', f, t, 0.55, 0.22, bus);
       this.osc('square', f, t, 0.05, 0.12, bus);
     }
-    const m = MEL[i];
-    if (m !== null) this.marimba(chord.tones[m] + tr, t, i % 4 === 0 ? 0.55 : 0.35, bus);
-    if (intense && i % 2 === 1) this.marimba(chord.tones[(i >> 1) % 4] + 12 + tr, t, 0.18, bus);
+    const m = MELS[this.stageSound.mel][i];
+    if (m !== null) this.lead(chord.tones[m] + tr, t, i % 4 === 0 ? 0.55 : 0.35, bus);
+    // heating up: an offbeat sparkle an octave up
+    if (heat >= 0.6 && i % 2 === 1) this.lead(chord.tones[(i >> 1) % 4] + 12 + tr, t, 0.16, bus);
+    // danger: a low throbbing pulse on every eighth
+    if (this.danger && i % 2 === 0) this.osc('sine', mtof(chord.root + tr), t, 0.2, 0.16, bus, { attack: 0.03, freqEnd: mtof(chord.root + tr) * 0.94 });
 
     if (i === 0 || i === 8) this.osc('sine', 130, t, 0.6, 0.12, bus, { freqEnd: 42 }); // kick
+    if (heat >= 0.8 && (i === 6 || i === 14)) this.osc('sine', 120, t, 0.35, 0.1, bus, { freqEnd: 42 }); // extra kick when it's hot
     if (i === 4 || i === 12) this.noise(t, 0.08, 0.16, 'bandpass', 1800, bus); // snap
-    if (i % 4 === 2 || (intense && i % 2 === 1)) this.noise(t, 0.025, 0.08, 'highpass', 7000, bus); // hat
+    if (i % 4 === 2 || (heat >= 0.6 && i % 2 === 1)) this.noise(t, 0.025, 0.08, 'highpass', 7000, bus); // hat
+    if (heat >= 0.35) this.noise(t, 0.03, i % 2 === 0 ? 0.035 : 0.05, 'bandpass', 6000, bus); // shaker
   }
 }
 
