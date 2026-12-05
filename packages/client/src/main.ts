@@ -2,6 +2,7 @@ import { Application } from 'pixi.js';
 import { FPS, Game, Rng, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
 import { encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
+import { startUpdateChecks } from './update';
 import { App as NativeApp } from '@capacitor/app';
 import { JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -669,6 +670,9 @@ function autoJoin(): boolean {
 if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net });
 
 if (!autoJoin()) toMenu();
+
+// new version on the server? download it, reload (never mid-round) and say so
+startUpdateChecks(() => mode === 'versus' || (!!game && !paused && game.phase !== 'won' && game.phase !== 'lost'));
 
 // installed web app: offline solo play (not in dev, where it would cache stale code; not in the native app)
 if (import.meta.env.PROD && !NATIVE && 'serviceWorker' in navigator) {

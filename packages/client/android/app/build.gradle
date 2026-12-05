@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
 
+def appVersion = new groovy.json.JsonSlurper().parse(file("../../app-version.json")).version
+
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
 def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
 def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
@@ -13,8 +15,9 @@ android {
     defaultConfig {
         applicationId "app.jellyjar.game"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // from packages/client/app-version.json ("1.17" → name 1.17, code 1017)
+        versionCode appVersion.tokenize('.').with { it[0].toInteger() * 1000 + it[1].toInteger() }
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

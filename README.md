@@ -231,6 +231,21 @@ Two ways to deploy it:
 
 The site must be on HTTPS for the install prompt and offline support; these hosts provide it.
 
+## Versions and updates
+
+The version (`1.0`, `1.1`, … `1.17`) lives in `packages/client/app-version.json` and shows at the bottom of the start screen.
+
+- `npm run bump` raises the point version (1.4 → 1.5). Do this for every change.
+- `npm run bump -- major` starts a full new version (1.5 → 2.0).
+
+The Android app's version name and code (`1.17` → 1017) come from the same file.
+
+**How players get updates:** each build publishes `version.json`. When the game opens, or comes back after 10+ minutes in the background, it compares that file with its own version.
+
+- If the server has a newer one, the web app downloads it, reloads, and shows "Updated to version X".
+- Mid-round or in a versus room it never reloads. It downloads in the background and says the new version loads next time.
+- The Android app can't replace its own code, so it says a new version is out (install the new APK).
+
 ## Next
 
 New special Jellies and falling items: they need a new board code in `CELL_CODES` plus drawing and rules in `core` and the client.

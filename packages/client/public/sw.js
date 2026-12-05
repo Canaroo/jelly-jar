@@ -4,7 +4,9 @@
  * - Pages: network first (so a new version shows up on the next launch), cached copy when offline.
  * - Built assets (/assets/*, hashed names): cache first; they never change under the same name.
  */
-const CACHE = 'jellyjar-v1';
+// stamped at build time from app-version.json: a new version gets a fresh cache, the old one is dropped
+const VERSION = '__APP_VERSION__';
+const CACHE = `jellyjar-${VERSION}`;
 
 self.addEventListener('install', (e) => {
   e.waitUntil(precache().then(() => self.skipWaiting()));
@@ -44,7 +46,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/health')) return;
+  // live checks always go to the network
+  if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/health') || url.pathname.endsWith('/version.json')) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(

@@ -696,3 +696,32 @@ body.versus.topbar #hud .stat { display: none; }
 details.server { text-align: left; margin: 6px 0 2px; font-size: 13px; color: var(--muted); }
 details.server summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 details.server .join-row { margin-top: 4px; }
+
+/* version line on the start screen, and the update toast */
+.panel .version { margin-top: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); opacity: 0.8; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 12px);
+  z-index: 40;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #1e2840;
+  border: 1px solid #3b4f7a;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 14px;
+  text-align: center;
+  pointer-events: none;
+  transform: translate(-50%, -140%);
+  transition: transform 260ms cubic-bezier(0.2, 1.4, 0.4, 1), opacity 260ms;
+  opacity: 0;
+}
+#toast.in { transform: translate(-50%, 0); opacity: 1; }
+#toast.out { transform: translate(-50%, -140%); opacity: 0; }
+#toast.hidden { display: none; }
+@media (prefers-reduced-motion: reduce) { #toast { transition: opacity 200ms; } }

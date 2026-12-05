@@ -14,7 +14,8 @@
     "serve": "npm run build && node packages/server/src/main.ts",
     "app:sync": "npm run app:sync -w @jelly/client",
     "app:apk": "npm run app:apk -w @jelly/client",
-    "start": "node packages/server/src/main.ts"
+    "start": "node packages/server/src/main.ts",
+    "bump": "node scripts/bump.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3",

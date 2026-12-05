@@ -1,5 +1,6 @@
 import { MAX_LEVEL, type SpeedSetting } from '@jelly/core';
 import { stageInfo } from './stages';
+import { APP_VERSION } from '../update';
 
 const levelLabel = (l: number) => `${l + 1} · ${stageInfo(l).theme.name}`;
 
@@ -101,6 +102,7 @@ export function showMenu(
     <button class="btn primary" id="start">Play</button>
     ${onVersus ? '<button class="btn versus" id="versus">Play with a friend</button>' : ''}
     <div class="keys">Keys: ←/→ move · ↑/X rotate CW · Z rotate CCW · ↓ soft drop · Space hard drop · P pause · G test garbage</div>
+    <div class="version">Jelly Jar version ${APP_VERSION}</div>
   `);
   const lvl = panel.querySelector<HTMLInputElement>('#lvl')!;
   lvl.addEventListener('input', () => {
