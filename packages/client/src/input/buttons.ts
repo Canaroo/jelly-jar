@@ -6,8 +6,8 @@ const ARR_FRAMES = 3; // then one column every ~50 ms
 type Action = 'left' | 'right' | 'cw' | 'ccw' | 'hard' | 'soft';
 
 /**
- * On-screen controller (the "Buttons" setting): ◀ ▶ move (hold to repeat), ▼ soft drop while held,
- * ⟲ ⟳ rotate, Drop for a hard drop. Several thumbs at once work (hold ▶ while tapping ⟳).
+ * On-screen controller (the "Buttons" setting): a cross d-pad (▲ rotates like the ↑ key, ◀ ▶ move
+ * and repeat while held, ▼ soft drops while held), ⟲ ⟳ rotate, Drop for a hard drop. Several thumbs at once work (hold ▶ while tapping ⟳).
  */
 export class Buttons {
   private pending: Cmd[] = [];

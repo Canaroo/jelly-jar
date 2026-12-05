@@ -35,15 +35,18 @@
       <button id="dropbtn" class="hidden" aria-label="Drop">⤓</button>
       <!-- "Buttons" setting: an on-screen controller under the jar (hidden otherwise, so the jar gets the room) -->
       <footer id="touchzone">
-        <div class="ctl ctl-move">
-          <button data-cmd="left" aria-label="Move left">◀</button>
-          <button data-cmd="soft" aria-label="Soft drop (hold)">▼</button>
-          <button data-cmd="right" aria-label="Move right">▶</button>
+        <!-- cross d-pad: ▲ rotates (like the ↑ key), ◀ ▶ move (hold to repeat), ▼ soft drop (hold) -->
+        <div class="dpad">
+          <button data-cmd="cw" class="d-up" aria-label="Rotate (up)">▲</button>
+          <button data-cmd="left" class="d-left" aria-label="Move left">◀</button>
+          <span class="d-hub" aria-hidden="true"></span>
+          <button data-cmd="right" class="d-right" aria-label="Move right">▶</button>
+          <button data-cmd="soft" class="d-down" aria-label="Soft drop (hold)">▼</button>
         </div>
-        <div class="ctl ctl-act">
-          <button data-cmd="ccw" aria-label="Rotate left">⟲</button>
-          <button data-cmd="cw" aria-label="Rotate right">⟳</button>
-          <button data-cmd="hard" class="ctl-drop" aria-label="Drop">Drop</button>
+        <div class="acts">
+          <button data-cmd="ccw" class="act act-ccw" aria-label="Rotate left">⟲</button>
+          <button data-cmd="cw" class="act act-cw" aria-label="Rotate right">⟳</button>
+          <button data-cmd="hard" class="act-drop" aria-label="Drop">Drop</button>
         </div>
       </footer>
 

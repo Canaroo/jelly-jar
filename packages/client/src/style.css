@@ -137,7 +137,7 @@ body.buttons #app { grid-template-rows: 12% 68% 20%; }
    "Buttons" controller row is on */
 @media (max-aspect-ratio: 4/5) {
   #app { grid-template-rows: 0 minmax(0, 1fr) 0; }
-  body.buttons #app { grid-template-rows: 0 minmax(0, 1fr) clamp(96px, 14dvh, 128px); }
+  body.buttons #app { grid-template-rows: 0 minmax(0, 1fr) calc(clamp(44px, min(13vw, 6.4dvh), 58px) * 3 + 16px); }
 }
 
 /* level/score sit in the jar's top strip (positioned from main.ts); the whole box is the pause button */
@@ -219,6 +219,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   grid-row: 2;
   position: relative;
   min-height: 0;
+  overflow: hidden;
 }
 
 #arena canvas {
@@ -281,55 +282,92 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   100% { transform: scale(1); box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
 }
 
-/* "Buttons" setting: an on-screen controller under the jar. Off (the default), the row is gone and
-   the jar takes the room; gestures work anywhere on screen. */
+/* "Buttons" setting: an on-screen controller under the jar, laid out like a game pad: a cross d-pad
+   on the left, rotate buttons and Drop on the right. Off (the default), the row is gone and the jar
+   takes the room; gestures work anywhere on screen. */
 #touchzone {
   grid-row: 3;
+  position: relative;
+  z-index: 2; /* always above the jar canvas */
   display: none;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 6px 12px 10px;
+  gap: 14px;
+  padding: 4px 16px 10px;
+  --key: clamp(44px, min(13vw, 6.4dvh), 58px);
 }
 
 body.buttons #touchzone { display: flex; }
 
-.ctl {
-  display: flex;
-  gap: 8px;
-  flex: 1;
-  height: 100%;
-  max-height: 96px;
-}
-
-.ctl button {
-  flex: 1;
-  min-width: 0;
-  border-radius: 18px;
-  border: 1.5px solid color-mix(in srgb, var(--accent, #9fd3ff) 40%, transparent);
-  background: rgb(10 14 30 / 0.55);
-  color: #fff;
-  font-size: clamp(20px, 6vw, 28px);
-  font-weight: 800;
+#touchzone button {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--accent, #9fd3ff) 45%, transparent);
+  background: rgb(10 14 30 / 0.6);
+  color: #fff;
+  font-weight: 800;
+  padding: 0;
   transition: background 60ms, transform 60ms;
 }
 
-.ctl button.down {
-  background: color-mix(in srgb, var(--accent, #9fd3ff) 45%, rgb(10 14 30 / 0.6));
-  transform: scale(0.94);
+#touchzone button.down {
+  background: color-mix(in srgb, var(--accent, #9fd3ff) 50%, rgb(10 14 30 / 0.6));
+  transform: scale(0.93);
 }
 
-.ctl .ctl-drop {
-  flex: 1.3;
-  font-size: clamp(14px, 4vw, 18px);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: color-mix(in srgb, var(--accent, #9fd3ff) 22%, rgb(10 14 30 / 0.55));
+/* cross d-pad */
+.dpad {
+  display: grid;
+  grid-template: repeat(3, var(--key)) / repeat(3, var(--key));
+  grid-template-areas: '. up .' 'left hub right' '. down .';
+  flex: none;
 }
+
+.dpad button { font-size: calc(var(--key) * 0.42); }
+.d-up { grid-area: up; border-radius: 12px 12px 4px 4px; }
+.d-down { grid-area: down; border-radius: 4px 4px 12px 12px; }
+.d-left { grid-area: left; border-radius: 12px 4px 4px 12px; }
+.d-right { grid-area: right; border-radius: 4px 12px 12px 4px; }
+.d-hub {
+  grid-area: hub;
+  background: rgb(10 14 30 / 0.6);
+  border-block: 1.5px solid color-mix(in srgb, var(--accent, #9fd3ff) 20%, transparent);
+}
+
+/* action buttons: two round rotate buttons offset like a pad's face buttons, Drop below */
+.acts {
+  display: grid;
+  grid-template-columns: repeat(2, calc(var(--key) * 1.2));
+  grid-template-rows: calc(var(--key) * 1.2) calc(var(--key) * 0.85);
+  column-gap: 14px;
+  row-gap: 10px;
+  align-items: start;
+  flex: none;
+}
+
+.act {
+  width: calc(var(--key) * 1.2);
+  height: calc(var(--key) * 1.2);
+  border-radius: 50%;
+  font-size: calc(var(--key) * 0.55);
+}
+
+.act-cw { transform: translateY(calc(var(--key) * -0.3)); }
+#touchzone .act-cw.down { transform: translateY(calc(var(--key) * -0.3)) scale(0.93); }
+
+.act-drop {
+  grid-column: 1 / -1;
+  border-radius: 14px;
+  font-size: calc(var(--key) * 0.3);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--accent, #9fd3ff) 22%, rgb(10 14 30 / 0.6)) !important;
+}
+
+#touchzone .act-drop.down { background: color-mix(in srgb, var(--accent, #9fd3ff) 55%, rgb(10 14 30 / 0.6)) !important; }
 
 .overlay {
   position: fixed;

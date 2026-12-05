@@ -50,6 +50,9 @@ const hudEl = document.getElementById('hud')!;
 /** Portrait phones: the score bar folds into the jar's top strip so the jar gets that height (and so width). */
 const portrait = matchMedia('(max-aspect-ratio: 4/5)');
 const relayout = () => {
+  // Pixi only follows *window* resizes: when the arena itself changes size (the Buttons row
+  // appearing), resize the canvas now, or the old, taller canvas covers the controller
+  app.resize();
   jar.layout(arena.clientWidth, arena.clientHeight, portrait.matches);
   const r = jar.statsRect;
   document.body.classList.toggle('topbar', !!r);
