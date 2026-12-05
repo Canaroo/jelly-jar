@@ -48,11 +48,11 @@ Touch has two schemes, picked with the **Buttons** setting (menu or pause screen
 | ↑ / X / W | quick tap anywhere | ⟳ | rotate CW |
 | Z / Q | — | ⟲ | rotate CCW |
 | ↓ / S | drag down and hold | ▼ (hold) | soft drop (10×, keeps lock delay) |
-| Space | fast, straight downward flick | Drop | hard drop (instant lock) |
+| Space | hold ⤓ (jar's bottom-right corner) ~0.25 s | Drop | hard drop (instant lock) |
 | P / Esc | ❚❚ / tap the Level box | ❚❚ / tap the Level box | pause |
 | G | — | — | debug: receive a test garbage attack |
 
-- **Finger-follow** ([input/touch.ts](packages/client/src/input/touch.ts)): the Drop centres on the column under your finger (with a little stickiness at column edges so it doesn't flicker). Lifting your finger never drops the piece, and steering pauses while the finger moves mostly downward, so a flick can't nudge it sideways. The jar uses the whole screen; there is no control strip. A one-time hint explains the gestures.
+- **Finger-follow** ([input/touch.ts](packages/client/src/input/touch.ts)): the Drop centres on the column under your finger (with a little stickiness at column edges so it doesn't flicker). No gesture hard-drops (since 1.2): a see-through ⤓ button in the jar's bottom-right corner does when held for a quarter second (a ring fills; letting go or sliding off early cancels), and it shows only while a Drop is falling on a touchscreen. Lifting your finger never drops the piece, and steering pauses while the finger moves mostly downward. The jar uses the whole screen; there is no control strip. A one-time hint explains the gestures.
 - **Buttons** ([input/buttons.ts](packages/client/src/input/buttons.ts)): an on-screen controller row under the jar (the jar shrinks to make room). Gestures are off in this mode.
 - Each column step gives a light haptic tick. Ghost (landing preview) stays an opt-in setting.
 

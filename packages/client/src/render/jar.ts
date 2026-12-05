@@ -138,6 +138,11 @@ export class JarView extends Container {
     this.fx.wordPopup(word, (W * c) / 2, VISIBLE_H * c * 0.4, c * 1.05, colors, life, 'announce');
   }
 
+  /** The jar's glass on screen, relative to this view's position (the floating Drop button sits in its corner). */
+  get jarSize(): { w: number; h: number } {
+    return { w: W * this.cell * this.stretch, h: VISIBLE_H * this.cell };
+  }
+
   layout(w: number, h: number, topBar = h > w * 1.25): void {
     this.size = { w, h };
     this.topBar = topBar;

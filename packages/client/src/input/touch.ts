@@ -3,9 +3,6 @@ import { W, type ActiveDrop, type Cmd } from '@jelly/core';
 const TAP_MAX_MOVE = 12; // px of finger wobble still counted as a tap
 const TAP_MAX_MS = 320;
 const HOLD_MS = TAP_MAX_MS; // a still finger held longer than a tap starts steering too
-const FLICK_MIN_VY = 1.1; // px/ms
-const FLICK_MAX_ANGLE = 22; // degrees from straight down
-const FLICK_MIN_ROWS = 1.2; // the flick itself must travel this many cells down
 /** A column change needs the finger this far (in columns) past the halfway line: no flicker on the edge. */
 const HYSTERESIS = 0.2;
 
@@ -27,9 +24,9 @@ export type ColumnGeometry = () => { left: number; width: number };
  * Finger-follow touch controls:
  *  - touch and slide anywhere: the Drop goes to the column under your finger (centred on it)
  *  - quick tap: rotate clockwise
- *  - drag down and hold: soft drop
- *  - fast, straight downward flick: hard drop. Lifting the finger never drops the piece, and a
- *    flick never moves it sideways (steering pauses while the finger moves mostly downward).
+ *  - drag down and hold: soft drop (steering pauses while the finger moves mostly downward)
+ *  - hard drop: only the floating Drop button (`drop()`). No gesture hard-drops, so a sloppy
+ *    swipe can never send the piece down in the wrong column.
  */
 export class Touch {
   private pending: Cmd[] = [];
@@ -47,6 +44,11 @@ export class Touch {
     el.addEventListener('pointermove', (e) => this.move(e));
     el.addEventListener('pointerup', (e) => this.up(e));
     el.addEventListener('pointercancel', () => this.reset());
+  }
+
+  /** Hard drop from the floating Drop button. */
+  drop(): void {
+    if (this.enabled) this.pending.push('hard');
   }
 
   /** Finger is steering the Drop. Drives the grab reticle. */
@@ -144,20 +146,7 @@ export class Touch {
     const now = performance.now();
     const moved = Math.hypot(e.clientX - t.x0, e.clientY - t.y0) > TAP_MAX_MOVE;
 
-    if (!moved && !t.steering && now - t.t0 < TAP_MAX_MS) {
-      this.pending.push('cw');
-    } else {
-      // hard drop only for a quick, straight, downward flick (measured over its last ~100 ms)
-      const first = t.samples[0];
-      const dt = Math.max(1, now - first.t);
-      const fy = e.clientY - first.y;
-      const vy = fy / dt;
-      const vx = (e.clientX - first.x) / dt;
-      const angle = (Math.atan2(Math.abs(vx), vy) * 180) / Math.PI;
-      if (vy > FLICK_MIN_VY && angle < FLICK_MAX_ANGLE && fy > this.columns().width * FLICK_MIN_ROWS) {
-        this.pending.push('hard');
-      }
-    }
+    if (!moved && !t.steering && now - t.t0 < TAP_MAX_MS) this.pending.push('cw');
     this.reset();
   }
 }

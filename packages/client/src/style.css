@@ -228,6 +228,59 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   height: 100%;
 }
 
+/* finger-follow mode: the hard-drop button in the jar's corner (placed from main.ts). See-through so
+   the Jellies under it stay visible; fades in only while a Drop is falling. */
+#dropbtn {
+  position: absolute;
+  z-index: 3;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent, #9fd3ff) 70%, transparent);
+  background: rgb(10 14 30 / 0.35);
+  color: rgb(255 255 255 / 0.85);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0.7;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  backdrop-filter: blur(2px);
+  transition: opacity 160ms, transform 80ms, background 80ms;
+}
+
+#dropbtn.hidden {
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
+}
+
+/* hold-to-drop: a ring fills round the edge (--fill 0→1, set from main.ts) */
+#dropbtn::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: conic-gradient(#fff calc(var(--fill, 0) * 1turn), transparent 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  pointer-events: none;
+}
+
+#dropbtn.down {
+  opacity: 1;
+  transform: scale(0.94);
+  background: color-mix(in srgb, var(--accent, #9fd3ff) calc(var(--fill, 0) * 55%), rgb(10 14 30 / 0.5));
+}
+
+#dropbtn.fired { animation: dropfired 260ms ease-out; }
+
+@keyframes dropfired {
+  0% { transform: scale(1.12); box-shadow: 0 0 0 0 rgb(255 255 255 / 0.6); }
+  100% { transform: scale(1); box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
+}
+
 /* "Buttons" setting: an on-screen controller under the jar. Off (the default), the row is gone and
    the jar takes the room; gestures work anywhere on screen. */
 #touchzone {

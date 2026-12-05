@@ -59,6 +59,15 @@ const relayout = () => {
     hudEl.style.width = `${r.w}px`;
     hudEl.style.height = `${r.h}px`;
   } else hudEl.removeAttribute('style');
+  // floating Drop button: tucked into the jar's bottom-right corner
+  const btn = document.getElementById('dropbtn');
+  if (btn) {
+    const { w, h } = jar.jarSize;
+    const size = Math.round(Math.min(64, Math.max(48, jar.cell * 1.35)));
+    btn.style.width = btn.style.height = `${size}px`;
+    btn.style.left = `${arena.offsetLeft + jar.x + w - size - 8}px`;
+    btn.style.top = `${arena.offsetTop + jar.y + h - size - 8}px`;
+  }
 };
 new ResizeObserver(relayout).observe(arena);
 portrait.addEventListener('change', relayout);
@@ -157,6 +166,57 @@ const touch = new Touch(appEl, () => {
   return { left: arena.getBoundingClientRect().left + jar.x, width };
 });
 const buttons = new Buttons(document.getElementById('touchzone')!);
+
+// floating Drop button (finger-follow mode): press and HOLD; a ring fills, then the piece drops.
+// A brush or an accidental tap never drops anything.
+const DROP_HOLD = 0.25; // seconds of holding before the drop fires
+const dropBtn = document.getElementById('dropbtn')!;
+let charge: { id: number; start: number } | null = null;
+let dropFill = 0;
+dropBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (charge || dropBtn.classList.contains('hidden')) return;
+  charge = { id: e.pointerId, start: time };
+  dropBtn.classList.add('down');
+});
+const endCharge = (e?: PointerEvent) => {
+  if (!charge || (e && e.pointerId !== charge.id)) return;
+  charge = null;
+  dropBtn.classList.remove('down');
+};
+// let go or slide off before the ring is full: nothing happens
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave'] as const) dropBtn.addEventListener(ev, endCharge);
+dropBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+/** Touch screens only (a phone, or a laptop that has been touched): mouse and keyboard players have Space. */
+let touchSeen = matchMedia('(pointer: coarse)').matches;
+addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') touchSeen = true;
+});
+let dropShown = false;
+let dropIdleSince = 0;
+function updateDropButton(inIntro: boolean): void {
+  const live = touchSeen && touch.enabled && !paused && !inIntro && !!game && game.phase !== 'won' && game.phase !== 'lost';
+  const falling = live && !!game?.active && game.phase === 'falling';
+  // between Drops (a lock, a clear) it stays up briefly, so it doesn't blink on every piece
+  if (falling || !dropShown) dropIdleSince = time;
+  const show = falling || (live && dropShown && time - dropIdleSince < 0.6);
+  // hold-to-drop: fill while held; fire when full; cancel if this Drop locks on its own meanwhile
+  if (charge && !falling) endCharge();
+  if (charge) {
+    dropFill = Math.min(1, (time - charge.start) / DROP_HOLD);
+    if (dropFill >= 1) {
+      touch.drop();
+      endCharge();
+      dropBtn.classList.remove('fired');
+      void dropBtn.offsetWidth; // restart the flash
+      dropBtn.classList.add('fired');
+    }
+  } else dropFill = Math.max(0, dropFill - (1 / 0.15) * (1 / 60)); // drains quickly after letting go
+  dropBtn.style.setProperty('--fill', dropFill.toFixed(3));
+  if (show === dropShown) return;
+  dropShown = show;
+  dropBtn.classList.toggle('hidden', !show);
+}
 inputReady = true;
 setInputEnabled(false);
 
@@ -164,12 +224,12 @@ setInputEnabled(false);
 function controlsHint(): void {
   if (settings.buttons || !matchMedia('(pointer: coarse)').matches) return;
   try {
-    if (localStorage.getItem('jellyjar.hint.follow')) return;
-    localStorage.setItem('jellyjar.hint.follow', '1');
+    if (localStorage.getItem('jellyjar.hint.follow3')) return;
+    localStorage.setItem('jellyjar.hint.follow3', '1');
   } catch {
     return;
   }
-  toast('Slide to steer · tap to rotate · flick down to drop', 6);
+  toast('Slide to steer · tap to rotate · hold ⤓ to drop', 6);
 }
 
 function setInputEnabled(on: boolean): void {
@@ -382,6 +442,7 @@ app.ticker.add((ticker) => {
   }
 
   if (mode === 'versus' && game && room?.phase === 'playing') sendSnapshot(game);
+  updateDropButton(inIntro);
 
   // keep rendering after win/lose so the celebration / grins play out
   if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing });
