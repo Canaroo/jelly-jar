@@ -19,6 +19,7 @@ import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, type Settings } from './ui/screens';
+import { addScore, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -251,9 +252,27 @@ function setInputEnabled(on: boolean): void {
   buttons.enabled = on && settings.buttons;
 }
 
+/** The solo run in progress (saved on this device, so Continue works after the app is closed). */
+let run: RunSave | null = loadRun();
+
+function newRun(s: Settings): void {
+  run = { level: s.level, speed: s.speed, banked: 0 };
+  startLevel(s.level);
+}
+
+function continueRun(): void {
+  if (!run) return newRun(settings);
+  settings.speed = run.speed;
+  startLevel(run.level);
+}
+
+const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score ?? 0);
+
 function startLevel(level: number): void {
   audio.unlock();
   settings.level = level;
+  run = { banked: run?.banked ?? 0, level, speed: settings.speed };
+  saveRun(run);
   roundOnScreen = true;
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0 });
@@ -288,17 +307,20 @@ function toMenu(): void {
   audio.stopMusic();
   hideStageCard();
   applyTheme(settings.level);
-  showMenu(
-    settings,
-    (s) => {
+  showMenu(settings, run, {
+    onContinue: () => {
+      audio.ui();
+      continueRun();
+    },
+    onNewGame: (s) => {
       applySettings(s);
       audio.ui();
-      startLevel(s.level);
+      newRun(s);
     },
-    applySettings,
-    (l) => applyTheme(l),
-    enterVersus,
-  );
+    onChange: applySettings,
+    onLevelPreview: (l) => applyTheme(l),
+    onVersus: enterVersus,
+  });
 }
 
 function togglePause(): void {
@@ -311,8 +333,14 @@ function togglePause(): void {
     paused = true;
     setInputEnabled(false);
     audio.suspend();
-    showPause(settings, resume, toMenu, applySettings);
+    showPause(settings, resume, quitLevel, applySettings);
   }
+}
+
+/** Quit to the menu from the pause screen: the level wasn't passed, so it gets the sad sting. */
+function quitLevel(): void {
+  if (game && game.phase !== 'won' && game.phase !== 'lost') audio.lose();
+  toMenu();
 }
 
 function resume(): void {
@@ -328,8 +356,8 @@ document.addEventListener('visibilitychange', () => {
 
 // poke the title and it wobbles (with a squeak)
 document.getElementById('overlay')!.addEventListener('pointerdown', (e) => {
-  const h = (e.target as Element).closest('h1');
-  if (!h || !h.querySelector('span')) return;
+  const h = (e.target as Element).closest('h1.logo');
+  if (!h) return;
   h.classList.remove('poke');
   void (h as HTMLElement).offsetWidth;
   h.classList.add('poke');
@@ -347,10 +375,11 @@ function bump(el: HTMLElement): void {
 function updateHud(animate = true): void {
   if (!game) return;
   hud.level.textContent = String(game.level + 1);
-  if (game.score !== shown.score) {
-    hud.score.textContent = game.score.toLocaleString();
+  const score = runTotal(); // solo: the whole run's score
+  if (score !== shown.score) {
+    hud.score.textContent = score.toLocaleString();
     if (animate) bump(hud.score);
-    shown.score = game.score;
+    shown.score = score;
   }
   if (game.jellies !== shown.jellies) {
     hud.jellies.textContent = String(game.jellies);
@@ -442,8 +471,25 @@ function onGameEvents(events: GameEvent[]): void {
         }
         const next = won ? Math.min(LAST_LEVEL, g.level + 1) : g.level;
         const ni = stageInfo(next);
+        const total = runTotal();
+        const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
+        let rank: number | undefined;
+        if (won) {
+          // bank the level and save, so Continue picks up at the next level
+          run = { level: next, speed: g.speed, banked: total };
+        } else {
+          // the run ends: onto the score board; Continue restarts this level with a fresh score
+          rank = addScore(entry);
+          run = { level: g.level, speed: g.speed, banked: 0 };
+        }
+        saveRun(run);
         setTimeout(
-          () => showResult(won, g.score, won ? `Level ${ni.display} · ${ni.theme.name}` : null, () => startLevel(next), toMenu),
+          () =>
+            showResult(
+              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank },
+              () => startLevel(next),
+              toMenu,
+            ),
           1900,
         );
         break;
@@ -602,6 +648,7 @@ function enterVersus(): void {
 }
 
 function leaveVersus(): void {
+  if (room?.phase === 'playing' && game && game.phase !== 'won' && game.phase !== 'lost') audio.lose(); // walked out mid-round
   roundOnScreen = false;
   if (room) net.send({ t: 'leave' });
   net.close();

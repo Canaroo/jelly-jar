@@ -8,6 +8,24 @@ import { T, reducedMotion } from '../tuning';
 
 export { PALETTE };
 
+type Mat = [number, number, number, number, number, number];
+/** translate(tx, ty) · rotate(rot) · scale(sx, sy), as [a, b, c, d, tx, ty]. */
+function mat(sx: number, sy: number, rot: number, tx: number, ty: number): Mat {
+  const cs = Math.cos(rot);
+  const sn = Math.sin(rot);
+  return [cs * sx, sn * sx, -sn * sy, cs * sy, tx, ty];
+}
+function mul(A: Mat, B: Mat): Mat {
+  return [
+    A[0] * B[0] + A[2] * B[1],
+    A[1] * B[0] + A[3] * B[1],
+    A[0] * B[2] + A[2] * B[3],
+    A[1] * B[2] + A[3] * B[3],
+    A[0] * B[4] + A[2] * B[5] + A[4],
+    A[1] * B[4] + A[3] * B[5] + A[5],
+  ];
+}
+
 /** Bright candy color around the hue wheel (h in 0..1). */
 function hue(h: number): number {
   const f = (n: number) => {
@@ -832,17 +850,13 @@ export class JarView extends Container {
       if (fa >= 1 && fa < 1.25) this.rotPulseAt = Math.max(this.rotPulseAt, this.firstFlyAt + FIRST_FLY);
       const spawnScale = flying ? 1 : (sa < 0.22 ? 0.55 + 0.45 * easeOutBack(sa / 0.22) : 1) * (1 + 0.05 * k + rotPop);
       const swing = -(this.visAng - this.visAngT); // screen y is flipped
-      // A: goo. Lean into sideways moves, the trailing half lags, the pair spreads as it spins, joined by a strand
+      // A: goo. The pill leans into sideways moves and springs back; B: squishes on walls; C: splats on landing.
+      // Both halves share one transform, so the pill always stays in one piece.
       const ma = t - this.moveAt;
       const kick = ma < 0.04 ? ma / 0.04 : ma < 0.5 ? Math.exp(-(ma - 0.04) * 9) * Math.cos((ma - 0.04) * 20) : 0;
       const lean = Math.max(-1, Math.min(1, this.moveLag * 1.6 + this.moveDir * 0.75 * kick));
-      const spread = Math.min(0.3, Math.abs(swing) * 0.35);
-      const midX = (this.vis[0].x + this.vis[1].x) / 2;
-      const midY = (this.vis[0].y + this.vis[1].y) / 2;
-      // B: wall squish
       const ba = t - this.bumpAt;
       const bump = ba < 0.05 ? ba / 0.05 : ba < 0.4 ? Math.exp(-(ba - 0.05) * 12) * Math.cos((ba - 0.05) * 28) : 0;
-      // C: landing splat
       const grounded = game.grounded;
       if (grounded && !this.wasGrounded && t - this.spawnAt > 0.05) {
         this.landAt = t;
@@ -852,35 +866,19 @@ export class JarView extends Container {
       this.wasGrounded = grounded;
       const la = t - this.landAt;
       const splat = la < 0.04 ? la / 0.04 : la < 0.45 ? Math.exp(-(la - 0.04) * 10) * Math.cos((la - 0.04) * 26) : 0;
-      const parts = cellsNow.map((h, i) => {
+      const centers = this.vis.map((v) => ({ x: this.px(v.x) + c / 2, y: this.py(v.y) + c / 2 }));
+      const mx = (centers[0].x + centers[1].x) / 2;
+      const my = (centers[0].y + centers[1].y) / 2;
+      const pairH = Math.abs(centers[0].y - centers[1].y) + c;
+      let gsx = spawnScale * (1 + Math.abs(lean) * 0.12) * (1 - 0.16 * bump) * (1 + 0.18 * splat);
+      let gsy = spawnScale * (1 - Math.abs(lean) * 0.08) * (1 + 0.1 * bump) * (1 - 0.2 * splat);
+      const gox = this.bumpDir * c * 0.1 * Math.max(0, bump);
+      const goy = (pairH / 2) * (1 - gsy / spawnScale); // keep its bottom on the floor while it squashes
+      const group = mat(gsx, gsy, lean * 0.14, mx + gox, my + goy);
+      const wig = Math.sin(t * 7) * 0.025;
+      cellsNow.forEach((h, i) => {
         const v = this.vis![i];
-        let ox = 0;
-        let oy = 0;
-        const behind = Math.sign(v.x - midX) * Math.sign(lean) < 0;
-        if (behind) ox -= lean * 0.14 * c;
-        ox += (v.x - midX) * spread * c;
-        oy -= (v.y - midY) * spread * c;
-        let sx = spawnScale * (1 + Math.abs(lean) * 0.16);
-        let sy = spawnScale * (1 - Math.abs(lean) * 0.1);
-        sx *= 1 - 0.22 * bump;
-        sy *= 1 + 0.14 * bump;
-        ox += this.bumpDir * c * 0.1 * Math.max(0, bump);
-        sx *= 1 + 0.22 * splat;
-        sy *= 1 - 0.24 * splat;
-        oy += (c * (1 - sy / spawnScale)) / 2;
-        return { h, v, i, x: this.px(v.x) + ox, y: this.py(v.y) + oy, sx, sy, rot: Math.sin(t * 7 + i * 2) * 0.025 + swing + lean * 0.18 };
-      });
-      // the strand between the halves, visible when they pull apart
-      const [p0, p1] = parts;
-      const gap = Math.hypot(p1.x - p0.x, p1.y - p0.y) - c;
-      if (!flying && gap > c * 0.02 && p0.v.y <= VISIBLE_H - 0.5 && p1.v.y <= VISIBLE_H - 0.5) {
-        ag.moveTo(p0.x + c / 2, p0.y + c / 2)
-          .lineTo(p1.x + c / 2, p1.y + c / 2)
-          .stroke({ width: c * Math.max(0.16, 0.42 - gap / c), color: mix(PALETTE[p0.h.color], PALETTE[p1.h.color], 0.5), alpha: 0.9, cap: 'round' });
-      }
-      parts.forEach(({ h, v, i, x, y, sx, sy, rot }) => {
         if (v.y > VISIBLE_H - 0.5) return;
-        const wig = rot;
         if (flying) {
           // hop: out of the Next box on an arc, growing to full size, a little spin on the way
           const ng = this.nextGeom;
@@ -899,7 +897,9 @@ export class JarView extends Container {
           flyG.resetTransform();
           return;
         }
-        placeUnit(ag, x, y, c, sx, sy, rot, 0.5, 0.5);
+        const local = mul(mat(1, 1, swing + wig, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2]);
+        const m = mul(group, local);
+        ag.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
         drawHalf(ag, h.color, h.link, c);
         ag.resetTransform();
       });

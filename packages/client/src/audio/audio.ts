@@ -281,11 +281,75 @@ export class AudioEngine {
     this.marimba(96, t + 0.55, 0.9, this.sfxBus);
   }
 
+  /**
+   * "Wah wah wah waaah", jelly style: you didn't make it. Three short muted-brass "wahs" sliding down a
+   * semitone each, then a long droopy one with a wobbly vibrato that sags in pitch, and a sad little
+   * jelly "bloop" at the end. Plays even if the game was paused (it wakes the audio first).
+   */
   lose(): void {
-    if (!this.ok()) return;
-    const t = this.now;
-    [67, 63, 60, 55].forEach((m, i) => this.osc('triangle', mtof(m), t + i * 0.16, 0.25, 0.3, this.sfxBus));
-    this.osc('sine', 110, t + 0.6, 0.4, 0.6, this.sfxBus, { freqEnd: 40 });
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxOn) return;
+    if (ctx.state !== 'running') {
+      ctx.resume().then(() => this.lose(), () => {});
+      return;
+    }
+    const t = ctx.currentTime + 0.03;
+    const base = 62 + this.transpose; // D, C#, C, B
+    const notes: [number, number, number][] = [
+      [base, 0, 0.34],
+      [base - 1, 0.4, 0.34],
+      [base - 2, 0.8, 0.34],
+      [base - 3, 1.2, 1.25],
+    ];
+    notes.forEach(([m, at, dur], i) => this.wah(mtof(m), t + at, dur, i === notes.length - 1));
+    // a sad little jelly sigh: a droopy bloop and a tiny plop
+    this.osc('sine', 520, t + 2.5, 0.12, 0.28, this.sfxBus, { freqEnd: 180 });
+    this.osc('sine', 260, t + 2.78, 0.1, 0.12, this.sfxBus, { freqEnd: 520 });
+  }
+
+  /** One muted-brass "wah": buzzy tone through a filter that opens and closes like a plunger mute. */
+  private wah(freq: number, t: number, dur: number, last: boolean): void {
+    const ctx = this.ctx!;
+    const out = ctx.createGain();
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.Q.value = 6;
+    filt.frequency.setValueAtTime(260, t);
+    filt.frequency.exponentialRampToValueAtTime(1500, t + 0.09);
+    filt.frequency.exponentialRampToValueAtTime(last ? 700 : 420, t + dur * 0.8);
+    if (last) filt.frequency.exponentialRampToValueAtTime(240, t + dur);
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.2, t + 0.04);
+    out.gain.setValueAtTime(0.2, t + dur * 0.7);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.08);
+    filt.connect(out).connect(this.sfxBus);
+    // wobbly vibrato on the long last note, getting deeper as it sags
+    let lfo: OscillatorNode | null = null;
+    let depth: GainNode | null = null;
+    if (last) {
+      lfo = ctx.createOscillator();
+      lfo.frequency.value = 5.5;
+      depth = ctx.createGain();
+      depth.gain.setValueAtTime(0, t);
+      depth.gain.linearRampToValueAtTime(45, t + dur * 0.8);
+      lfo.connect(depth);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.1);
+    }
+    for (const [type, mult, level] of [['sawtooth', 1, 0.6], ['square', 0.5, 0.25]] as const) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq * mult * 1.02, t); // scoop up into the note
+      o.frequency.exponentialRampToValueAtTime(freq * mult, t + 0.06);
+      o.frequency.setValueAtTime(freq * mult, t + dur * 0.6);
+      o.frequency.exponentialRampToValueAtTime(freq * mult * (last ? 0.9 : 0.985), t + dur); // droop
+      g.gain.value = level;
+      if (depth) depth.connect(o.detune);
+      o.connect(g).connect(filt);
+      o.start(t);
+      o.stop(t + dur + 0.12);
+    }
   }
 
   private lastPlip = 0;
