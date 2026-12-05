@@ -413,7 +413,8 @@ export class JarView extends Container {
         this.visAng = this.visAngT;
         this.snapNext = false;
       } else {
-        const k = 1 - Math.exp(-dt * T.dropTween);
+        // while a finger grips the Drop it tracks tighter, so it feels attached to the finger
+        const k = 1 - Math.exp(-dt * (opts.grab ? Math.max(T.dropTween, 70) : T.dropTween));
         const kr = 1 - Math.exp(-dt * 26);
         this.visC.x += (tc.x - this.visC.x) * k;
         this.visC.y += (tc.y - this.visC.y) * k;

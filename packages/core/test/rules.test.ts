@@ -268,9 +268,16 @@ describe('level generation', () => {
 });
 
 describe('garbage', () => {
-  it('sends nothing for 0–1 lines', () => {
+  it('sends nothing for no lines, or one line that pops no Jelly', () => {
     expect(buildAttack([], new Rng(1))).toBeNull();
     expect(buildAttack([R], new Rng(1))).toBeNull();
+    expect(buildAttack([R], new Rng(1), 0)).toBeNull();
+  });
+
+  it('popping a Jelly always sends one segment in the popping line color', () => {
+    const a = buildAttack([R], new Rng(1), 1)!;
+    expect(a.colors).toEqual([R]);
+    expect(buildAttack([Y], new Rng(1), 3)!.colors).toEqual([Y]);
   });
 
   it('sends one segment per line, colored by the lines, in distinct columns', () => {

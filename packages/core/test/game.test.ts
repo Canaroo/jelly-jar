@@ -7,6 +7,8 @@ import {
   PIECES_PER_SPEEDUP,
   SPAWN_X,
   SPAWN_Y,
+  SPAWN_HOVER_FRAMES,
+  OVERTIME_HOVER_FRAMES,
   type Cmd,
   type Color,
   type GameEvent,
@@ -63,6 +65,46 @@ describe('spawn', () => {
   });
 });
 
+describe('spawn hover', () => {
+  it('a new Drop waits at the top for the hover time before falling', () => {
+    const g = newGame(); // speed 'low'
+    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.low);
+    run(g, SPAWN_HOVER_FRAMES.low - 1);
+    expect(g.active!.y).toBe(SPAWN_Y);
+    run(g, 60); // then gravity takes over
+    expect(g.active!.y).toBeLessThan(SPAWN_Y);
+  });
+
+  it('the Drop can be moved and turned while it hovers', () => {
+    const g = newGame();
+    run(g, 1, ['left']);
+    run(g, 1, ['cw']);
+    expect(g.active).toMatchObject({ x: SPAWN_X - 1, y: SPAWN_Y, rot: 1 });
+  });
+
+  it('soft drop ends the hover; hard drop works during it', () => {
+    const g = newGame();
+    run(g, 2, [], true);
+    expect(g.hoverTimer).toBe(0);
+    const h = newGame();
+    expect(run(h, 1, ['hard']).some((e) => e.type === 'lock')).toBe(true);
+  });
+
+  it('a Drop resting on a high stack does not lock during the hover', () => {
+    const g = newGame();
+    g.active = { ...g.active!, y: 0 }; // grounded straight away
+    expect(run(g, SPAWN_HOVER_FRAMES.low).some((e) => e.type === 'lock')).toBe(false);
+  });
+
+  it('overtime shortens the hover', () => {
+    const g = newGame();
+    g.overtime = true;
+    run(g, 1, ['hard']);
+    untilFalling(g);
+    expect(g.hoverTimer).toBe(OVERTIME_HOVER_FRAMES);
+  });
+});
+
 describe('locking', () => {
   it('hard drop locks instantly on the floor', () => {
     const g = newGame();
@@ -75,6 +117,7 @@ describe('locking', () => {
   it('waits the full lock delay after landing', () => {
     const g = newGame();
     g.active = { ...g.active!, y: 0 };
+    g.hoverTimer = 0; // testing the landing grace, not the spawn hover
     expect(run(g, LOCK_DELAY_FRAMES - 1).some((e) => e.type === 'lock')).toBe(false);
     expect(run(g, 1).some((e) => e.type === 'lock')).toBe(true);
   });
@@ -85,9 +128,10 @@ describe('locking', () => {
     expect(run(g, LOCK_DELAY_FRAMES - 1, [], true).some((e) => e.type === 'lock')).toBe(false);
   });
 
-  it('successful moves refresh lock delay at most 3 times', () => {
+  it('successful moves refresh lock delay at most MAX_LOCK_RESETS times', () => {
     const g = newGame();
     g.active = { ...g.active!, y: 0 };
+    g.hoverTimer = 0;
     let frames = 0;
     let locked = false;
     for (let i = 0; i < 20 && !locked; i++) {
@@ -99,8 +143,13 @@ describe('locking', () => {
       }
     }
     expect(locked).toBe(true);
-    // 3 refreshes of ~10 frames each, plus the final full delay
+    // MAX_LOCK_RESETS refreshes of ~10 frames each, plus the final full delay
     expect(frames).toBeLessThanOrEqual(LOCK_DELAY_FRAMES + MAX_LOCK_RESETS * 10 + 2);
+  });
+
+  it('gives half a second of landing grace, refreshed up to 6 times', () => {
+    expect(LOCK_DELAY_FRAMES).toBe(30);
+    expect(MAX_LOCK_RESETS).toBe(6);
   });
 
   it('speeds up every N pieces', () => {
@@ -164,7 +213,9 @@ describe('clears, chains & attacks', () => {
     expect(clear).toMatchObject({ lines: 1, chain: 1, jellies: 3 });
     expect(g.board.get(4, 0)).toMatchObject({ color: B, link: null });
     expect(g.jellies).toBe(1);
-    expect(ev.some((e) => e.type === 'attack')).toBe(false);
+    // popping Jellies sends one garbage segment, in the color that popped them
+    const attack = ev.find((e) => e.type === 'attack') as { attack: { colors: Color[] } };
+    expect(attack.attack.colors).toEqual([R]);
   });
 
   it('a 2-step cascade sends a 2-segment attack in the cleared colors', () => {

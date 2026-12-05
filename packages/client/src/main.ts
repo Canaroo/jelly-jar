@@ -169,6 +169,8 @@ const touch = new Touch(appEl, () => {
   return { left: arena.getBoundingClientRect().left + jar.x, width };
 });
 const buttons = new Buttons(document.getElementById('touchzone')!);
+// a light tick when your finger grips the Drop: you can feel that you're holding it
+touch.onGrip = () => haptic('move');
 
 // floating Drop button (finger-follow mode): press and HOLD; a ring fills, then the piece drops.
 // A brush or an accidental tap never drops anything.
@@ -227,12 +229,12 @@ setInputEnabled(false);
 function controlsHint(): void {
   if (settings.buttons || !matchMedia('(pointer: coarse)').matches) return;
   try {
-    if (localStorage.getItem('jellyjar.hint.follow3')) return;
-    localStorage.setItem('jellyjar.hint.follow3', '1');
+    if (localStorage.getItem('jellyjar.hint.follow4')) return;
+    localStorage.setItem('jellyjar.hint.follow4', '1');
   } catch {
     return;
   }
-  toast('Slide to steer · tap to rotate · hold ⤓ to drop', 6);
+  toast('Touch and drag to move · tap to rotate · hold ⤓ to drop', 6);
 }
 
 function setInputEnabled(on: boolean): void {
@@ -270,6 +272,7 @@ function startLevel(level: number): void {
 }
 
 function toMenu(): void {
+  clearBeaten();
   paused = true;
   setInputEnabled(false);
   audio.stopMusic();
@@ -665,9 +668,29 @@ function onNet(m: ServerMsg): void {
   }
 }
 
+/** Someone else emptied their jar: make it unmistakable on this screen before the round card. */
+const winBurst = document.getElementById('winburst')!;
+function opponentCleared(r: RoomState): void {
+  const name = r.players.find((p) => p.id === r.roundWinner)?.name || 'Your opponent';
+  winBurst.querySelector('.wb-name')!.textContent = name;
+  winBurst.classList.remove('hidden', 'play');
+  void winBurst.offsetWidth; // restart the animation
+  winBurst.classList.add('play');
+  document.body.classList.add('beaten'); // your own jar greys out under it
+  jar.jiggle(0.3);
+  audio.lose();
+  haptic('lose');
+  window.setTimeout(() => winBurst.classList.add('hidden'), 1500);
+}
+function clearBeaten(): void {
+  document.body.classList.remove('beaten');
+  winBurst.classList.add('hidden');
+}
+
 function onRoom(r: RoomState): void {
   const prev = room;
   room = r;
+  if (r.phase !== 'roundOver' && r.phase !== 'matchOver') clearBeaten();
   netBadge.classList.toggle('hidden', net.status === 'online');
   // keep the mini-jars in step: names, wins, who's out; drop anyone who left the room
   jar.opp.states = jar.opp.states.filter((o) => r.players.some((p) => p.id === o.id));
@@ -707,6 +730,7 @@ function onRoom(r: RoomState): void {
         return;
       }
       haltRound();
+      if (r.roundReason === 'cleared' && r.roundWinner && r.roundWinner !== myId()) opponentCleared(r);
       clearTimeout(cardTimer);
       cardTimer = window.setTimeout(() => {
         if (room !== r) return;

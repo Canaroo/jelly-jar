@@ -44,15 +44,15 @@ Touch has two schemes, picked with the **Buttons** setting (menu or pause screen
 
 | Keyboard | Touch: finger-follow (default) | Touch: Buttons | Action |
 |---|---|---|---|
-| ← → / A D | slide sideways anywhere: the Drop goes to the column under your finger | ◀ ▶ (hold to repeat) | move |
+| ← → / A D | touch anywhere to grip the Drop, then drag: it moves exactly as far as your finger | ◀ ▶ (hold to repeat) | move |
 | ↑ / X / W | quick tap anywhere | ▲ or ⟳ | rotate CW |
 | Z / Q | — | ⟲ | rotate CCW |
-| ↓ / S | slide down and hold (never moves sideways) | ▼ (hold) | soft drop (10×, keeps lock delay) |
+| ↓ / S | — (no gesture; up/down finger motion is ignored) | ▼ (hold) | soft drop (10×, keeps lock delay) |
 | Space | hold ⤓ (jar's bottom-right corner) ~0.25 s | Drop | hard drop (instant lock) |
 | P / Esc | ❚❚ / tap the Level box | ❚❚ / tap the Level box | pause |
 | G | — | — | debug: receive a test garbage attack |
 
-- **Finger-follow** ([input/touch.ts](packages/client/src/input/touch.ts)): the Drop centres on the column under your finger (with a little stickiness at column edges so it doesn't flicker). No gesture hard-drops (since 1.2): a see-through ⤓ button in the jar's bottom-right corner does when held for a quarter second (a ring fills; letting go or sliding off early cancels), and it shows only while a Drop is falling on a touchscreen. Each touch locks to one direction (since 1.3): sideways needs a clearly sideways slide (|dx| ≥ 1.5×|dy|), and once a touch is a down swipe the piece cannot change column until the finger is lifted, however much the thumb drifts. Lifting your finger never drops the piece. The jar uses the whole screen; there is no control strip. A one-time hint explains the gestures.
+- **Grab-and-drag** ([input/touch.ts](packages/client/src/input/touch.ts), since 1.5): touching anywhere grips the falling Drop where it is (nothing jumps; a light haptic tick and the grab brackets confirm the grip). The Drop then moves exactly as far as the finger, one column per column-width, with a little stickiness at column edges. Vertical finger motion is ignored, so a drag can never speed the piece up or shift it by accident; fast drop is only the ⤓ button (hold ~0.25 s, a ring fills). At a wall the grip slides with the finger, so reversing moves the piece at once, and a new Drop that spawns while you're still touching is gripped where it appears. A quick tap rotates. The jar uses the whole screen.
 - **Buttons** ([input/buttons.ts](packages/client/src/input/buttons.ts)): an on-screen game pad under the jar (the jar shrinks to make room): a cross d-pad on the left (▲ rotates like the ↑ key, ◀ ▶ move and repeat while held, ▼ soft drops while held), and round ⟲ ⟳ rotate buttons with a Drop bar on the right. Gestures are off in this mode. (1.4 fixed the pad not responding: the jar canvas kept its old size and covered it.)
 - Each column step gives a light haptic tick. Ghost (landing preview) stays an opt-in setting.
 
@@ -60,9 +60,10 @@ Rotate twice within 250 ms in a 1-wide gap to swap a vertical Drop's colors.
 
 ## Rule decisions baked in (from the design review)
 
-- Garbage counts **lines** across the whole Drop cycle (simultaneous L = 2); 2+ lines send one segment per line, max 4, colored by the lines cleared.
+- Garbage (since 1.5): any Drop cycle that pops a Jelly sends at least one segment, in the popping line's color. Chains and multi-line clears send one segment per line across the whole cycle (simultaneous L = 2), max 4, colored by the lines. A single line that pops no Jelly sends nothing.
 - Incoming garbage lands after your cascades, before the next spawn — one queued attack per Drop.
-- Lock delay 300 ms, refreshed only by successful moves/rotations, max 3 refreshes.
+- **Spawn hover** (since 1.5): each new Drop waits at the top before it starts falling, about 0.67 s on Low, 0.6 s on Med and 0.4 s on Hi (0.2 s in versus overtime). It can be moved and turned while it hovers; soft drop ends the hover and hard drop works at once. This keeps thinking time the same however high the stack gets.
+- Lock delay 500 ms (was 300 ms before 1.5), refreshed only by successful moves/rotations, max 6 refreshes (was 3), so a Drop that lands on a high stack can still be slid into place.
 - Gravity speeds up ×1.12 every 10 Drops, reset each level, on top of a per-level factor (see Stages).
 - Same seed → identical Jelly layout and Drop sequence (ready for versus fairness).
 
@@ -100,6 +101,7 @@ Presentation only. The rules and their timing are unchanged, except for a short 
 - **Jar jiggle:** the whole jar squashes like jelly on hard drops, chains, garbage, wins and losses.
 - **Words:** "Nice!" / "Jiggly!" / "Gelicious!" / "Jam-tastic!" for chains, plus "Double!", "Bye Ruby!", "Speed up!", "Jar-velous!" and "Overflow!". Rapid chains replace each other instead of piling up.
 - **Incoming garbage** droplets have little angry eyes.
+- **Opponent cleared their jar** (versus, since 1.5): a gold flash with spinning rays and a slam-in banner naming the winner covers the other players' screens, their jars grey out and shake, and they hear the lose sting, before the round card.
 - **Touch grab cue:** while a finger holds the Drop, white corner brackets pinch around it, a faint lane shows where it will land and a hairline crosses the jar. The Drop lifts 5%. It fades out on release and changes nothing in the rules.
 - **Next preview** stands apart: a larger pill in a box with the stage's accent outline, a soft halo and a "NEXT" caption.
 - **Portrait phones:** Next, the Jelly trio and a Level/Score box share one strip above the jar, replacing the separate score bar, so the jar gets that height and therefore more width. Tap the Level/Score box to pause. Cells stretch sideways (up to 1.35×) so the jar reaches about 10px from the screen edges; the rules are unchanged.

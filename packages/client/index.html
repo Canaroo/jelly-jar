@@ -31,6 +31,11 @@
       <div id="specbadge" class="hidden" role="status">You're out · watching the others</div>
       <div id="netbadge" class="hidden" role="status">Reconnecting…</div>
       <div id="stagecard" class="hidden" role="status" aria-live="polite"></div>
+      <!-- versus: another player emptied their jar -->
+      <div id="winburst" class="hidden" role="status" aria-live="assertive">
+        <div class="wb-rays"></div>
+        <div class="wb-text"><span class="wb-name"></span><span class="wb-line">cleared their jar!</span></div>
+      </div>
       <!-- finger-follow mode: hard drop, shown only while a Drop is falling -->
       <button id="dropbtn" class="hidden" aria-label="Drop">⤓</button>
       <!-- "Buttons" setting: an on-screen controller under the jar (hidden otherwise, so the jar gets the room) -->

@@ -4,12 +4,15 @@ import type { Rng } from './rng';
 import type { Attack, Color, Pos } from './types';
 
 /**
- * Lines cleared in one Drop cycle → garbage. 0–1 lines send nothing; 2+ send one segment per line
- * (capped at 4), colored by the lines that produced them.
+ * One Drop cycle's clears → garbage for an opponent:
+ * - popping any Jelly sends at least one segment (in the color that popped it)
+ * - chains / multi-line clears send one segment per line, colored by the lines
+ * - capped at 4 per attack. A single line that pops no Jelly sends nothing.
  */
-export function buildAttack(lineColors: Color[], rng: Rng): Attack | null {
-  if (lineColors.length < 2) return null;
-  const colors = lineColors.slice(0, MAX_GARBAGE_PER_DROP);
+export function buildAttack(lineColors: Color[], rng: Rng, jelliesPopped = 0): Attack | null {
+  const n = lineColors.length >= 2 ? lineColors.length : jelliesPopped > 0 ? 1 : 0;
+  if (n === 0 || lineColors.length === 0) return null;
+  const colors = lineColors.slice(0, Math.min(n, MAX_GARBAGE_PER_DROP));
   const cols = [...Array(W).keys()];
   for (let i = cols.length - 1; i > 0; i--) {
     const j = rng.int(i + 1);

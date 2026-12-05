@@ -18,6 +18,8 @@ import {
   LEVEL_SPEED_MAX,
   LEVEL_SPEED_STEP,
   W,
+  OVERTIME_HOVER_FRAMES,
+  SPAWN_HOVER_FRAMES,
 } from './constants';
 import { buildAttack, placeGarbage } from './garbage';
 import { generateLevel } from './levelgen';
@@ -100,6 +102,8 @@ export class Game {
   private garbageRng: Rng;
   private timer = 1;
   private gravityAcc = 0;
+  /** Frames the current Drop still hovers at the top before gravity starts. */
+  hoverTimer = 0;
   private lockTimer = 0;
   private lockResets = 0;
   private cycleJellies = 0;
@@ -194,6 +198,16 @@ export class Game {
   private stepFalling(input: FrameInput): void {
     for (const cmd of input.cmds) {
       if (this.applyCmd(cmd)) return; // hard drop locked the piece
+    }
+
+    // spawn hover: the Drop waits at the top (it can still be moved and turned); soft drop ends it early
+    if (this.hoverTimer > 0) {
+      if (input.soft) this.hoverTimer = 0;
+      else {
+        this.hoverTimer--;
+        this.lockTimer = 0;
+        return;
+      }
     }
 
     const rate = Math.min(MAX_GRAVITY, this.rowsPerSec * (input.soft ? SOFT_DROP_MULT : 1));
@@ -342,8 +356,9 @@ export class Game {
 
   private endCycle(): void {
     this.emit({ type: 'settled' });
-    const attack = buildAttack(this.cycleLines, this.garbageRng);
+    const attack = buildAttack(this.cycleLines, this.garbageRng, this.cycleJellies);
     this.cycleLines = [];
+    this.cycleJellies = 0;
     if (attack) {
       this.outgoing.push(attack);
       this.emit({ type: 'attack', attack });
@@ -377,6 +392,7 @@ export class Game {
     this.lockTimer = 0;
     this.lockResets = 0;
     this.gravityAcc = 0;
+    this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : SPAWN_HOVER_FRAMES[this.speed];
     this.lastRotFail = -1000;
     this.version++;
     this.emit({ type: 'spawn' });

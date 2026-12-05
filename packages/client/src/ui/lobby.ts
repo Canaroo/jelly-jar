@@ -50,7 +50,7 @@ export function showVersusHome(a: HomeActions, error = ''): void {
   screen = 'home';
   show(`
     <h1>Versus</h1>
-    <p>Race 1–3 friends to empty your jar.<br>Big chains send junk to whoever's ahead.</p>
+    <p>Race 1–3 friends to empty your jar.<br>Popping Jellies sends junk to whoever's ahead; chains send more.</p>
     <div class="field">
       <label for="vs-name"><span>Your name</span></label>
       <input id="vs-name" class="text" maxlength="14" autocomplete="nickname" value="${esc(a.name)}" />

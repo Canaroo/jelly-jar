@@ -8,8 +8,11 @@ export const SPAWN_Y = 15;
 
 /** Simulation runs at a fixed 60 Hz; every timer below is in frames. */
 export const FPS = 60;
-export const LOCK_DELAY_FRAMES = 18; // 300 ms
-export const MAX_LOCK_RESETS = 3;
+export const LOCK_DELAY_FRAMES = 30; // 500 ms of grace after a Drop touches down (was 300 ms before 1.5)
+export const MAX_LOCK_RESETS = 6; // moving/rotating while resting restarts that grace, up to 6 times
+/** A new Drop hovers at the top this long before it starts to fall: thinking time that doesn't shrink as the stack grows. */
+export const SPAWN_HOVER_FRAMES = { low: 40, med: 36, hi: 24 } as const; // ≈ 0.67 s / 0.6 s / 0.4 s
+export const OVERTIME_HOVER_FRAMES = 12; // versus overtime: 0.2 s, so close matches still end
 export const CLEAR_FRAMES = 13; // ~220 ms pop
 export const FALL_FRAMES = 3; // 50 ms per cell = 20 cells/sec cascade fall
 export const QUICK_TURN_FRAMES = 15; // 250 ms double-tap window for the 180° swap
