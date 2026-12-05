@@ -45,6 +45,34 @@ interface Word {
   life: number;
   max: number;
   y0: number;
+  /** >0: the word slams in from this much bigger and squashes into place. */
+  slam: number;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  r0: number;
+  r1: number;
+  width: number;
+  color: number;
+  life: number;
+  max: number;
+}
+
+interface Confetto {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  w: number;
+  h: number;
+  color: number;
+  life: number;
+  max: number;
+  star: boolean;
 }
 
 interface Bubble {
@@ -71,6 +99,12 @@ export class Fx {
   private texts: Popup[] = [];
   private words: Word[] = [];
   private bubbles: Bubble[] = [];
+  private rings: Ring[] = [];
+  private confetti: Confetto[] = [];
+  private flashColor = 0xffffff;
+  private flashLife = 0;
+  private flashMax = 1;
+  private flashPeak = 0;
   private w = 0;
   private h = 0;
   private cell = 32;
@@ -127,6 +161,45 @@ export class Fx {
     this.stains.push({ blobs, color, life: T.stainLife, max: T.stainLife });
   }
 
+  /** Expanding shockwave ring. */
+  ring(x: number, y: number, color: number, r0: number, r1: number, width: number, life = 0.45): void {
+    this.rings.push({ x, y, r0, r1, width, color, life, max: life });
+  }
+
+  /** Fluttering confetti and little stars that spin and drift down. */
+  burstConfetti(x: number, y: number, n: number, colors: number[], power = 1): void {
+    const c = this.cell;
+    for (let i = 0; i < Math.round(n * T.droplets); i++) {
+      const a = rand(-Math.PI * 0.95, -Math.PI * 0.05);
+      const sp = rand(3, 8) * c * power;
+      const max = rand(0.9, 1.5);
+      const star = Math.random() < 0.3;
+      this.confetti.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        rot: rand(0, Math.PI * 2),
+        vr: rand(-14, 14),
+        w: (star ? rand(0.14, 0.22) : rand(0.12, 0.2)) * c,
+        h: rand(0.06, 0.1) * c,
+        color: colors[i % colors.length],
+        life: max,
+        max,
+        star,
+      });
+    }
+  }
+
+  /** Whole-jar flash. */
+  flash(color: number, alpha: number, life = 0.25): void {
+    if (alpha < this.flashPeak * (this.flashLife / this.flashMax)) return;
+    this.flashColor = color;
+    this.flashPeak = alpha;
+    this.flashLife = life;
+    this.flashMax = life;
+  }
+
   trail(x: number, y0: number, y1: number, w: number, color: number): void {
     this.trails.push({ x, y0, y1, w, color, life: 0.16, max: 0.16 });
   }
@@ -162,7 +235,7 @@ export class Fx {
   }
 
   /** Bouncy multicolor word: each letter pops in on a stagger and rides a wave. */
-  wordPopup(word: string, x: number, y: number, size: number, colors = [0xff2a55, 0xffbe00, 0x0088ff, 0xffffff], life = 1.1, tag?: string): void {
+  wordPopup(word: string, x: number, y: number, size: number, colors = [0xff2a55, 0xffbe00, 0x0088ff, 0xffffff], life = 1.1, tag?: string, slam = 0): void {
     this.retire(tag);
     const box = new Container();
     const letters: Text[] = [];
@@ -191,13 +264,16 @@ export class Fx {
     x *= this.xScale;
     box.position.set(W > half * 2 ? Math.min(Math.max(x, half), W - half) : W / 2, y);
     this.popups.addChild(box);
-    this.words.push({ tag, box, letters, life, max: life, y0: y });
+    this.words.push({ tag, box, letters, life, max: life, y0: y, slam });
   }
 
   clear(): void {
     this.droplets = [];
     this.stains = [];
     this.trails = [];
+    this.rings = [];
+    this.confetti = [];
+    this.flashLife = 0;
     for (const p of this.texts) p.text.destroy();
     this.texts = [];
     for (const w of this.words) w.box.destroy({ children: true });
@@ -244,6 +320,47 @@ export class Fx {
       o.circle(d.x, d.y, d.r * (0.4 + 0.6 * k)).fill({ color: d.color, alpha: k });
     }
     this.droplets = this.droplets.filter((d) => d.life > 0);
+    for (const r of this.rings) {
+      r.life -= dt;
+      const k = 1 - Math.max(0, r.life / r.max);
+      const e = 1 - (1 - k) * (1 - k) * (1 - k);
+      o.circle(r.x, r.y, r.r0 + (r.r1 - r.r0) * e).stroke({ width: r.width * (1 - k * 0.7), color: r.color, alpha: (1 - k) * 0.9 });
+    }
+    this.rings = this.rings.filter((r) => r.life > 0);
+    for (const p of this.confetti) {
+      p.life -= dt;
+      p.vy += g * 0.45 * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.97;
+      p.x += (p.vx + Math.sin(p.rot * 0.7) * cell * 0.8) * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      const a = Math.min(1, (p.life / p.max) * 2.5);
+      if (p.star) {
+        const r = p.w * (0.8 + 0.2 * Math.sin(p.rot * 3));
+        const pts: number[] = [];
+        for (let i = 0; i < 8; i++) {
+          const rr = i % 2 ? r * 0.4 : r;
+          const an = p.rot + (i * Math.PI) / 4;
+          pts.push(p.x + Math.cos(an) * rr, p.y + Math.sin(an) * rr);
+        }
+        o.poly(pts).fill({ color: p.color, alpha: a });
+      } else {
+        // a paper strip turning over: its visible width wobbles
+        const flip = Math.abs(Math.cos(p.rot * 1.3));
+        const cs = Math.cos(p.rot);
+        const sn = Math.sin(p.rot);
+        o.setTransform(cs, sn, -sn, cs, p.x, p.y);
+        o.rect((-p.w / 2) * flip, -p.h / 2, p.w * flip, p.h).fill({ color: p.color, alpha: a });
+        o.resetTransform();
+      }
+    }
+    this.confetti = this.confetti.filter((p) => p.life > 0);
+    if (this.flashLife > 0) {
+      this.flashLife -= dt;
+      const k = Math.max(0, this.flashLife / this.flashMax);
+      o.rect(0, 0, this.w, this.h).fill({ color: this.flashColor, alpha: this.flashPeak * k * k });
+    }
 
     // popups: pop in, float up, fade
     for (const p of this.texts) {
@@ -259,12 +376,19 @@ export class Fx {
       const age = w.max - w.life;
       w.letters.forEach((l, i) => {
         const a = age - i * 0.035;
-        const pop = a <= 0 ? 0 : a < 0.18 ? easeOutBack(a / 0.18) : 1;
+        const pop = w.slam > 0 ? 1 : a <= 0 ? 0 : a < 0.18 ? easeOutBack(a / 0.18) : 1;
         l.scale.set(pop);
         l.y = Math.sin(age * 9 - i * 0.7) * cell * 0.1;
         l.rotation = Math.sin(age * 7 - i) * 0.08;
       });
       w.box.y = w.y0 - age * cell * 0.8;
+      if (w.slam > 0) {
+        // slam in big, squash flat, wobble back to size
+        const st = Math.min(1, age / 0.28);
+        const sc = 1 + w.slam * (1 - easeOutBack(st));
+        const wob = st < 1 ? 0 : Math.sin((age - 0.28) * 18) * Math.exp(-(age - 0.28) * 6) * 0.08;
+        w.box.scale.set(sc * (1 + wob), sc * (1 - wob));
+      }
       w.box.alpha = Math.min(1, w.life / 0.3);
     }
     for (const w of this.words.filter((q) => q.life <= 0)) w.box.destroy({ children: true });

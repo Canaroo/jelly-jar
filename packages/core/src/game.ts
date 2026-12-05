@@ -6,6 +6,7 @@ import {
   FPS,
   INPUT_BUFFER_FRAMES,
   LOCK_DELAY_FRAMES,
+  HARD_DROP_GRACE_FRAMES,
   MAX_GRAVITY,
   MAX_LOCK_RESETS,
   PIECES_PER_SPEEDUP,
@@ -231,7 +232,7 @@ export class Game {
     }
   }
 
-  /** Returns true if the command locked the Drop. */
+  /** Returns true if the command locked the Drop (hard drop only locks on a second press; see HARD_DROP_GRACE_FRAMES). */
   private applyCmd(cmd: Cmd): boolean {
     const d = this.active!;
     switch (cmd) {
@@ -270,10 +271,19 @@ export class Game {
       }
       case 'hard': {
         const t = hardDropTarget(this.board, d);
+        if (t.y === d.y) {
+          // already resting: a second press confirms and locks it now
+          this.lock();
+          return true;
+        }
         this.emit({ type: 'hardDrop', rows: d.y - t.y });
         this.active = t;
-        this.lock();
-        return true;
+        this.version++;
+        // slam down, then a short grace to turn it before it sets
+        this.hoverTimer = 0;
+        this.gravityAcc = 0;
+        this.lockTimer = Math.max(1, LOCK_DELAY_FRAMES - HARD_DROP_GRACE_FRAMES);
+        return false;
       }
     }
   }

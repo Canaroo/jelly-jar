@@ -190,7 +190,14 @@ export class AudioEngine {
     const det = (Math.random() - 0.5) * 16;
     this.marimba(n, t, 0.9, this.sfxBus, det);
     this.marimba(n + 7, t + 0.045, 0.5, this.sfxBus, det);
-    if (chain >= 2) this.marimba(n + 12, t + 0.09, 0.45, this.sfxBus, det);
+    if (chain >= 2) {
+      this.marimba(n + 12, t + 0.09, 0.45, this.sfxBus, det);
+      // whee! a slide-whistle swoop that climbs higher each chain step, then sparkly glints
+      const top = Math.min(chain, 5);
+      this.osc('triangle', mtof(n), t + 0.02, 0.16, 0.28 + top * 0.04, this.sfxBus, { attack: 0.03, freqEnd: mtof(n + 12 + top * 3) });
+      for (let i = 0; i < top + 1; i++) this.osc('sine', mtof(n + 24 + ((i * 5) % 12)), t + 0.12 + i * 0.05, 0.07, 0.18, this.sfxBus);
+      if (chain >= 3) this.noise(t, 0.35, 0.07, 'bandpass', 900, this.sfxBus, 5000); // crowd-ish whoosh
+    }
     if (jellies > 0) this.osc('sine', 520, t, 0.12, 0.12, this.sfxBus, { freqEnd: 1300 }); // jelly squeal
   }
 

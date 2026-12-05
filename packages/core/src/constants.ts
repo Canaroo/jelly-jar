@@ -8,8 +8,10 @@ export const SPAWN_Y = 15;
 
 /** Simulation runs at a fixed 60 Hz; every timer below is in frames. */
 export const FPS = 60;
-export const LOCK_DELAY_FRAMES = 30; // 500 ms of grace after a Drop touches down (was 300 ms before 1.5)
-export const MAX_LOCK_RESETS = 6; // moving/rotating while resting restarts that grace, up to 6 times
+export const LOCK_DELAY_FRAMES = 48; // 0.8 s of grace after a Drop touches down (300 ms before 1.5, 500 ms in 1.5)
+/** After a hard drop the Drop slams down but waits this long before locking (still movable/turnable); 1.6+. */
+export const HARD_DROP_GRACE_FRAMES = 20;
+export const MAX_LOCK_RESETS = 8; // moving/rotating while resting restarts that grace, up to 8 times
 /** A new Drop hovers at the top this long before it starts to fall: thinking time that doesn't shrink as the stack grows. */
 export const SPAWN_HOVER_FRAMES = { low: 40, med: 36, hi: 24 } as const; // ≈ 0.67 s / 0.6 s / 0.4 s
 export const OVERTIME_HOVER_FRAMES = 12; // versus overtime: 0.2 s, so close matches still end

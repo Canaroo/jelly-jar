@@ -48,7 +48,7 @@ Touch has two schemes, picked with the **Buttons** setting (menu or pause screen
 | ↑ / X / W | quick tap anywhere | ▲ or ⟳ | rotate CW |
 | Z / Q | — | ⟲ | rotate CCW |
 | ↓ / S | — (no gesture; up/down finger motion is ignored) | ▼ (hold) | soft drop (10×, keeps lock delay) |
-| Space | hold ⤓ (jar's bottom-right corner) ~0.25 s | Drop | hard drop (instant lock) |
+| Space | hold ⤓ (jar's bottom-right corner) ~0.25 s | Drop | hard drop (slams down, locks ~0.33 s later; press again to lock now) |
 | P / Esc | ❚❚ / tap the Level box | ❚❚ / tap the Level box | pause |
 | G | — | — | debug: receive a test garbage attack |
 
@@ -63,7 +63,9 @@ Rotate twice within 250 ms in a 1-wide gap to swap a vertical Drop's colors.
 - Garbage (since 1.5): any Drop cycle that pops a Jelly sends at least one segment, in the popping line's color. Chains and multi-line clears send one segment per line across the whole cycle (simultaneous L = 2), max 4, colored by the lines. A single line that pops no Jelly sends nothing.
 - Incoming garbage lands after your cascades, before the next spawn — one queued attack per Drop.
 - **Spawn hover** (since 1.5): each new Drop waits at the top before it starts falling, about 0.67 s on Low, 0.6 s on Med and 0.4 s on Hi (0.2 s in versus overtime). It can be moved and turned while it hovers; soft drop ends the hover and hard drop works at once. This keeps thinking time the same however high the stack gets.
-- Lock delay 500 ms (was 300 ms before 1.5), refreshed only by successful moves/rotations, max 6 refreshes (was 3), so a Drop that lands on a high stack can still be slid into place.
+- **Hard-drop grace** (since 1.6): a hard drop slams the Drop to the bottom but it waits 20 frames (~0.33 s) before locking, so it can still be turned or nudged. A second hard-drop press while it rests locks it at once.
+- **Level start** (since 1.6): during the stage card the Next box shows the Drop you start with. When the card goes, that Drop hops from the box into the jar (0.42 s), hangs there for 0.5 s, then falls, and the Next box shows the one after it.
+- Lock delay 0.8 s (300 ms before 1.5, 500 ms in 1.5), refreshed only by successful moves/rotations, max 8 refreshes (3 before 1.5, 6 in 1.5), so after sliding a Drop into place there is time to notice it needs turning, and one that lands on a high stack can still be slid along.
 - Gravity speeds up ×1.12 every 10 Drops, reset each level, on top of a per-level factor (see Stages).
 - Same seed → identical Jelly layout and Drop sequence (ready for versus fairness).
 
@@ -98,6 +100,7 @@ Presentation only. The rules and their timing are unchanged, except for a short 
   - When their color is wiped out, they keel over dizzy with orbiting stars and stay as a faded silhouette.
 - **Level intro:** Jellies pop in one by one with rising blips under a bouncy "Level N", then "Go!". The simulation waits for it.
 - **Drop:** slides and swings smoothly between cells (visual smoothing only), pops in on spawn and wiggles while falling.
+- **Chains** (since 1.6): each chain step slams in a "2× CHAIN!" label that squashes into place, fires shockwave rings and a confetti-and-stars cannon from the cleared cells, flashes the jar, and runs the rim rainbow for a moment. All of it grows with the chain step, as do the pop bursts, the screen shake, a rising slide-whistle swoop with sparkle notes, and a longer haptic buzz.
 - **Jar jiggle:** the whole jar squashes like jelly on hard drops, chains, garbage, wins and losses.
 - **Words:** "Nice!" / "Jiggly!" / "Gelicious!" / "Jam-tastic!" for chains, plus "Double!", "Bye Ruby!", "Speed up!", "Jar-velous!" and "Overflow!". Rapid chains replace each other instead of piling up.
 - **Incoming garbage** droplets have little angry eyes.
@@ -248,6 +251,7 @@ The Android app's version name and code (`1.17` → 1017) come from the same fil
 **How players get updates:** each build publishes `version.json`. When the game opens, or comes back after 10+ minutes in the background, it compares that file with its own version.
 
 - If the server has a newer one, the web app downloads it, reloads, and shows "Updated to version X".
+- **No accidental exits** (since 1.6, web/PWA): during a round, a back swipe or the back button pauses the game (in versus it opens the room menu) instead of leaving the page, and closing or reloading the tab asks first. Starting a level also saves it as the menu's start level. The Android app already handles its back button.
 - Mid-round or in a versus room it never reloads. It downloads in the background and says the new version loads next time.
 - The Android app can't replace its own code, so it says a new version is out (install the new APK).
 

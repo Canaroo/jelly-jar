@@ -5,7 +5,7 @@ import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { toast } from './ui/toast';
 import { App as NativeApp } from '@capacitor/app';
-import { JarView } from './render/jar';
+import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
 import { Touch } from './input/touch';
 import { Buttons } from './input/buttons';
@@ -18,7 +18,7 @@ import { showTheme } from './ui/backdrop';
 import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, showMenu, showPause, showResult, type Settings } from './ui/screens';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, type Settings } from './ui/screens';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -80,6 +80,8 @@ let settings: Settings = loadSettings();
 /** Input wanted on (a round is live); the touch objects exist once `inputReady`. */
 let inputOn = false;
 let inputReady = false;
+/** A round is on screen (solo level or versus match), not the menus: the back-swipe guard is on. */
+let roundOnScreen = false;
 let game: Game | null = null;
 let paused = true;
 let acc = 0;
@@ -90,6 +92,9 @@ let injected: Cmd[] = [];
 /** Simulation is held until this time while the level intro plays. */
 let introUntil = 0;
 let introPending = false;
+/** The first Drop is hopping in from the Next box; once it lands it pauses this many frames before falling. */
+let firstLanding = false;
+const FIRST_PAUSE_FRAMES = 30;
 let wasDanger = false;
 
 function applySettings(s: Settings): void {
@@ -149,6 +154,7 @@ function stage(id: string): void {
   hideStageCard();
   introUntil = 0;
   introPending = false;
+  firstLanding = false;
   setMood(null);
   shown.score = shown.jellies = -1;
   updateHud(false);
@@ -248,6 +254,8 @@ function setInputEnabled(on: boolean): void {
 function startLevel(level: number): void {
   audio.unlock();
   settings.level = level;
+  roundOnScreen = true;
+  saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0 });
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   hideOverlay();
@@ -260,6 +268,7 @@ function startLevel(level: number): void {
     jar.jiggle(0.08);
   }
   introPending = true;
+  firstLanding = false;
   setMood(null);
   controlsHint();
   paused = false;
@@ -272,6 +281,7 @@ function startLevel(level: number): void {
 }
 
 function toMenu(): void {
+  roundOnScreen = false;
   clearBeaten();
   paused = true;
   setInputEnabled(false);
@@ -419,17 +429,27 @@ app.ticker.add((ticker) => {
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
 
-  const inIntro = !!game && time < introUntil;
+  let inIntro = !!game && time < introUntil;
+  if (game && !paused && introPending && !inIntro) {
+    // stage card gone: the first Drop hops out of the Next box into the jar
+    introPending = false;
+    jar.releaseFirst();
+    introUntil = time + FIRST_FLY;
+    inIntro = true;
+    firstLanding = true;
+    audio.go();
+    acc = 0;
+  }
   if (game && !paused && inIntro) {
     // let the Jellies pop in; swallow any early input
     keyboard.tick();
     touch.tick();
     buttons.tick();
   }
-  if (game && !paused && introPending && !inIntro) {
-    introPending = false;
-    audio.go();
-    acc = 0;
+  if (game && !paused && firstLanding && !inIntro) {
+    // landed: hang there for half a second, then gravity takes over
+    firstLanding = false;
+    if (game.active) game.hoverTimer = FIRST_PAUSE_FRAMES;
   }
 
   if (game && !paused && !inIntro) {
@@ -515,6 +535,36 @@ if (NATIVE) {
   });
 }
 
+// Web / installed web app: Android's back swipe (from either screen edge) would leave the page and
+// lose the round. While a game is on screen we keep one extra "guard" history entry: a back swipe
+// only uses it up, and we pause (or open the leave menu in versus) instead of exiting.
+// Chrome ignores history entries added without a tap, so the guard is (re-)armed on the next touch.
+let guardArmed = false;
+const inGame = () => roundOnScreen && !!game && (mode === 'versus' || (game.phase !== 'won' && game.phase !== 'lost'));
+function armBackGuard(): void {
+  if (NATIVE || guardArmed || !inGame()) return;
+  history.pushState({ jellyGuard: true }, '');
+  guardArmed = true;
+}
+if (!NATIVE) {
+  addEventListener('pointerdown', armBackGuard, true);
+  addEventListener('keydown', armBackGuard, true);
+  addEventListener('popstate', () => {
+    if (!guardArmed) return; // not ours (e.g. leaving from the menu): let it go
+    guardArmed = false;
+    if (!inGame()) return;
+    const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
+    if (mode === 'versus') {
+      if (!overlayUp) versusMenu();
+    } else if (!paused) togglePause();
+    armBackGuard(); // may be skipped by Chrome until the next tap, which re-arms it
+  });
+  // reload / close tab mid-round: the browser asks first
+  addEventListener('beforeunload', (e) => {
+    if (inGame() && (mode === 'versus' || !paused || game?.phase === 'falling')) e.preventDefault();
+  });
+}
+
 function enterVersus(): void {
   audio.unlock();
   mode = 'versus';
@@ -525,6 +575,7 @@ function enterVersus(): void {
 }
 
 function leaveVersus(): void {
+  roundOnScreen = false;
   if (room) net.send({ t: 'leave' });
   net.close();
   room = null;
@@ -557,6 +608,7 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
   const r = room;
   const me = r && meIn(r);
   if (!r || !me) return;
+  roundOnScreen = true;
   clearTimeout(cardTimer);
   lobbyClosed();
   hideOverlay();
@@ -585,6 +637,7 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
   jar.reset(game, true, hold);
   introUntil = time + hold;
   introPending = true;
+  firstLanding = false;
   const need = winsNeeded(r.settings.bestOf);
   const vs = others.length === 1 ? `vs ${others[0].name}` : `${others.length + 1}-player free-for-all`;
   const score = others.length === 1 ? `You ${me.wins} – ${others[0].wins}` : `Your wins: ${me.wins}`;

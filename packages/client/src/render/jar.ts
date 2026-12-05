@@ -8,6 +8,17 @@ import { T, reducedMotion } from '../tuning';
 
 export { PALETTE };
 
+/** Bright candy color around the hue wheel (h in 0..1). */
+function hue(h: number): number {
+  const f = (n: number) => {
+    const k = (n + h * 6) % 6;
+    return Math.round(255 * (1 - 0.55 * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return (f(5) << 16) | (f(3) << 8) | f(1);
+}
+/** Seconds the first Drop takes to hop from the Next box into the jar at a level start. */
+export const FIRST_FLY = 0.42;
+
 const GLASS = 0x161e2e;
 const GRID_LINE = 0x2a3854;
 const DANGER = 0xff2a55;
@@ -70,6 +81,8 @@ export class JarView extends Container {
   private activeG = new Graphics();
   private rim = new Graphics();
   private side = new Graphics();
+  /** The first Drop hopping out of the Next box: drawn above the strip. */
+  private flyG = new Graphics();
   /** "NEXT" caption: the preview is the one box in the strip players should find instantly. */
   private nextLabel = new Text({
     text: 'NEXT',
@@ -90,7 +103,6 @@ export class JarView extends Container {
   private lastPop: { x: number; y: number; t: number } = { x: 0, y: 0, t: -9 };
   private tintColor = 0xffffff;
   private tintLife = 0;
-  private pendingTrailRows = 0;
   private nextBounce = -9;
   private sideVersion = -1;
 
@@ -100,6 +112,14 @@ export class JarView extends Container {
   private grabAmt = 0;
   private snapNext = true;
   private spawnAt = -9;
+  /** Chain step of the current cascade (1 = plain clear); juices up pops and the rim. */
+  private chainNow = 1;
+  private chainGlowAt = -9;
+  private chainGlowLevel = 0;
+  /** Level start: the first Drop waits in the Next box until releaseFirst(), then hops in. */
+  private firstHeld = false;
+  private firstFlyAt = -99;
+  private nextGeom = { px: 0, py: 0, pc: 1 };
 
   // intro
   private introStart = -99;
@@ -112,7 +132,7 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.cells, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.fx.popups);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups);
   }
 
   /** Per-stage accent: rim color and a hint of it in the glass. */
@@ -208,6 +228,8 @@ export class JarView extends Container {
     this.trio.reset(game);
     this.introDelay.clear();
     this.plipped = 0;
+    this.firstHeld = intro;
+    this.firstFlyAt = -99;
     if (!intro) {
       this.introStart = -99;
       this.introCount = 0;
@@ -235,6 +257,16 @@ export class JarView extends Container {
       },
     });
     return popDone + 0.1;
+  }
+
+  /** End of the stage card: the first Drop hops from the Next box to its spawn spot. */
+  releaseFirst(): void {
+    if (!this.firstHeld) return;
+    this.firstHeld = false;
+    this.firstFlyAt = this.now;
+    this.snapNext = true;
+    this.sideVersion = -1;
+    this.nextBounce = this.now; // the box "pops" as the next one slides in
   }
 
   kick(magnitude: number, frames: number): void {
@@ -270,6 +302,7 @@ export class JarView extends Container {
     for (const e of events) {
       switch (e.type) {
         case 'spawn':
+          this.chainNow = 1;
           this.snapNext = true;
           this.spawnAt = this.now;
           this.nextBounce = this.now;
@@ -279,33 +312,48 @@ export class JarView extends Container {
           this.lastRotDir = e.quick ? this.lastRotDir || 1 : 1;
           break;
         case 'hardDrop':
-          this.pendingTrailRows = e.rows;
+          // slam: speed streaks and a squash on landing; it then waits a moment before it sets
           this.jiggle(0.015 + Math.min(e.rows, 14) * 0.002);
+          this.snapNext = true;
+          if (game.active) {
+            for (const p of dropCells(game.active)) {
+              const top = Math.min(VISIBLE_H - 1, p.y + e.rows);
+              this.fx.trail(this.px(p.x) + c / 2, this.py(top), this.py(p.y) + c, c * 0.7, 0xffffff);
+            }
+          }
+          this.rotPulseAt = this.now;
           break;
         case 'lock':
           for (const p of e.cells) {
             this.squash.set(p.y * W + p.x, this.now);
-            if (this.pendingTrailRows > 0) {
-              const top = Math.min(VISIBLE_H - 1, p.y + this.pendingTrailRows);
-              this.fx.trail(this.px(p.x) + c / 2, this.py(top), this.py(p.y) + c, c * 0.7, 0xffffff);
-            }
           }
-          this.pendingTrailRows = 0;
           break;
         case 'clear': {
-          if (e.chain >= 4) this.kick(6, 11);
-          else if (e.chain === 3) this.kick(4, 8);
-          else if (e.chain === 2 || e.lines >= 2) this.kick(2, 5);
+          const ch = e.chain;
+          const big = Math.min(ch, 5);
+          this.chainNow = ch;
+          if (ch >= 4) this.kick(8, 14);
+          else if (ch === 3) this.kick(6, 10);
+          else if (ch === 2 || e.lines >= 2) this.kick(3, 6);
           else this.kick(1, 3);
-          if (e.chain >= 2) this.jiggle(0.02 + e.chain * 0.012);
+          if (ch >= 2) this.jiggle(0.03 + ch * 0.016);
           const cx = e.cells.reduce((s, p) => s + this.px(p.x), 0) / e.cells.length + c / 2;
-          const cy = e.cells.reduce((s, p) => s + this.py(p.y), 0) / e.cells.length;
+          const cy = e.cells.reduce((s, p) => s + this.py(p.y), 0) / e.cells.length + c / 2;
+          const cols = [...new Set(e.cells.map((p) => game.board.get(p.x, p.y)?.color).filter((x): x is Color => x !== undefined))].map((x) => PALETTE[x]);
           // the count pops where it happened; the cheer word owns a fixed callout spot
           const callY = VISIBLE_H * c * 0.3;
-          if (e.chain >= 2) {
-            const color = e.chain >= 4 ? 0xff2a55 : e.chain === 3 ? 0xffbe00 : 0xffffff;
-            this.fx.popup(`${e.chain} Chain`, cx, cy, color, c * (0.6 + Math.min(e.chain, 5) * 0.08), 'chainCount');
-            this.fx.wordPopup(CHAIN_WORDS[Math.min(e.chain, 5)], mid, callY, c * (0.8 + Math.min(e.chain, 5) * 0.1), undefined, 1.1, 'cheer');
+          if (ch >= 2) {
+            // shockwave rings, a confetti cannon, a flash and a rainbow rim: bigger every step
+            this.fx.ring(cx, cy, 0xffffff, c * 0.3, c * (2 + big * 0.8), c * 0.22, 0.42);
+            this.fx.ring(cx, cy, cols[0] ?? 0xffbe00, c * 0.2, c * (1.4 + big * 0.6), c * 0.14, 0.6);
+            if (ch >= 3) this.fx.ring(cx, cy, 0xffbe00, c * 0.5, c * (3 + big), c * 0.1, 0.8);
+            this.fx.burstConfetti(cx, cy, 10 + big * 9, [...cols, 0xffffff, 0xffbe00, 0xff7ad9, 0x7cf0ff], 0.8 + big * 0.12);
+            this.fx.flash(ch >= 3 ? 0xfff3c4 : 0xffffff, 0.08 + big * 0.045, 0.22 + big * 0.04);
+            this.chainGlowAt = this.now;
+            this.chainGlowLevel = big;
+            const color = ch >= 4 ? [0xff2a55, 0xffffff] : ch === 3 ? [0xffbe00, 0xffffff] : [0xffffff, 0x7cf0ff];
+            this.fx.wordPopup(`${ch}× CHAIN${'!'.repeat(Math.min(ch - 1, 3))}`, cx, cy, c * (0.62 + big * 0.1), color, 1.0, 'chainCount', 0.9 + big * 0.25);
+            this.fx.wordPopup(CHAIN_WORDS[big], mid, callY, c * (0.85 + big * 0.12), undefined, 1.25, 'cheer', ch >= 3 ? 0.6 + big * 0.15 : 0);
           } else if (e.lines >= 2) {
             this.fx.wordPopup('Double!', mid, callY, c * 0.85, undefined, 1.1, 'cheer');
           }
@@ -319,7 +367,9 @@ export class JarView extends Container {
             const cx = this.px(p.x) + c / 2;
             const cy = this.py(p.y) + c / 2;
             const col = PALETTE[p.color];
-            this.fx.burst(cx, cy, col, c, p.kind === 'jelly' ? 9 : 6, p.kind === 'jelly' ? 1.2 : 1);
+            const boost = 1 + Math.min(this.chainNow - 1, 4) * 0.18;
+            this.fx.burst(cx, cy, col, c, Math.round((p.kind === 'jelly' ? 9 : 6) * boost), (p.kind === 'jelly' ? 1.2 : 1) * boost);
+            if (this.chainNow >= 2) this.fx.ring(cx, cy, col, c * 0.15, c * 0.9, c * 0.08, 0.3);
             this.fx.stain(cx, cy, col, c);
             this.tintColor = col;
             if (p.kind === 'jelly') hit.add(p.color);
@@ -592,7 +642,8 @@ export class JarView extends Container {
     // --- ghost + active Drop
     const gg = this.ghostG.clear();
     const ag = this.activeG.clear();
-    if (game.active && this.vis) {
+    const flyG = this.flyG.clear();
+    if (game.active && this.vis && !this.firstHeld) {
       const ghost = opts.ghost ? game.ghost : null;
       if (ghost && ghost.y !== game.active.y) {
         for (const h of dropCells(ghost)) {
@@ -648,13 +699,33 @@ export class JarView extends Container {
       // a deliberate "click" on each turn: quick pop that settles
       const ra = t - this.rotPulseAt;
       const rotPop = ra < 0.18 ? 0.09 * Math.exp(-ra * 22) * Math.cos(ra * 30) : 0;
-      const spawnScale = (sa < 0.22 ? 0.55 + 0.45 * easeOutBack(sa / 0.22) : 1) * (1 + 0.05 * k + rotPop);
+      const fa = (t - this.firstFlyAt) / FIRST_FLY;
+      const flying = fa >= 0 && fa < 1;
+      if (fa >= 1 && fa < 1.25) this.rotPulseAt = Math.max(this.rotPulseAt, this.firstFlyAt + FIRST_FLY);
+      const spawnScale = flying ? 1 : (sa < 0.22 ? 0.55 + 0.45 * easeOutBack(sa / 0.22) : 1) * (1 + 0.05 * k + rotPop);
       const swing = -(this.visAng - this.visAngT); // screen y is flipped
       cellsNow.forEach((h, i) => {
         const v = this.vis![i];
         if (v.y > VISIBLE_H - 0.5) return;
         const wig = Math.sin(t * 7 + i * 2) * 0.025 + swing;
-        placeUnit(ag, this.px(v.x), this.py(v.y), c, spawnScale, spawnScale, wig, 0.5, 0.5);
+        if (flying) {
+          // hop: out of the Next box on an arc, growing to full size, a little spin on the way
+          const ng = this.nextGeom;
+          const e = Math.min(1, easeOutBack(fa));
+          const fx0 = ng.px + i * ng.pc + ng.pc / 2;
+          const fy0 = ng.py + ng.pc / 2;
+          const fx1 = (this.px(v.x) + c / 2) * this.stretch; // the jar layer is stretched sideways; this layer is not
+          const fy1 = this.py(v.y) + c / 2;
+          const cx = fx0 + (fx1 - fx0) * e;
+          const cy = fy0 + (fy1 - fy0) * fa * fa - Math.sin(Math.PI * fa) * c * 0.7;
+          const sc = ng.pc / c + (1 - ng.pc / c) * e;
+          const squish = 1 + 0.18 * Math.sin(Math.PI * fa);
+          const wide = 1 + (this.stretch - 1) * e;
+          placeUnit(flyG, cx - c / 2, cy - c / 2, c, (sc * wide) / squish, sc * squish, wig + Math.sin(Math.PI * 2 * fa) * 0.25, 0.5, 0.5);
+          drawHalf(flyG, h.color, h.link, c);
+          flyG.resetTransform();
+          return;
+        } else placeUnit(ag, this.px(v.x), this.py(v.y), c, spawnScale, spawnScale, wig, 0.5, 0.5);
         drawHalf(ag, h.color, h.link, c);
         ag.resetTransform();
       });
@@ -668,6 +739,14 @@ export class JarView extends Container {
       color: danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor,
       alpha: danger ? 0.95 : 0.5,
     });
+    // chain fever: the rim runs rainbow for a moment, longer and brighter for bigger chains
+    const ga = t - this.chainGlowAt;
+    const glowLen = 0.6 + this.chainGlowLevel * 0.3;
+    if (ga < glowLen) {
+      const k = 1 - ga / glowLen;
+      fx.roundRect(-8, -8, jarW + 16, jarH + 16, 20).stroke({ width: 4 + this.chainGlowLevel * 2.5 * k, color: hue((t * 1.6) % 1), alpha: 0.9 * k });
+      fx.roundRect(-14, -14, jarW + 28, jarH + 28, 24).stroke({ width: 8, color: hue((t * 1.6 + 0.33) % 1), alpha: 0.25 * k });
+    }
     let slot = 0;
     for (const atk of game.pendingGarbage) {
       atk.colors.forEach((col, i) => {
@@ -711,13 +790,15 @@ export class JarView extends Container {
     this.nextLabel.position.set(x0 + boxW / 2, y0 + c * 0.12);
     const r = this.statsRect;
     if (r) s.roundRect(r.x, r.y, r.w, r.h, 12).fill({ color: GLASS, alpha: 0.85 }).stroke({ width: 1, color: GRID_LINE });
-    const n = game.nextDrop;
+    // level start: the first Drop waits here so the player sees what they start with
+    const n = this.firstHeld && game.active ? { a: game.active.a, b: game.active.b } : game.nextDrop;
     const b = bounceAge < 0.3 ? 1 + 0.25 * Math.exp(-bounceAge * 14) * Math.cos(bounceAge * 30) : 1;
     const pc = Math.min(c * 1.05, (boxW - c * 0.3) / 2, boxH - labelH - c * 0.2);
     const px = x0 + (boxW - pc * 2) / 2;
     const py = y0 + labelH + (boxH - labelH - pc) / 2;
     const cx = x0 + boxW / 2;
     const cy = py + pc / 2;
+    this.nextGeom = { px, py, pc };
     for (const [i, col, link] of [[0, n.a, 'R'], [1, n.b, 'L']] as const) {
       const hx = px + i * pc;
       s.setTransform(b, 0, 0, b, cx + (hx - cx) * b, cy + (py - cy) * b);

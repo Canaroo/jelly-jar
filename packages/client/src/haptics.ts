@@ -26,7 +26,7 @@ const PATTERNS = {
   rotate: 6,
   lock: 12,
   clear: 18,
-  chain: [20, 30, 40],
+  chain: [25, 25, 45, 25, 70],
   garbageWarn: [10, 50, 10],
   garbageLand: 35,
   win: [30, 40, 30, 40, 80],
