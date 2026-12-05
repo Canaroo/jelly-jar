@@ -1,0 +1,27 @@
+{
+  "name": "jelly-jar",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @jelly/client",
+    "build": "npm run build -w @jelly/client",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/protocol --noEmit && tsc -p packages/server --noEmit && tsc -p packages/client --noEmit",
+    "serve": "npm run build && node packages/server/src/main.ts",
+    "app:sync": "npm run app:sync -w @jelly/client",
+    "app:apk": "npm run app:apk -w @jelly/client",
+    "start": "node packages/server/src/main.ts"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

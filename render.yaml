@@ -1,0 +1,8 @@
+# Render blueprint: one free web service (static game + room server). New → Blueprint, pick this repo.
+services:
+  - type: web
+    name: jelly-jar
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true

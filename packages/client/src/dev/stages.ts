@@ -1,0 +1,116 @@
+import { Board, type ActiveDrop, type Color } from '@jelly/core';
+
+/** Hand-built boards for tuning effects without having to play into the situation. */
+export interface Stage {
+  label: string;
+  board: () => Board;
+  active: ActiveDrop;
+  /** Hard-drop automatically shortly after staging. */
+  autoDrop: boolean;
+}
+
+const R = 0 as Color;
+const B = 1 as Color;
+const Y = 2 as Color;
+
+function jelly(b: Board, x: number, y: number, color: Color): void {
+  b.set(x, y, { kind: 'jelly', color, link: null });
+}
+
+function half(b: Board, x: number, y: number, color: Color): void {
+  b.set(x, y, { kind: 'half', color, link: null });
+}
+
+/** A couple of Jellies up high so staging never wins the round by accident. */
+function keepAlive(b: Board): void {
+  jelly(b, 6, 9, Y);
+  jelly(b, 7, 9, B);
+}
+
+export const STAGES: Record<string, Stage> = {
+  chain2: {
+    label: '2-chain',
+    board: () => {
+      const b = new Board();
+      [0, 1, 2].forEach((y) => jelly(b, 0, y, R));
+      [1, 2, 3].forEach((x) => jelly(b, x, 0, Y));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 0, y: 12, rot: 1, a: Y, b: R },
+    autoDrop: true,
+  },
+
+  // R column → Y row → loose B drops into a B row → loose R×3 drop into an R row
+  chain4: {
+    label: '4-chain',
+    board: () => {
+      const b = new Board();
+      [0, 1, 2].forEach((y) => jelly(b, 0, y, R));
+      [1, 2, 3].forEach((x) => jelly(b, x, 0, Y));
+      [4, 5, 6].forEach((x) => jelly(b, x, 0, B));
+      jelly(b, 7, 0, R);
+      half(b, 3, 1, B);
+      [4, 5, 6].forEach((x) => half(b, x, 1, R));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 0, y: 12, rot: 1, a: Y, b: R },
+    autoDrop: true,
+  },
+
+  double: {
+    label: 'L double',
+    board: () => {
+      const b = new Board();
+      [0, 1, 2].forEach((y) => jelly(b, 0, y, R));
+      [2, 3].forEach((x) => jelly(b, x, 3, R));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 0, y: 12, rot: 0, a: R, b: R },
+    autoDrop: true,
+  },
+
+  danger: {
+    label: 'Danger',
+    board: () => {
+      const b = new Board();
+      for (let y = 0; y <= 13; y++) half(b, 7, y, (y % 3) as Color);
+      for (let y = 0; y <= 11; y++) half(b, 0, y, ((y + 1) % 3) as Color);
+      jelly(b, 2, 0, R);
+      jelly(b, 3, 1, B);
+      jelly(b, 5, 0, Y);
+      jelly(b, 4, 2, R);
+      return b;
+    },
+    active: { x: 3, y: 15, rot: 0, a: R, b: B },
+    autoDrop: false,
+  },
+
+  lastJelly: {
+    label: 'Last of color',
+    board: () => {
+      const b = new Board();
+      [1, 2, 3].forEach((x) => jelly(b, x, 0, R));
+      jelly(b, 6, 0, B);
+      jelly(b, 6, 4, Y);
+      return b;
+    },
+    active: { x: 0, y: 12, rot: 1, a: R, b: R },
+    autoDrop: false,
+  },
+
+  worried: {
+    label: 'Worried',
+    board: () => {
+      const b = new Board();
+      [0, 2, 4, 6].forEach((x, i) => jelly(b, x, 0, ([R, B, Y, R] as Color[])[i]));
+      [1, 3, 5, 7].forEach((x, i) => jelly(b, x, 1, ([Y, R, B, Y] as Color[])[i]));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 2, y: 8, rot: 0, a: B, b: Y },
+    autoDrop: false,
+  },
+};

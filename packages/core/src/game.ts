@@ -1,0 +1,397 @@
+import { Board } from './board';
+import {
+  CLEAR_FRAMES,
+  DANGER_ROW,
+  FALL_FRAMES,
+  FPS,
+  INPUT_BUFFER_FRAMES,
+  LOCK_DELAY_FRAMES,
+  MAX_GRAVITY,
+  MAX_LOCK_RESETS,
+  PIECES_PER_SPEEDUP,
+  QUICK_TURN_FRAMES,
+  SOFT_DROP_MULT,
+  SPAWN_X,
+  SPAWN_Y,
+  SPEEDS,
+  SPEEDUP_FACTOR,
+  LEVEL_SPEED_MAX,
+  LEVEL_SPEED_STEP,
+  W,
+} from './constants';
+import { buildAttack, placeGarbage } from './garbage';
+import { generateLevel } from './levelgen';
+import { clearCells, findMatches } from './match';
+import { stepGravity } from './gravity';
+import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
+import { DropQueue, type DropColors } from './randomizer';
+import { Rng, mixSeed } from './rng';
+import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting } from './types';
+
+export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
+
+export type GameEvent =
+  | { type: 'spawn' }
+  | { type: 'move' }
+  | { type: 'rotate'; quick: boolean }
+  | { type: 'hardDrop'; rows: number }
+  | { type: 'lock'; cells: Pos[] }
+  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number }
+  | { type: 'pop'; cells: PoppedCell[] }
+  | { type: 'fall' }
+  | { type: 'settled' }
+  | { type: 'attack'; attack: Attack }
+  | { type: 'garbageIn'; cells: Pos[] }
+  | { type: 'speedUp'; step: number }
+  | { type: 'won' }
+  | { type: 'lost' };
+
+export interface PoppedCell {
+  x: number;
+  y: number;
+  color: Color;
+  kind: 'jelly' | 'half';
+}
+
+export interface GameOptions {
+  level: number;
+  speed: SpeedSetting;
+  seed: number;
+  /** Override the generated layout (tests, puzzles). */
+  board?: Board;
+  /** Drops served before the seeded sequence (tests, tutorials). */
+  scripted?: DropColors[];
+}
+
+export function levelSpeedFactor(level: number): number {
+  return Math.min(LEVEL_SPEED_MAX, 1 + LEVEL_SPEED_STEP * Math.max(0, level));
+}
+
+/**
+ * Deterministic single-board simulation. Call step() exactly once per 1/60 s frame.
+ * It knows nothing about rendering: the client reads state + the events step() returns.
+ */
+export class Game {
+  readonly level: number;
+  readonly speed: SpeedSetting;
+  readonly board: Board;
+  phase: Phase = 'settling';
+  active: ActiveDrop | null = null;
+  frame = 0;
+  score = 0;
+  jellies: number;
+  readonly startJellies: number;
+  piecesLocked = 0;
+  speedStep = 0;
+  /** Lines (by color) cleared so far in the current Drop cycle. */
+  cycleLines: Color[] = [];
+  chain = 0;
+  clearingCells: Pos[] = [];
+  /** Attacks waiting to drop on this board (shown as Warning Droplets). */
+  pendingGarbage: Attack[] = [];
+  /** Attacks this board produced; a match host drains this and forwards them. */
+  outgoing: Attack[] = [];
+  /** Versus overtime: gravity is lifted to at least Hi speed so stalemates end. */
+  overtime = false;
+  /** Bumped on any visual change, so renderers can skip redundant redraws. */
+  version = 0;
+
+  private queue: DropQueue;
+  private garbageRng: Rng;
+  private timer = 1;
+  private gravityAcc = 0;
+  private lockTimer = 0;
+  private lockResets = 0;
+  private cycleJellies = 0;
+  private garbageDroppedThisCycle = false;
+  private lastRotFail = -1000;
+  private buffered: { cmd: Cmd; frame: number }[] = [];
+  private events: GameEvent[] = [];
+
+  constructor(opts: GameOptions) {
+    this.level = opts.level;
+    this.speed = opts.speed;
+    this.board = opts.board ?? generateLevel(opts.level, mixSeed(opts.seed, opts.level));
+    // Drop sequence depends on the seed only, so versus players on different handicap levels get the same Drops
+    this.queue = new DropQueue(mixSeed(opts.seed, 1000), opts.scripted);
+    this.garbageRng = new Rng(mixSeed(opts.seed, 2000 + opts.level));
+    this.jellies = this.board.countJellies();
+    this.startJellies = this.jellies;
+  }
+
+  get nextDrop(): DropColors {
+    return this.queue.peek();
+  }
+
+  /** Level's multiplier on base gravity (before the in-level speed-ups). */
+  get levelSpeed(): number {
+    return levelSpeedFactor(this.level);
+  }
+
+  get rowsPerSec(): number {
+    const s = SPEEDS[this.speed];
+    const base = this.overtime ? Math.max(s.base, SPEEDS.hi.base) : s.base;
+    const max = this.overtime ? Math.max(s.max, SPEEDS.hi.max) : s.max;
+    return Math.min(max, base * this.levelSpeed * SPEEDUP_FACTOR ** this.speedStep);
+  }
+
+  get dangerous(): boolean {
+    for (let y = DANGER_ROW; y < 16; y++)
+      for (let x = 0; x < W; x++) if (this.board.get(x, y)) return true;
+    return false;
+  }
+
+  /** 0→1 across the clear animation (renderer uses it for the swell). */
+  get clearProgress(): number {
+    return this.phase === 'clearing' ? 1 - this.timer / CLEAR_FRAMES : 0;
+  }
+
+  /** Where the active Drop would land (for the optional ghost). */
+  get ghost(): ActiveDrop | null {
+    return this.active ? hardDropTarget(this.board, this.active) : null;
+  }
+
+  /** Jellies remaining per color [R, B, Y]. */
+  jelliesByColor(): [number, number, number] {
+    const n: [number, number, number] = [0, 0, 0];
+    for (const c of this.board.cells) if (c?.kind === 'jelly') n[c.color]++;
+    return n;
+  }
+
+  get grounded(): boolean {
+    return !!this.active && !tryShift(this.board, this.active, 0, -1);
+  }
+
+  receiveGarbage(attack: Attack): void {
+    this.pendingGarbage.push(attack);
+    this.version++;
+  }
+
+  step(input: FrameInput = { cmds: [], soft: false }): GameEvent[] {
+    this.events = [];
+    this.frame++;
+    switch (this.phase) {
+      case 'falling':
+        this.stepFalling(input);
+        break;
+      case 'clearing':
+        this.bufferCmds(input.cmds);
+        if (--this.timer <= 0) this.finishClear();
+        this.version++;
+        break;
+      case 'settling':
+        this.bufferCmds(input.cmds);
+        if (--this.timer <= 0) this.stepSettle();
+        break;
+      default:
+        break;
+    }
+    return this.events;
+  }
+
+  // ---------------------------------------------------------------- falling
+
+  private stepFalling(input: FrameInput): void {
+    for (const cmd of input.cmds) {
+      if (this.applyCmd(cmd)) return; // hard drop locked the piece
+    }
+
+    const rate = Math.min(MAX_GRAVITY, this.rowsPerSec * (input.soft ? SOFT_DROP_MULT : 1));
+    this.gravityAcc += rate / FPS;
+    while (this.gravityAcc >= 1) {
+      this.gravityAcc -= 1;
+      const n = tryShift(this.board, this.active!, 0, -1);
+      if (!n) {
+        this.gravityAcc = 0;
+        break;
+      }
+      this.active = n;
+      this.lockTimer = 0;
+      this.version++;
+    }
+
+    if (this.grounded) {
+      if (++this.lockTimer >= LOCK_DELAY_FRAMES) this.lock();
+    } else {
+      this.lockTimer = 0;
+    }
+  }
+
+  /** Returns true if the command locked the Drop. */
+  private applyCmd(cmd: Cmd): boolean {
+    const d = this.active!;
+    switch (cmd) {
+      case 'left':
+      case 'right': {
+        const n = tryShift(this.board, d, cmd === 'left' ? -1 : 1, 0);
+        if (n) {
+          this.active = n;
+          this.onMoved();
+          this.emit({ type: 'move' });
+        }
+        return false;
+      }
+      case 'cw':
+      case 'ccw': {
+        const r = tryRotate(this.board, d, cmd === 'cw' ? 1 : -1);
+        if (r) {
+          this.active = r;
+          this.lastRotFail = -1000;
+          this.onMoved();
+          this.emit({ type: 'rotate', quick: false });
+          return false;
+        }
+        if (this.frame - this.lastRotFail <= QUICK_TURN_FRAMES) {
+          const q = quickTurn(this.board, d);
+          if (q) {
+            this.active = q;
+            this.lastRotFail = -1000;
+            this.onMoved();
+            this.emit({ type: 'rotate', quick: true });
+            return false;
+          }
+        }
+        this.lastRotFail = this.frame;
+        return false;
+      }
+      case 'hard': {
+        const t = hardDropTarget(this.board, d);
+        this.emit({ type: 'hardDrop', rows: d.y - t.y });
+        this.active = t;
+        this.lock();
+        return true;
+      }
+    }
+  }
+
+  /** A successful move/rotation while resting refreshes lock delay — at most MAX_LOCK_RESETS times. */
+  private onMoved(): void {
+    this.version++;
+    if (this.lockTimer > 0 && this.lockResets < MAX_LOCK_RESETS) {
+      this.lockTimer = 0;
+      this.lockResets++;
+    }
+  }
+
+  private lock(): void {
+    const halves = lockDrop(this.board, this.active!);
+    this.active = null;
+    this.piecesLocked++;
+    this.emit({ type: 'lock', cells: halves.map(({ x, y }) => ({ x, y })) });
+    if (this.piecesLocked % PIECES_PER_SPEEDUP === 0) {
+      this.speedStep++;
+      this.emit({ type: 'speedUp', step: this.speedStep });
+    }
+    this.cycleLines = [];
+    this.cycleJellies = 0;
+    this.chain = 0;
+    this.garbageDroppedThisCycle = false;
+    this.phase = 'settling';
+    this.timer = 1;
+    this.version++;
+  }
+
+  // ---------------------------------------------------------------- resolve loop
+
+  private stepSettle(): void {
+    if (stepGravity(this.board)) {
+      this.timer = FALL_FRAMES;
+      this.version++;
+      this.emit({ type: 'fall' });
+      return;
+    }
+    const m = findMatches(this.board);
+    if (m.lines.length > 0) {
+      this.chain++;
+      this.cycleLines.push(...m.lines.map((l) => l.color));
+      let jellies = 0;
+      for (const p of m.cells) {
+        if (this.board.get(p.x, p.y)?.kind === 'jelly') {
+          jellies++;
+          this.cycleJellies++;
+          this.score += 100 * SPEEDS[this.speed].scoreMult * 2 ** (Math.min(this.cycleJellies, 6) - 1);
+        }
+      }
+      this.clearingCells = m.cells;
+      this.phase = 'clearing';
+      this.timer = CLEAR_FRAMES;
+      this.version++;
+      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies });
+      return;
+    }
+    this.endCycle();
+  }
+
+  private finishClear(): void {
+    const popped: PoppedCell[] = [];
+    for (const p of this.clearingCells) {
+      const c = this.board.get(p.x, p.y);
+      if (c) popped.push({ x: p.x, y: p.y, color: c.color, kind: c.kind });
+    }
+    this.emit({ type: 'pop', cells: popped });
+    this.jellies -= clearCells(this.board, this.clearingCells);
+    this.clearingCells = [];
+    if (this.jellies === 0) {
+      this.phase = 'won';
+      this.emit({ type: 'won' });
+      return;
+    }
+    this.phase = 'settling';
+    this.timer = FALL_FRAMES;
+  }
+
+  private endCycle(): void {
+    this.emit({ type: 'settled' });
+    const attack = buildAttack(this.cycleLines, this.garbageRng);
+    this.cycleLines = [];
+    if (attack) {
+      this.outgoing.push(attack);
+      this.emit({ type: 'attack', attack });
+    }
+
+    // Incoming garbage lands after our own cascades, before the next Drop — max one attack per Drop.
+    if (!this.garbageDroppedThisCycle && this.pendingGarbage.length > 0) {
+      const g = this.pendingGarbage.shift()!;
+      const cells = placeGarbage(this.board, g);
+      this.garbageDroppedThisCycle = true;
+      this.chain = 0;
+      this.phase = 'settling';
+      this.timer = FALL_FRAMES;
+      this.version++;
+      this.emit({ type: 'garbageIn', cells });
+      return;
+    }
+    this.spawn();
+  }
+
+  private spawn(): void {
+    if (this.board.get(SPAWN_X, SPAWN_Y) || this.board.get(SPAWN_X + 1, SPAWN_Y)) {
+      this.phase = 'lost';
+      this.version++;
+      this.emit({ type: 'lost' });
+      return;
+    }
+    const c = this.queue.next();
+    this.active = { x: SPAWN_X, y: SPAWN_Y, rot: 0, a: c.a, b: c.b };
+    this.phase = 'falling';
+    this.lockTimer = 0;
+    this.lockResets = 0;
+    this.gravityAcc = 0;
+    this.lastRotFail = -1000;
+    this.version++;
+    this.emit({ type: 'spawn' });
+
+    const buffered = this.buffered.filter((b) => this.frame - b.frame <= INPUT_BUFFER_FRAMES);
+    this.buffered = [];
+    for (const b of buffered) this.applyCmd(b.cmd);
+  }
+
+  private bufferCmds(cmds: Cmd[]): void {
+    for (const cmd of cmds) if (cmd !== 'hard') this.buffered.push({ cmd, frame: this.frame });
+    if (this.buffered.length > 4) this.buffered.splice(0, this.buffered.length - 4);
+  }
+
+  private emit(e: GameEvent): void {
+    this.events.push(e);
+  }
+}

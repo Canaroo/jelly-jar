@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Jelly Jar</string>
+    <string name="title_activity_main">Jelly Jar</string>
+    <string name="package_name">app.jellyjar.game</string>
+    <string name="custom_url_scheme">app.jellyjar.game</string>
+</resources>

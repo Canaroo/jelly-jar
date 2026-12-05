@@ -1,0 +1,722 @@
+import { Container, Graphics, Text } from 'pixi.js';
+import { VISIBLE_H, W, dropCells, type Color, type Game, type GameEvent, type Pos } from '@jelly/core';
+import { Fx } from './fx';
+import { Trio } from './trio';
+import { OppView } from './opp';
+import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, type Look, type Mood } from './jelly';
+import { T, reducedMotion } from '../tuning';
+
+export { PALETTE };
+
+const GLASS = 0x161e2e;
+const GRID_LINE = 0x2a3854;
+const DANGER = 0xff2a55;
+/** Portrait top strip, in cells: height, gap above the jar (room for garbage droplets), Next box width. */
+const BAR_H = 2.0;
+const BAR_GAP = 0.85;
+const NEXT_W = 2.1;
+/** Portrait strip slots, in cells: Next | Jelly trio | level/score (+ pause), with small gaps. */
+const TOP_NEXT_W = 2.4;
+const TOP_STATS_W = 2.2;
+/** Versus: the stats box becomes the opponents' mini-jars, so it gets wider (by opponent count). */
+const TOP_OPP_W = [0, 3.2, 3.5, 4.3];
+const TOP_GAP = 0.15;
+/** Portrait: cells may stretch sideways (up to this) so the jar reaches the screen edges. */
+const MAX_STRETCH = 1.35;
+const EDGE = 10; // px kept clear at each screen edge
+
+const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
+
+export interface RenderOpts {
+  ghost: boolean;
+  /** 0→1 phase within the current music beat (0 when silent). */
+  beat: number;
+  /** A finger is holding the Drop (touch drag): show the grab reticle. */
+  grab?: boolean;
+}
+
+export interface EventSummary {
+  /** Colors whose last Jelly was just popped. */
+  wiped: Color[];
+}
+
+/** Renders one Game: the jar and its inhabitants, the Drop, juice, Next preview and the Jelly trio. */
+export class JarView extends Container {
+  cell = 32;
+  private rimColor = 0x9fb4e0;
+  private glassTint = GLASS;
+  private size = { w: 0, h: 0 };
+  /** Portrait phones: Next + Jelly trio sit in a strip above the jar so the jar can use the full width. */
+  private topBar = false;
+  /** Horizontal stretch of the jar layer (1 = square cells). */
+  stretch = 1;
+  /** Drop pair visual: centre and angle (grid coords, y up) of the vector from half 0 to half 1. */
+  private visC: Pos = { x: 0, y: 0 };
+  private visAng = 0;
+  private visAngT = 0;
+  private rotPulseAt = -9;
+  private lastRotDir = 0;
+  /** Portrait: where the DOM level/score/pause box goes, in this view's local coords. */
+  statsRect: { x: number; y: number; w: number; h: number } | null = null;
+  /** Called as each Jelly pops into existence during the level intro. */
+  onPlip?: (index: number, total: number) => void;
+
+  private jarLayer = new Container();
+  private glass = new Graphics();
+  private tintG = new Graphics();
+  private fx = new Fx();
+  private cells = new Graphics();
+  private ghostG = new Graphics();
+  private activeG = new Graphics();
+  private rim = new Graphics();
+  private side = new Graphics();
+  /** "NEXT" caption: the preview is the one box in the strip players should find instantly. */
+  private nextLabel = new Text({
+    text: 'NEXT',
+    style: { fontFamily: 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif', fontWeight: '900', fontSize: 10, fill: 0xffffff, letterSpacing: 1.5 },
+  });
+  private trio = new Trio();
+  /** Versus only: the opponent's live mini-jar. */
+  readonly opp = new OppView();
+  private versus = 0;
+
+  private now = 0;
+  private shake = 0;
+  private shakeMag = 0;
+  private jigAmp = 0;
+  private jigAt = -9;
+  private squash = new Map<number, number>();
+  private startle = new Map<number, number>();
+  private lastPop: { x: number; y: number; t: number } = { x: 0, y: 0, t: -9 };
+  private tintColor = 0xffffff;
+  private tintLife = 0;
+  private pendingTrailRows = 0;
+  private nextBounce = -9;
+  private sideVersion = -1;
+
+  // drop tween
+  private vis: Pos[] | null = null;
+  /** Eased 0→1 grab reticle visibility. */
+  private grabAmt = 0;
+  private snapNext = true;
+  private spawnAt = -9;
+
+  // intro
+  private introStart = -99;
+  private introDelay = new Map<number, number>();
+  private introCount = 0;
+  private plipped = 0;
+  private scheduled: { at: number; fn: () => void }[] = [];
+
+  constructor() {
+    super();
+    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.cells, this.ghostG, this.activeG, this.fx.over, this.rim);
+    this.nextLabel.anchor.set(0.5, 0);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.fx.popups);
+  }
+
+  /** Per-stage accent: rim color and a hint of it in the glass. */
+  setAccent(color: number): void {
+    this.rimColor = color;
+    this.glassTint = mix(GLASS, color, 0.1);
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
+
+  /** Versus mode: show the opponent view (in the strip's stats box in portrait, under the trio otherwise). */
+  setVersus(opponents: number): void {
+    const n = Math.max(0, Math.min(3, opponents));
+    if (n === this.versus) return;
+    this.versus = n;
+    this.opp.visible = n > 0;
+    if (!n) this.opp.states = [];
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
+
+  /** Big centred word over the jar (e.g. "Overtime!"). */
+  announce(word: string, colors?: number[], life = 1.5): void {
+    const c = this.cell;
+    this.fx.wordPopup(word, (W * c) / 2, VISIBLE_H * c * 0.4, c * 1.05, colors, life, 'announce');
+  }
+
+  layout(w: number, h: number, topBar = h > w * 1.25): void {
+    this.size = { w, h };
+    this.topBar = topBar;
+    let c: number;
+    if (this.topBar) {
+      // strip (BAR_H) + gap for the garbage droplets (BAR_GAP) above the jar
+      c = this.cell = Math.floor(Math.min((h - 14) / (VISIBLE_H + BAR_H + BAR_GAP + 0.2), (w - 2 * EDGE) / W));
+      this.stretch = Math.min(MAX_STRETCH, Math.max(1, (w - 2 * EDGE) / (W * c)));
+      const total = (VISIBLE_H + BAR_H + BAR_GAP) * c;
+      this.position.set(Math.round((w - W * c * this.stretch) / 2), Math.round((h - total) / 2 + (BAR_H + BAR_GAP) * c));
+    } else {
+      this.stretch = 1;
+      const sideCols = 2.6;
+      c = this.cell = Math.floor(Math.min((h - 24) / (VISIBLE_H + 0.8), (w - 32) / (W + sideCols)));
+      const total = W * c + sideCols * c;
+      this.position.set(Math.round((w - total) / 2), Math.round((h - VISIBLE_H * c) / 2 + c * 0.3));
+    }
+    const jarW = W * c;
+    const jarH = VISIBLE_H * c;
+    /** Visual width of the jar on screen (after stretch) — the strip above lines up with this. */
+    const viewW = jarW * this.stretch;
+    this.sideVersion = -1;
+    this.fx.resize(jarW, jarH, c);
+    this.fx.xScale = this.stretch;
+    if (this.topBar) {
+      const y0 = -(BAR_H + BAR_GAP) * c;
+      const tx = (TOP_NEXT_W + TOP_GAP) * c;
+      const sw = this.versus ? TOP_OPP_W[this.versus] : TOP_STATS_W;
+      const tw = viewW - tx - (TOP_GAP + sw) * c;
+      this.trio.layout(tx, y0, tw, c, BAR_H * c);
+      this.statsRect = { x: viewW - sw * c, y: y0, w: sw * c, h: BAR_H * c };
+      this.opp.layout(this.statsRect.x, y0, this.statsRect.w, this.statsRect.h, false);
+    } else {
+      this.trio.layout(jarW + c * 0.5, c * 2.75, c * 2.1, c);
+      this.statsRect = null;
+      const oy = c * 2.75 + this.trio.panelH + c * 0.4;
+      this.opp.layout(jarW + c * 0.5, oy, c * 2.1, Math.min(c * (this.versus > 1 ? 8.5 : 6.2), jarH - oy), true);
+    }
+    // jiggle pivots around the jar's bottom-center
+    this.jarLayer.pivot.set(jarW / 2, jarH);
+    this.jarLayer.position.set(viewW / 2, jarH);
+
+    const g = this.glass.clear();
+    g.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.glassTint, alpha: 0.85 });
+    for (let x = 1; x < W; x++) g.rect(x * c, 0, 1, jarH).fill({ color: GRID_LINE, alpha: 0.6 });
+    for (let y = 1; y < VISIBLE_H; y++) g.rect(0, y * c, jarW, 1).fill({ color: GRID_LINE, alpha: 0.35 });
+    g.roundRect(c * 0.25, c * 0.5, c * 0.18, jarH * 0.55, c * 0.09).fill({ color: 0xffffff, alpha: 0.05 });
+    g.roundRect(jarW - c * 0.4, c * 1.2, c * 0.08, jarH * 0.25, c * 0.04).fill({ color: 0xffffff, alpha: 0.04 });
+  }
+
+  /** New round. With `intro`, Jellies pop in one by one; returns how long to hold the simulation (s). */
+  reset(game: Game, intro: boolean, minHold = 0): number {
+    this.fx.clear();
+    this.squash.clear();
+    this.startle.clear();
+    this.tintLife = 0;
+    this.shake = 0;
+    this.jigAmp = 0;
+    this.sideVersion = -1;
+    this.vis = null;
+    this.snapNext = true;
+    this.scheduled = [];
+    this.trio.reset(game);
+    this.introDelay.clear();
+    this.plipped = 0;
+    if (!intro) {
+      this.introStart = -99;
+      this.introCount = 0;
+      return 0;
+    }
+    // shuffle the Jellies into a pop-in order
+    const keys: number[] = [];
+    game.board.cells.forEach((cell, k) => cell?.kind === 'jelly' && keys.push(k));
+    for (let i = keys.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [keys[i], keys[j]] = [keys[j], keys[i]];
+    }
+    const step = Math.min(0.045, 1.1 / Math.max(1, keys.length)) / T.introSpeed;
+    keys.forEach((k, i) => this.introDelay.set(k, 0.35 / T.introSpeed + i * step));
+    this.introCount = keys.length;
+    this.introStart = this.now;
+    const popDone = Math.max(minHold, 0.35 / T.introSpeed + keys.length * step + 0.25);
+    const c = this.cell;
+    const mid = (W * c) / 2;
+    this.scheduled.push({
+      at: this.now + popDone,
+      fn: () => {
+        this.fx.wordPopup('Go!', mid, VISIBLE_H * c * 0.45, c * 1.4, [0xffffff, 0xffbe00, 0xff2a55], 0.7);
+        this.jiggle(0.05);
+      },
+    });
+    return popDone + 0.1;
+  }
+
+  kick(magnitude: number, frames: number): void {
+    magnitude *= reducedMotion?.matches ? 0 : T.shake;
+    if (magnitude <= 0) return;
+    this.shakeMag = Math.max(this.shakeMag, magnitude);
+    this.shake = Math.max(this.shake, frames);
+  }
+
+  /** The whole jar wobbles like a jelly. */
+  jiggle(amount: number): void {
+    const a = amount * T.jarJiggle * (reducedMotion?.matches ? 0.3 : 1);
+    if (a <= 0) return;
+    const age = this.now - this.jigAt;
+    const remaining = this.jigAmp * Math.exp(-age * 7);
+    this.jigAmp = Math.max(a, remaining);
+    this.jigAt = this.now;
+  }
+
+  private px(x: number): number {
+    return x * this.cell;
+  }
+
+  private py(y: number): number {
+    return (VISIBLE_H - 1 - y) * this.cell;
+  }
+
+  /** Turn simulation events into juice. Call after game.step(). */
+  onEvents(events: GameEvent[], game: Game): EventSummary {
+    const c = this.cell;
+    const mid = (W * c) / 2;
+    const wiped: Color[] = [];
+    for (const e of events) {
+      switch (e.type) {
+        case 'spawn':
+          this.snapNext = true;
+          this.spawnAt = this.now;
+          this.nextBounce = this.now;
+          break;
+        case 'rotate':
+          this.rotPulseAt = this.now;
+          this.lastRotDir = e.quick ? this.lastRotDir || 1 : 1;
+          break;
+        case 'hardDrop':
+          this.pendingTrailRows = e.rows;
+          this.jiggle(0.015 + Math.min(e.rows, 14) * 0.002);
+          break;
+        case 'lock':
+          for (const p of e.cells) {
+            this.squash.set(p.y * W + p.x, this.now);
+            if (this.pendingTrailRows > 0) {
+              const top = Math.min(VISIBLE_H - 1, p.y + this.pendingTrailRows);
+              this.fx.trail(this.px(p.x) + c / 2, this.py(top), this.py(p.y) + c, c * 0.7, 0xffffff);
+            }
+          }
+          this.pendingTrailRows = 0;
+          break;
+        case 'clear': {
+          if (e.chain >= 4) this.kick(6, 11);
+          else if (e.chain === 3) this.kick(4, 8);
+          else if (e.chain === 2 || e.lines >= 2) this.kick(2, 5);
+          else this.kick(1, 3);
+          if (e.chain >= 2) this.jiggle(0.02 + e.chain * 0.012);
+          const cx = e.cells.reduce((s, p) => s + this.px(p.x), 0) / e.cells.length + c / 2;
+          const cy = e.cells.reduce((s, p) => s + this.py(p.y), 0) / e.cells.length;
+          // the count pops where it happened; the cheer word owns a fixed callout spot
+          const callY = VISIBLE_H * c * 0.3;
+          if (e.chain >= 2) {
+            const color = e.chain >= 4 ? 0xff2a55 : e.chain === 3 ? 0xffbe00 : 0xffffff;
+            this.fx.popup(`${e.chain} Chain`, cx, cy, color, c * (0.6 + Math.min(e.chain, 5) * 0.08), 'chainCount');
+            this.fx.wordPopup(CHAIN_WORDS[Math.min(e.chain, 5)], mid, callY, c * (0.8 + Math.min(e.chain, 5) * 0.1), undefined, 1.1, 'cheer');
+          } else if (e.lines >= 2) {
+            this.fx.wordPopup('Double!', mid, callY, c * 0.85, undefined, 1.1, 'cheer');
+          }
+          break;
+        }
+        case 'pop': {
+          const hit = new Set<Color>();
+          let sx = 0;
+          let sy = 0;
+          for (const p of e.cells) {
+            const cx = this.px(p.x) + c / 2;
+            const cy = this.py(p.y) + c / 2;
+            const col = PALETTE[p.color];
+            this.fx.burst(cx, cy, col, c, p.kind === 'jelly' ? 9 : 6, p.kind === 'jelly' ? 1.2 : 1);
+            this.fx.stain(cx, cy, col, c);
+            this.tintColor = col;
+            if (p.kind === 'jelly') hit.add(p.color);
+            sx += p.x;
+            sy += p.y;
+            // neighbours jump out of their skin
+            for (let dy = -2; dy <= 2; dy++)
+              for (let dx = -2; dx <= 2; dx++) {
+                const n = game.board.get(p.x + dx, p.y + dy);
+                if (n?.kind === 'jelly') this.startle.set((p.y + dy) * W + p.x + dx, this.now + Math.random() * 0.08);
+              }
+          }
+          this.lastPop = { x: sx / e.cells.length, y: sy / e.cells.length, t: this.now };
+          this.tintLife = 0.8;
+          const counts = game.jelliesByColor();
+          for (const col of hit) if (counts[col] === 0) wiped.push(col);
+          this.trio.onPop(hit, counts, this.now);
+          for (const col of wiped) {
+            this.fx.wordPopup(['Bye Ruby!', 'Bye Cobalt!', 'Bye Amber!'][col], mid, VISIBLE_H * c * 0.18, c * 0.7, [PALETTE[col], 0xffffff], 1.4, 'bye');
+          }
+          break;
+        }
+        case 'garbageIn':
+          this.jiggle(0.045);
+          break;
+        case 'speedUp':
+          this.fx.wordPopup('Speed up!', mid, VISIBLE_H * c * 0.35, c * 0.75, [0x8fd3ff, 0xffffff]);
+          break;
+        case 'won':
+          for (let i = 0; i < 30; i++) {
+            const color = PALETTE[(i % 3) as Color];
+            this.fx.burst(Math.random() * W * c, VISIBLE_H * c * (0.3 + Math.random() * 0.6), color, c, 5, 1.4);
+          }
+          this.fx.wordPopup('Jar-velous!', mid, VISIBLE_H * c * 0.4, c * 1.05, undefined, 1.6);
+          this.jiggle(0.09);
+          break;
+        case 'lost':
+          this.kick(5, 14);
+          this.jiggle(0.07);
+          this.fx.wordPopup('Overflow!', mid, VISIBLE_H * c * 0.4, c * 1.0, [0xff2a55, 0xffffff], 1.6);
+          break;
+      }
+    }
+    return { wiped };
+  }
+
+  render(game: Game, t: number, dt: number, opts: RenderOpts): void {
+    this.now = t;
+    const c = this.cell;
+    const jarW = W * c;
+    const jarH = VISIBLE_H * c;
+
+    for (const s of this.scheduled.filter((s) => t >= s.at)) s.fn();
+    this.scheduled = this.scheduled.filter((s) => t < s.at);
+
+    // camera shake
+    if (this.shake > 0) {
+      this.shake--;
+      this.pivot.set((Math.random() - 0.5) * this.shakeMag * 2, (Math.random() - 0.5) * this.shakeMag * 2);
+      if (this.shake === 0) this.shakeMag = 0;
+    } else this.pivot.set(0, 0);
+
+    // jar jiggle: damped squash-and-stretch of the whole jar
+    const ja = t - this.jigAt;
+    const jig = this.jigAmp * Math.exp(-ja * 7) * Math.cos(ja * 26);
+    this.jarLayer.scale.set(this.stretch * (1 + jig * 0.6), 1 - jig);
+
+    // liquid tint + danger glow
+    const tg = this.tintG.clear();
+    if (this.tintLife > 0) {
+      this.tintLife -= dt;
+      tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.tintColor, alpha: T.tintAlpha * Math.max(0, this.tintLife / 0.8) });
+    }
+    const danger = game.dangerous;
+    if (danger) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 10);
+      tg.roundRect(-6, -6, jarW + 12, c * 4, 18).fill({ color: DANGER, alpha: 0.06 + 0.06 * pulse });
+    }
+
+    this.fx.update(dt, c, danger ? 1 : 0);
+
+    // --- Drop tween (visual only; the simulation already moved)
+    let dropCenter: { x: number; y: number } | null = null;
+    if (game.active) {
+      const targets = dropCells(game.active);
+      // tween the pair as a rigid capsule: centre glides, the pair swings round it (so rotations turn, not slide)
+      const tc = { x: (targets[0].x + targets[1].x) / 2, y: (targets[0].y + targets[1].y) / 2 };
+      this.visAngT = Math.atan2(targets[1].y - targets[0].y, targets[1].x - targets[0].x);
+      if (!this.vis || this.snapNext || T.dropTween <= 0) {
+        this.visC = tc;
+        this.visAng = this.visAngT;
+        this.snapNext = false;
+      } else {
+        const k = 1 - Math.exp(-dt * T.dropTween);
+        const kr = 1 - Math.exp(-dt * 26);
+        this.visC.x += (tc.x - this.visC.x) * k;
+        this.visC.y += (tc.y - this.visC.y) * k;
+        let d = this.visAngT - this.visAng;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        // a quick-turn (180°) swings the way it was turned rather than snapping
+        if (Math.abs(Math.abs(d) - Math.PI) < 0.01 && this.lastRotDir) d = -this.lastRotDir * Math.PI;
+        this.visAng += Math.abs(d) < 0.002 ? d : d * kr;
+      }
+      const dx = Math.cos(this.visAng) * 0.5;
+      const dy = Math.sin(this.visAng) * 0.5;
+      this.vis = [
+        { x: this.visC.x - dx, y: this.visC.y - dy },
+        { x: this.visC.x + dx, y: this.visC.y + dy },
+      ];
+      dropCenter = { x: (this.vis[0].x + this.vis[1].x) / 2, y: (this.vis[0].y + this.vis[1].y) / 2 };
+    } else {
+      this.vis = null;
+    }
+
+    // --- who is worried about the Drop?
+    const worried = new Set<number>();
+    if (game.active) {
+      const halves = dropCells(game.active);
+      const vertical = game.active.rot % 2 === 1;
+      const lowest = Math.min(halves[0].y, halves[1].y);
+      for (const h of halves) {
+        if (vertical && h.y !== lowest) continue;
+        for (let y = h.y - 1; y >= 0; y--) {
+          const below = game.board.get(h.x, y);
+          if (!below) continue;
+          if (below.kind === 'jelly' && below.color === h.color) worried.add(y * W + h.x);
+          break;
+        }
+      }
+    }
+    const byColor = game.jelliesByColor();
+    const lost = game.phase === 'lost';
+    const beatPulse = opts.beat > 0 ? Math.exp(-opts.beat * 7) : 0;
+    const introAge = t - this.introStart;
+    const inIntro = this.introCount > 0 && introAge < 3;
+
+    const clearing = new Set(game.clearingCells.map((p) => p.y * W + p.x));
+    const cp = game.clearProgress;
+    const flash = game.phase === 'clearing' ? (0.35 + 0.65 * cp) * T.flash : 0;
+    const swell = 1 + T.swell * Math.min(1, cp / 0.55);
+    const recentPop = t - this.lastPop.t < 0.9;
+
+    let appeared = 0;
+    const g = this.cells.clear();
+    for (let y = 0; y < VISIBLE_H; y++) {
+      for (let x = 0; x < W; x++) {
+        const cell = game.board.get(x, y);
+        if (!cell) continue;
+        const key = y * W + x;
+        const px = this.px(x);
+        const py = this.py(y);
+        const isClearing = clearing.has(key);
+
+        let sx = 1;
+        let sy = 1;
+        let ay = 1;
+        let dx = 0;
+        let dy = 0;
+        let rot = 0;
+
+        // level intro pop-in
+        if (inIntro && cell.kind === 'jelly') {
+          const d = this.introDelay.get(key);
+          if (d !== undefined) {
+            const a = introAge - d;
+            if (a < 0) continue;
+            appeared++;
+            if (a < 0.24) {
+              const s = easeOutBack(a / 0.24);
+              sx = sy = Math.max(0.01, s);
+              ay = 0.5;
+            }
+          }
+        }
+
+        if (isClearing) {
+          sx = sy = swell;
+          ay = 0.5;
+          rot = Math.sin(t * 50 + key) * 0.06 * cp;
+        } else {
+          const st = this.squash.get(key);
+          if (st !== undefined) {
+            const a = t - st;
+            if (a > 0.25) this.squash.delete(key);
+            else {
+              const s = a < 0.05 ? T.squash * (a / 0.05) : T.squash * Math.exp(-(a - 0.05) * 22) * Math.cos((a - 0.05) * 38);
+              sy *= 1 - s;
+              sx *= 1 + s * 0.6;
+            }
+          }
+        }
+
+        if (cell.kind === 'jelly') {
+          const startledAt = this.startle.get(key);
+          const startleAge = startledAt === undefined ? 9 : t - startledAt;
+          if (startleAge > 0.6) this.startle.delete(key);
+
+          let mood: Mood = 'calm';
+          if (lost) mood = 'glee';
+          else if (isClearing) mood = 'surprised';
+          else if (startleAge >= 0 && startleAge < 0.5) mood = 'surprised';
+          else if (byColor[cell.color] === 1) mood = 'panic';
+          else if (danger) mood = 'glee';
+          else if (worried.has(key)) mood = 'worried';
+
+          // where to look: the falling Drop, a fresh pop, or idly around
+          let look: Look;
+          const target = recentPop ? this.lastPop : dropCenter;
+          if (target) {
+            const vx = target.x - x;
+            const vy = -(target.y - y);
+            const len = Math.hypot(vx, vy) || 1;
+            look = { x: (vx / len) * T.eyeTrack, y: (vy / len) * T.eyeTrack };
+          } else {
+            const ang = Math.sin(t * 0.4 + key * 1.3) * 2.6 + key;
+            look = { x: Math.cos(ang) * 0.6 * T.eyeTrack, y: Math.sin(ang) * 0.35 * T.eyeTrack };
+          }
+
+          if (!isClearing) {
+            if (mood === 'surprised') {
+              // little jump of fright
+              const a = Math.max(0, startleAge);
+              dy -= Math.sin(Math.min(1, a / 0.3) * Math.PI) * c * 0.16;
+              sy *= 1 + 0.08 * Math.sin(Math.min(1, a / 0.3) * Math.PI);
+            } else if (mood === 'glee') {
+              dy -= Math.abs(Math.sin(t * 9 + key)) * c * 0.12 * T.panic;
+              rot = Math.sin(t * 9 + key) * 0.06 * T.panic;
+            } else {
+              const speed = mood === 'panic' ? 16 : mood === 'worried' ? 8 : 2.5;
+              const amp = mood === 'calm' ? 0.02 * T.wobble : (mood === 'panic' ? 0.05 : 0.03) * T.panic;
+              const wob = Math.sin(t * speed + key * 0.7) * amp;
+              sx *= 1 + wob + beatPulse * 0.04 * T.beatBob;
+              sy *= 1 - wob - beatPulse * 0.07 * T.beatBob;
+              if (mood === 'panic') {
+                sy *= 1 - Math.abs(Math.sin(t * 9 + key)) * 0.08 * T.panic;
+                dx += Math.sin(t * 34 + key) * c * 0.015 * T.panic;
+              }
+              // idle hop every several seconds, staggered per Jelly
+              if (mood === 'calm' && !inIntro && T.idleLife > 0) {
+                const ph = (t * 0.12 + key * 0.618) % 1;
+                if (ph < 0.06) {
+                  const h = Math.sin((ph / 0.06) * Math.PI);
+                  dy -= h * c * 0.14 * T.idleLife;
+                  sy *= 1 + h * 0.06;
+                  sx *= 1 - h * 0.04;
+                } else if (ph < 0.075) {
+                  const land = Math.sin(((ph - 0.06) / 0.015) * Math.PI);
+                  sy *= 1 - land * 0.1 * T.idleLife;
+                  sx *= 1 + land * 0.06 * T.idleLife;
+                }
+              }
+            }
+          }
+          placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
+          drawJelly(g, cell.color, c, t, isClearing ? flash : 0, mood, key, look);
+        } else {
+          placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
+          drawHalf(g, cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage);
+        }
+        g.resetTransform();
+      }
+    }
+    if (inIntro && appeared > this.plipped) {
+      this.plipped = appeared;
+      this.onPlip?.(appeared, this.introCount);
+    }
+    if (lost) g.rect(0, 0, jarW, jarH).fill({ color: INK, alpha: 0.25 });
+
+    // --- ghost + active Drop
+    const gg = this.ghostG.clear();
+    const ag = this.activeG.clear();
+    if (game.active && this.vis) {
+      const ghost = opts.ghost ? game.ghost : null;
+      if (ghost && ghost.y !== game.active.y) {
+        for (const h of dropCells(ghost)) {
+          if (h.y >= VISIBLE_H) continue;
+          gg.roundRect(this.px(h.x) + c * 0.12, this.py(h.y) + c * 0.12, c * 0.76, c * 0.76, c * 0.3).stroke({
+            width: 2,
+            color: PALETTE[h.color],
+            alpha: 0.55,
+          });
+        }
+      }
+      // grab reticle: fades in fast, out a little slower
+      const target = opts.grab ? 1 : 0;
+      this.grabAmt += (target - this.grabAmt) * Math.min(1, dt * (target ? 22 : 12));
+      const k = this.grabAmt;
+      const cellsNow = dropCells(game.active);
+      const shown = this.vis.filter((v) => v.y <= VISIBLE_H - 0.5);
+      if (k > 0.02 && shown.length) {
+        const xs = this.vis.map((v) => v.x);
+        const ys = this.vis.map((v) => v.y);
+        const minX = Math.min(...xs);
+        const maxX = Math.max(...xs);
+        const left = this.px(minX);
+        const right = this.px(maxX) + c;
+        const top = this.py(Math.min(VISIBLE_H - 1, Math.max(...ys)));
+        const bottom = this.py(Math.min(...ys)) + c;
+        const midY = (top + bottom) / 2;
+        // lane down to where it will land
+        const land = game.ghost ? this.py(Math.min(...dropCells(game.ghost).map((h) => h.y))) + c : jarH;
+        if (land > bottom + 2) {
+          gg.rect(left, bottom, right - left, land - bottom).fill({ color: 0xffffff, alpha: 0.06 * k });
+          gg.rect(left, bottom, 1.5, land - bottom).fill({ color: 0xffffff, alpha: 0.16 * k });
+          gg.rect(right - 1.5, bottom, 1.5, land - bottom).fill({ color: 0xffffff, alpha: 0.16 * k });
+        }
+        // crosshair hairline across the jar, broken where the Drop is
+        const gap = c * 0.35;
+        gg.rect(0, midY - 0.75, Math.max(0, left - gap), 1.5).fill({ color: 0xffffff, alpha: 0.14 * k });
+        gg.rect(right + gap, midY - 0.75, Math.max(0, jarW - right - gap), 1.5).fill({ color: 0xffffff, alpha: 0.14 * k });
+        // corner brackets pinch in as the grab lands, then breathe gently
+        const pad = c * (0.1 + (1 - k) * 0.35) + Math.sin(t * 6) * c * 0.02;
+        const L = c * 0.3;
+        const bx0 = left - pad;
+        const bx1 = right + pad;
+        const by0 = top - pad;
+        const by1 = bottom + pad;
+        for (const [x, y, sx, sy] of [[bx0, by0, 1, 1], [bx1, by0, -1, 1], [bx0, by1, 1, -1], [bx1, by1, -1, -1]] as const) {
+          ag.moveTo(x, y + sy * L).lineTo(x, y).lineTo(x + sx * L, y);
+        }
+        ag.stroke({ width: Math.max(2, c * 0.07), color: 0xffffff, alpha: 0.85 * k, cap: 'round', join: 'round' });
+      }
+
+      const sa = t - this.spawnAt;
+      // a deliberate "click" on each turn: quick pop that settles
+      const ra = t - this.rotPulseAt;
+      const rotPop = ra < 0.18 ? 0.09 * Math.exp(-ra * 22) * Math.cos(ra * 30) : 0;
+      const spawnScale = (sa < 0.22 ? 0.55 + 0.45 * easeOutBack(sa / 0.22) : 1) * (1 + 0.05 * k + rotPop);
+      const swing = -(this.visAng - this.visAngT); // screen y is flipped
+      cellsNow.forEach((h, i) => {
+        const v = this.vis![i];
+        if (v.y > VISIBLE_H - 0.5) return;
+        const wig = Math.sin(t * 7 + i * 2) * 0.025 + swing;
+        placeUnit(ag, this.px(v.x), this.py(v.y), c, spawnScale, spawnScale, wig, 0.5, 0.5);
+        drawHalf(ag, h.color, h.link, c);
+        ag.resetTransform();
+      });
+    }
+
+    // --- rim, danger pulse, incoming garbage droplets
+    const fx = this.rim.clear();
+    const pulse = danger ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
+    fx.roundRect(-6, -6, jarW + 12, jarH + 12, 18).stroke({
+      width: danger ? 4 : 3,
+      color: danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor,
+      alpha: danger ? 0.95 : 0.5,
+    });
+    let slot = 0;
+    for (const atk of game.pendingGarbage) {
+      atk.colors.forEach((col, i) => {
+        const x = atk.columns[i];
+        const bob = Math.sin(t * 7 + slot++) * c * 0.07;
+        const cx = x * c + c / 2;
+        const cy = -c * 0.5 + bob;
+        fx.moveTo(cx, cy - c * 0.3)
+          .quadraticCurveTo(cx + c * 0.24, cy + c * 0.02, cx, cy + c * 0.2)
+          .quadraticCurveTo(cx - c * 0.24, cy + c * 0.02, cx, cy - c * 0.3)
+          .fill({ color: PALETTE[col] });
+        fx.circle(cx - c * 0.06, cy - c * 0.02, c * 0.05).fill({ color: 0xffffff, alpha: 0.6 });
+        // tiny angry eyes on the incoming goo
+        fx.rect(cx - c * 0.09, cy - c * 0.02, c * 0.06, c * 0.025).fill({ color: INK });
+        fx.rect(cx + c * 0.03, cy - c * 0.02, c * 0.06, c * 0.025).fill({ color: INK });
+        fx.rect(cx - 1, 0, 2, jarH).fill({ color: PALETTE[col], alpha: 0.08 + 0.05 * Math.sin(t * 8) });
+      });
+    }
+
+    this.drawSide(game, t);
+    this.trio.update(t, beatPulse, danger, lost);
+    if (this.versus) this.opp.update(t);
+  }
+
+  private drawSide(game: Game, t: number): void {
+    const bounceAge = t - this.nextBounce;
+    if (game.version === this.sideVersion && bounceAge > 0.3) return;
+    this.sideVersion = game.version;
+    const c = this.cell;
+    const s = this.side.clear();
+    const x0 = this.topBar ? 0 : W * c + c * 0.5;
+    const y0 = this.topBar ? -(BAR_H + BAR_GAP) * c : 0;
+    const boxH = this.topBar ? BAR_H * c : c * 2.4;
+    const boxW = c * (this.topBar ? TOP_NEXT_W : NEXT_W);
+    // stands apart from the strip: accent outline with a soft halo, and a caption
+    s.roundRect(x0 - 3, y0 - 3, boxW + 6, boxH + 6, 15).stroke({ width: 5, color: this.rimColor, alpha: 0.22 });
+    s.roundRect(x0, y0, boxW, boxH, 12).fill({ color: GLASS, alpha: 0.92 }).stroke({ width: 2, color: this.rimColor, alpha: 0.95 });
+    const labelH = c * 0.42;
+    this.nextLabel.style.fontSize = Math.max(9, Math.round(c * 0.3));
+    this.nextLabel.style.fill = this.rimColor;
+    this.nextLabel.position.set(x0 + boxW / 2, y0 + c * 0.12);
+    const r = this.statsRect;
+    if (r) s.roundRect(r.x, r.y, r.w, r.h, 12).fill({ color: GLASS, alpha: 0.85 }).stroke({ width: 1, color: GRID_LINE });
+    const n = game.nextDrop;
+    const b = bounceAge < 0.3 ? 1 + 0.25 * Math.exp(-bounceAge * 14) * Math.cos(bounceAge * 30) : 1;
+    const pc = Math.min(c * 1.05, (boxW - c * 0.3) / 2, boxH - labelH - c * 0.2);
+    const px = x0 + (boxW - pc * 2) / 2;
+    const py = y0 + labelH + (boxH - labelH - pc) / 2;
+    const cx = x0 + boxW / 2;
+    const cy = py + pc / 2;
+    for (const [i, col, link] of [[0, n.a, 'R'], [1, n.b, 'L']] as const) {
+      const hx = px + i * pc;
+      s.setTransform(b, 0, 0, b, cx + (hx - cx) * b, cy + (py - cy) * b);
+      drawHalf(s, col, link, pc);
+      s.resetTransform();
+    }
+  }
+}

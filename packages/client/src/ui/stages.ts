@@ -1,0 +1,112 @@
+/**
+ * The ten stage themes. Display level n (1-based) uses theme ((n-1) mod 10).
+ * Hues walk gradually round the color wheel (sky → sea → meadow → lime → citrus → berry → candy → grape → night → galaxy)
+ * and get a touch darker each step, so every level looks clearly new but never jumps; after 10 it wraps to a bright morning.
+ */
+import { jellyCount, levelSpeedFactor, maxJellyRow } from '@jelly/core';
+
+export interface Theme {
+  name: string;
+  /** Gradient top → bottom. */
+  top: string;
+  bottom: string;
+  /** Rim, card and highlight color. */
+  accent: string;
+  /** Tiled SVG motif that drifts behind the jar. */
+  motif: string;
+  /** Music key offset in semitones. */
+  key: number;
+}
+
+const svg = (body: string, size = 120) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 ${size} ${size}'>${body}</svg>`)}")`;
+
+const a = (c: string, o: number) => `fill='${c}' fill-opacity='${o}'`;
+
+const MOTIFS = {
+  clouds: svg(
+    `<g ${a('#fff', 0.13)}><circle cx='30' cy='38' r='11'/><circle cx='44' cy='32' r='14'/><circle cx='58' cy='39' r='10'/><rect x='22' y='38' width='44' height='10' rx='5'/></g>` +
+      `<g ${a('#fff', 0.08)}><circle cx='86' cy='92' r='7'/><circle cx='96' cy='88' r='9'/><circle cx='105' cy='93' r='6'/><rect x='80' y='92' width='30' height='7' rx='3.5'/></g>`,
+  ),
+  bubbles: svg(
+    `<g fill='none' stroke='#fff' stroke-opacity='0.16' stroke-width='2'><circle cx='28' cy='30' r='12'/><circle cx='84' cy='70' r='7'/><circle cx='50' cy='96' r='4'/><circle cx='100' cy='22' r='5'/></g>` +
+      `<g ${a('#fff', 0.2)}><circle cx='24' cy='25' r='3'/><circle cx='82' cy='67' r='2'/></g>`,
+  ),
+  leaves: svg(
+    `<g ${a('#d8ffe6', 0.14)}><path d='M30 50 C30 30 50 22 60 22 C60 36 52 52 30 50Z'/><path d='M84 100 C84 84 100 78 108 78 C108 90 100 102 84 100Z'/></g>` +
+      `<g stroke='#d8ffe6' stroke-opacity='0.14' stroke-width='2' fill='none'><path d='M30 50 L52 30'/><path d='M84 100 L102 84'/></g>`,
+  ),
+  fizz: svg(
+    `<g ${a('#fff', 0.17)}><path d='M30 20 l3 9 9 3 -9 3 -3 9 -3 -9 -9 -3 9 -3z'/><path d='M88 74 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2z'/></g>` +
+      `<g ${a('#fff', 0.12)}><circle cx='70' cy='30' r='3'/><circle cx='22' cy='90' r='4'/><circle cx='104' cy='108' r='2.5'/></g>`,
+  ),
+  citrus: svg(
+    `<g><circle cx='36' cy='40' r='16' ${a('#fff3c8', 0.14)}/><g stroke='#fff3c8' stroke-opacity='0.2' stroke-width='2'><path d='M36 26 V54 M22 40 H50 M26 30 L46 50 M46 30 L26 50'/></g>` +
+      `<circle cx='92' cy='96' r='9' ${a('#fff3c8', 0.11)}/></g>`,
+  ),
+  berries: svg(
+    `<g ${a('#ffd6e0', 0.15)}><circle cx='30' cy='44' r='9'/><circle cx='44' cy='48' r='9'/><circle cx='37' cy='58' r='9'/><circle cx='90' cy='96' r='7'/></g>` +
+      `<g ${a('#b8ffcf', 0.16)}><path d='M34 34 q3 -8 10 -6 q-4 4 -10 6z'/><path d='M88 88 q2 -6 8 -5 q-3 3 -8 5z'/></g>`,
+  ),
+  hearts: svg(
+    `<g ${a('#ffe3f6', 0.16)}><path d='M34 52 C14 38 22 22 34 32 C46 22 54 38 34 52Z'/><path d='M90 104 C78 96 82 86 90 92 C98 86 102 96 90 104Z'/></g>` +
+      `<g ${a('#fff', 0.12)}><circle cx='96' cy='30' r='3'/><circle cx='20' cy='96' r='2.5'/></g>`,
+  ),
+  grape: svg(
+    `<g ${a('#e7d8ff', 0.14)}><circle cx='26' cy='28' r='6'/><circle cx='38' cy='28' r='6'/><circle cx='32' cy='38' r='6'/><circle cx='44' cy='38' r='6'/><circle cx='38' cy='48' r='6'/></g>` +
+      `<g fill='none' stroke='#e7d8ff' stroke-opacity='0.16' stroke-width='2'><circle cx='90' cy='88' r='8'/><circle cx='78' cy='108' r='4'/></g>`,
+  ),
+  stars: svg(
+    `<g ${a('#fff', 0.2)}><path d='M34 22 l4 10 11 1 -8 7 3 11 -10 -6 -10 6 3 -11 -8 -7 11 -1z'/></g>` +
+      `<g ${a('#fff', 0.22)}><circle cx='90' cy='40' r='1.6'/><circle cx='70' cy='92' r='2'/><circle cx='104' cy='100' r='1.4'/><circle cx='18' cy='86' r='1.8'/></g>` +
+      `<path d='M92 70 a10 10 0 1 0 8 14 a8 8 0 1 1 -8 -14z' ${a('#fff', 0.12)}/>`,
+  ),
+  sprinkles: svg(
+    `<g stroke-width='4' stroke-linecap='round' stroke-opacity='0.4'>` +
+      `<path d='M20 24 l10 4' stroke='#ff2a55'/><path d='M70 20 l4 10' stroke='#0088ff'/><path d='M100 50 l-9 5' stroke='#ffbe00'/>` +
+      `<path d='M40 70 l8 -6' stroke='#7fe7f0'/><path d='M88 98 l10 2' stroke='#ff9fe0'/><path d='M22 104 l3 -10' stroke='#8ff0b8'/></g>` +
+      `<g ${a('#fff', 0.25)}><circle cx='60' cy='48' r='1.5'/><circle cx='108' cy='14' r='1.3'/></g>`,
+  ),
+};
+
+export const THEMES: Theme[] = [
+  { name: 'Sunny Shelf', top: '#3b7fd1', bottom: '#17325f', accent: '#9fd3ff', motif: MOTIFS.clouds, key: 0 },
+  { name: 'Bubble Lagoon', top: '#1f9aa8', bottom: '#0f3e52', accent: '#7fe7f0', motif: MOTIFS.bubbles, key: 2 },
+  { name: 'Mint Meadow', top: '#2f9e6e', bottom: '#12402f', accent: '#8ff0b8', motif: MOTIFS.leaves, key: 4 },
+  { name: 'Lime Fizz', top: '#8aa62a', bottom: '#2f3f10', accent: '#d8f56a', motif: MOTIFS.fizz, key: 5 },
+  { name: 'Citrus Grove', top: '#d0802a', bottom: '#4a2410', accent: '#ffc46b', motif: MOTIFS.citrus, key: 7 },
+  { name: 'Berry Patch', top: '#c23a5a', bottom: '#451327', accent: '#ff8fab', motif: MOTIFS.berries, key: 9 },
+  { name: 'Cotton Candy', top: '#c0569e', bottom: '#3f1740', accent: '#ff9fe0', motif: MOTIFS.hearts, key: 7 },
+  { name: 'Grape Soda', top: '#7a4bc4', bottom: '#26144a', accent: '#c9a6ff', motif: MOTIFS.grape, key: 5 },
+  { name: 'Blueberry Night', top: '#3b3f9e', bottom: '#10123a', accent: '#a6b4ff', motif: MOTIFS.stars, key: 3 },
+  { name: 'Sprinkle Galaxy', top: '#24184a', bottom: '#07061a', accent: '#ffbe00', motif: MOTIFS.sprinkles, key: 1 },
+];
+
+export interface StageInfo {
+  /** 1-based, what the player sees. */
+  display: number;
+  theme: Theme;
+  themeIndex: number;
+  /** 1 for levels 1–10, 2 for 11–20 … */
+  lap: number;
+  jellies: number;
+  /** Highest row Jellies start on, 1-based. */
+  rows: number;
+  speed: number;
+}
+
+/** Everything the UI shows about an internal (0-based) level. */
+export function stageInfo(level: number): StageInfo {
+  const themeIndex = level % THEMES.length;
+  return {
+    display: level + 1,
+    theme: THEMES[themeIndex],
+    themeIndex,
+    lap: Math.floor(level / THEMES.length) + 1,
+    jellies: jellyCount(level),
+    rows: maxJellyRow(level) + 1,
+    speed: levelSpeedFactor(level),
+  };
+}
+
+export const hexNum = (h: string) => parseInt(h.slice(1), 16);

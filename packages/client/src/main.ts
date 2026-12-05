@@ -1,0 +1,679 @@
+import { Application } from 'pixi.js';
+import { FPS, Game, Rng, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
+import { encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
+import { NATIVE, Net, serverLabel } from './net/net';
+import { App as NativeApp } from '@capacitor/app';
+import { JarView } from './render/jar';
+import { Keyboard } from './input/keyboard';
+import { Touch } from './input/touch';
+import { audio } from './audio/audio';
+import { haptic, setHaptics } from './haptics';
+import { installTunePanel } from './dev/tunePanel';
+import { STAGES } from './dev/stages';
+import { onTune } from './tuning';
+import { showTheme } from './ui/backdrop';
+import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
+import { hexNum, stageInfo } from './ui/stages';
+import { hideOverlay, loadSettings, showMenu, showPause, showResult, type Settings } from './ui/screens';
+
+const STEP_MS = 1000 / FPS;
+/** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
+const LAST_LEVEL = 98;
+/** Minimum intro, so the stage card can be read. */
+const CARD_HOLD = 1.9;
+
+const arena = document.getElementById('arena')!;
+const appEl = document.getElementById('app')!;
+const hud = {
+  level: document.getElementById('hud-level')!,
+  score: document.getElementById('hud-score')!,
+  jellies: document.getElementById('hud-jellies')!,
+};
+
+const app = new Application();
+await app.init({
+  resizeTo: arena,
+  backgroundAlpha: 0,
+  antialias: true,
+  resolution: Math.min(devicePixelRatio, 3),
+  autoDensity: true,
+});
+arena.appendChild(app.canvas);
+
+const jar = new JarView();
+app.stage.addChild(jar);
+const hudEl = document.getElementById('hud')!;
+/** Portrait phones: the score bar folds into the jar's top strip so the jar gets that height (and so width). */
+const portrait = matchMedia('(max-aspect-ratio: 4/5)');
+const relayout = () => {
+  jar.layout(arena.clientWidth, arena.clientHeight, portrait.matches);
+  const r = jar.statsRect;
+  document.body.classList.toggle('topbar', !!r);
+  if (r) {
+    hudEl.style.left = `${arena.offsetLeft + jar.x + r.x}px`;
+    hudEl.style.top = `${arena.offsetTop + jar.y + r.y}px`;
+    hudEl.style.width = `${r.w}px`;
+    hudEl.style.height = `${r.h}px`;
+  } else hudEl.removeAttribute('style');
+};
+new ResizeObserver(relayout).observe(arena);
+portrait.addEventListener('change', relayout);
+relayout();
+
+let settings: Settings = loadSettings();
+let game: Game | null = null;
+let paused = true;
+let acc = 0;
+let time = 0;
+const debugRng = new Rng(Date.now() >>> 0);
+/** Commands injected by the tuning panel (e.g. auto hard drop after staging). */
+let injected: Cmd[] = [];
+/** Simulation is held until this time while the level intro plays. */
+let introUntil = 0;
+let introPending = false;
+let wasDanger = false;
+
+function applySettings(s: Settings): void {
+  settings = s;
+  audio.setMusicOn(s.music);
+  audio.setSfxOn(s.sound);
+  setHaptics(s.haptics);
+}
+applySettings(settings);
+onTune(() => audio.applyVolumes());
+
+// Audio can only start from a user gesture.
+addEventListener('pointerdown', () => audio.unlock(), { once: true });
+addEventListener('keydown', () => audio.unlock(), { once: true });
+
+const keyboard = new Keyboard((code) => {
+  if (code === 'KeyP' || code === 'Escape') togglePause();
+  if (code === 'KeyG') sendTestGarbage();
+});
+
+/** Debug: simulate an incoming 2–4 segment attack to see/hear the telegraph and landing. */
+function sendTestGarbage(): void {
+  if (!game || paused) return;
+  const n = 2 + debugRng.int(3);
+  const cols = [...Array(W).keys()].sort(() => debugRng.next() - 0.5).slice(0, n).sort((a, b) => a - b);
+  game.receiveGarbage({ colors: cols.map(() => debugRng.int(3) as Color), columns: cols });
+  audio.garbageWarn();
+  haptic('garbageWarn');
+}
+
+/** Backdrop, jar accent and music key for a level. Returns whether the theme changed. */
+function applyTheme(level: number, animate = true): boolean {
+  const info = stageInfo(level);
+  jar.setAccent(hexNum(info.theme.accent));
+  audio.setKey(info.theme.key);
+  return showTheme(info.themeIndex, animate);
+}
+applyTheme(settings.level, false);
+
+/** Replace the current round with a hand-built board from the tuning panel. */
+function stage(id: string): void {
+  const s = STAGES[id];
+  if (!s) return;
+  audio.unlock();
+  hideOverlay();
+  game = new Game({ level: settings.level, speed: settings.speed, seed: 1, board: s.board() });
+  game.step(); // resolve → spawn
+  game.active = { ...s.active };
+  game.version++;
+  jar.reset(game, false);
+  hideStageCard();
+  introUntil = 0;
+  introPending = false;
+  setMood(null);
+  shown.score = shown.jellies = -1;
+  updateHud(false);
+  paused = false;
+  acc = 0;
+  injected = [];
+  setInputEnabled(true);
+  audio.resume();
+  audio.startMusic();
+  if (s.autoDrop) setTimeout(() => injected.push('hard'), 450);
+}
+
+// internal testing only: never part of a production build
+if (import.meta.env.DEV) installTunePanel({ stage, garbage: sendTestGarbage, nextTheme: () => startLevel(Math.min(LAST_LEVEL, (game?.level ?? settings.level - 1) + 1)) });
+const touch = new Touch(appEl, () => jar.cell * jar.stretch);
+
+// --- thumb pad feedback (purely visual; gestures work anywhere on screen)
+const pad = document.getElementById('pad')!;
+const padL = pad.querySelector<HTMLElement>('.pad-l')!;
+const padR = pad.querySelector<HTMLElement>('.pad-r')!;
+let tickTimer = 0;
+touch.onStep = () => {
+  pad.classList.add('tick');
+  clearTimeout(tickTimer);
+  tickTimer = window.setTimeout(() => pad.classList.remove('tick'), 50);
+};
+touch.onTap = () => {
+  for (const el of [padL, padR]) {
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+  setTimeout(() => [padL, padR].forEach((el) => el.classList.remove('flash')), 170);
+};
+function updatePad(): void {
+  const f = paused ? null : touch.finger;
+  pad.classList.toggle('active', !!f);
+  pad.style.setProperty('--step', `${Math.max(8, jar.cell * jar.stretch * 0.8)}px`);
+  if (!f) return;
+  const r = pad.getBoundingClientRect();
+  const x = Math.min(r.width - 22, Math.max(22, f.x - r.left));
+  pad.style.setProperty('--knob', `${x}px`);
+  pad.style.setProperty('--track-shift', `${f.x - f.x0}px`);
+}
+
+function setInputEnabled(on: boolean): void {
+  keyboard.enabled = on;
+  touch.enabled = on;
+}
+
+function startLevel(level: number): void {
+  audio.unlock();
+  settings.level = level;
+  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0 });
+  game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  hideOverlay();
+  const changed = applyTheme(level);
+  const hold = jar.reset(game, true, CARD_HOLD);
+  introUntil = time + hold;
+  showStageCard(stageInfo(level), hold);
+  if (changed) {
+    audio.stageIn();
+    jar.jiggle(0.08);
+  }
+  introPending = true;
+  setMood(null);
+  paused = false;
+  acc = 0;
+  setInputEnabled(true);
+  audio.resume();
+  audio.stopMusic();
+  audio.startMusic();
+  updateHud(false);
+}
+
+function toMenu(): void {
+  paused = true;
+  setInputEnabled(false);
+  audio.stopMusic();
+  hideStageCard();
+  applyTheme(settings.level);
+  showMenu(
+    settings,
+    (s) => {
+      applySettings(s);
+      audio.ui();
+      startLevel(s.level);
+    },
+    applySettings,
+    (l) => applyTheme(l),
+    enterVersus,
+  );
+}
+
+function togglePause(): void {
+  if (mode === 'versus') return versusMenu();
+  if (!game || game.phase === 'won' || game.phase === 'lost') return;
+  if (paused) {
+    hideOverlay();
+    resume();
+  } else {
+    paused = true;
+    setInputEnabled(false);
+    audio.suspend();
+    showPause(settings, resume, toMenu, applySettings);
+  }
+}
+
+function resume(): void {
+  paused = false;
+  setInputEnabled(true);
+  audio.resume();
+}
+
+document.getElementById('pause-btn')!.addEventListener('click', togglePause);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !paused && mode === 'solo') togglePause();
+});
+
+const shown = { score: -1, jellies: -1 };
+function bump(el: HTMLElement): void {
+  el.classList.remove('bump');
+  void el.offsetWidth; // restart the CSS animation
+  el.classList.add('bump');
+}
+
+function updateHud(animate = true): void {
+  if (!game) return;
+  hud.level.textContent = String(game.level + 1);
+  if (game.score !== shown.score) {
+    hud.score.textContent = game.score.toLocaleString();
+    if (animate) bump(hud.score);
+    shown.score = game.score;
+  }
+  if (game.jellies !== shown.jellies) {
+    hud.jellies.textContent = String(game.jellies);
+    if (animate) bump(hud.jellies);
+    shown.jellies = game.jellies;
+  }
+}
+
+function setMood(mood: 'danger' | 'won' | null): void {
+  document.body.classList.toggle('danger', mood === 'danger');
+  document.body.classList.toggle('won', mood === 'won');
+}
+
+jar.onPlip = (i, n) => audio.plip(i, n);
+
+function onGameEvents(events: GameEvent[]): void {
+  const { wiped } = jar.onEvents(events, game!);
+  if (wiped.length) setTimeout(() => audio.faint(), 120);
+  for (const e of events) {
+    switch (e.type) {
+      case 'move':
+        audio.move();
+        haptic('move');
+        break;
+      case 'rotate':
+        audio.rotate(e.quick);
+        haptic('rotate');
+        break;
+      case 'hardDrop':
+        audio.hardDrop(e.rows);
+        break;
+      case 'lock':
+        audio.lock();
+        haptic('lock');
+        break;
+      case 'clear':
+        audio.clear(e.chain, e.jellies);
+        if (e.chain >= 2) audio.boing(0.02 + e.chain * 0.012);
+        haptic(e.chain >= 2 ? 'chain' : 'clear');
+        break;
+      case 'pop':
+        audio.pop(e.cells.length);
+        updateHud();
+        break;
+      case 'attack':
+        if (mode === 'versus') {
+          net.send({ t: 'attack', colors: [...e.attack.colors], columns: [...e.attack.columns] }); // the referee picks the target
+        }
+        break;
+      case 'garbageIn':
+        audio.garbageLand();
+        audio.boing(0.045);
+        haptic('garbageLand');
+        break;
+      case 'speedUp':
+        audio.speedUp();
+        break;
+      case 'won':
+      case 'lost': {
+        const won = e.type === 'won';
+        const g = game!;
+        paused = true;
+        setInputEnabled(false);
+        audio.stopMusic();
+        setMood(won ? 'won' : null);
+        if (won) audio.win();
+        else audio.lose();
+        haptic(won ? 'win' : 'lose');
+        updateHud();
+        if (mode === 'versus') {
+          net.send({ t: 'result', outcome: won ? 'cleared' : 'toppedOut' });
+          break;
+        }
+        const next = won ? Math.min(LAST_LEVEL, g.level + 1) : g.level;
+        const ni = stageInfo(next);
+        setTimeout(
+          () => showResult(won, g.score, won ? `Level ${ni.display} · ${ni.theme.name}` : null, () => startLevel(next), toMenu),
+          1900,
+        );
+        break;
+      }
+    }
+  }
+}
+
+app.ticker.add((ticker) => {
+  const dt = Math.min(ticker.deltaMS, 250);
+  time += dt / 1000;
+
+  const inIntro = !!game && time < introUntil;
+  if (game && !paused && inIntro) {
+    // let the Jellies pop in; swallow any early input
+    keyboard.tick();
+    touch.tick();
+  }
+  if (game && !paused && introPending && !inIntro) {
+    introPending = false;
+    audio.go();
+    acc = 0;
+  }
+
+  if (game && !paused && !inIntro) {
+    acc += dt;
+    while (acc >= STEP_MS && game && !paused) {
+      acc -= STEP_MS;
+      const cmds = [...injected, ...keyboard.tick(), ...touch.tick()];
+      injected = [];
+      onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft }));
+    }
+    const danger = game.dangerous;
+    audio.setIntense(danger || game.jellies < 4);
+    if (danger && !wasDanger) audio.giggle();
+    if (danger !== wasDanger) setMood(danger ? 'danger' : null);
+    wasDanger = danger;
+  }
+
+  if (mode === 'versus' && game && room?.phase === 'playing') sendSnapshot(game);
+  updatePad();
+
+  // keep rendering after win/lose so the celebration / grins play out
+  if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing });
+});
+
+// ------------------------------------------------------------------ versus
+
+let mode: 'solo' | 'versus' = 'solo';
+let room: RoomState | null = null;
+const net = new Net();
+const netBadge = document.getElementById('netbadge')!;
+let cardTimer = 0;
+const sent = { v: -1, danger: false, at: 0 };
+/** Round number our local Game belongs to (a reloaded tab has none for the round in progress). */
+let localRound = 0;
+
+const myId = () => net.seat?.id ?? '';
+const meIn = (r: RoomState) => r.players.find((p) => p.id === myId());
+const othersIn = (r: RoomState) => r.players.filter((p) => p.id !== myId());
+const oppById = (id: string) => jar.opp.states.find((o) => o.id === id);
+const specBadge = document.getElementById('specbadge')!;
+
+let offlineTimer = 0;
+net.onStatus((st) => {
+  netBadge.classList.toggle('hidden', mode !== 'versus' || st === 'online' || !room);
+  clearTimeout(offlineTimer);
+  if (mode !== 'versus' || room) return;
+  if (st === 'online') setLobbyError('');
+  // still not through after a few tries: say why instead of "Looking…" forever
+  else offlineTimer = window.setTimeout(() => {
+    if (mode === 'versus' && !room && net.status !== 'online') setLobbyError("Can't reach the room server. Open the game from the computer running it (same Wi-Fi).");
+  }, 3500);
+});
+net.on(onNet);
+
+function homeActions() {
+  return {
+    name: net.name,
+    setName: (n: string) => net.setName(n),
+    create: () => net.send({ t: 'create' }),
+    join: (code: string) => net.send({ t: 'join', code }),
+    list: () => net.status === 'online' && net.send({ t: 'list' }),
+    back: leaveVersus,
+    server: NATIVE
+      ? {
+          label: serverLabel(),
+          set: (v: string) => {
+            net.setServer(v);
+            const el = document.getElementById('vs-server-label');
+            if (el) el.textContent = serverLabel();
+          },
+        }
+      : undefined,
+  };
+}
+
+// Android back button: pause (or the leave menu in versus) instead of quitting mid-round
+if (NATIVE) {
+  void NativeApp.addListener('backButton', () => {
+    const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
+    if (game && !overlayUp && (mode === 'versus' || !paused)) togglePause();
+    else if (overlayUp && mode === 'solo' && game && paused && game.phase !== 'won' && game.phase !== 'lost') togglePause();
+    else void NativeApp.minimizeApp();
+  });
+}
+
+function enterVersus(): void {
+  audio.unlock();
+  mode = 'versus';
+  room = null;
+  document.body.classList.add('versus');
+  net.connect();
+  showVersusHome(homeActions());
+}
+
+function leaveVersus(): void {
+  if (room) net.send({ t: 'leave' });
+  net.close();
+  room = null;
+  mode = 'solo';
+  clearTimeout(cardTimer);
+  lobbyClosed();
+  netBadge.classList.add('hidden');
+  document.body.classList.remove('versus');
+  jar.setVersus(0);
+  specBadge.classList.add('hidden');
+  game = null;
+  toMenu();
+}
+
+/** Stop the local round (the referee decided it, or the match ended). */
+function haltRound(): void {
+  if (!game || paused) return;
+  paused = true;
+  setInputEnabled(false);
+  audio.stopMusic();
+  setMood(null);
+}
+
+function versusMenu(): void {
+  if (!room || room.phase === 'lobby') return;
+  showLeaveConfirm(hideOverlay, leaveVersus, room.players.length > 2);
+}
+
+function startVersusRound(seed: number, inMs: number, round: number): void {
+  const r = room;
+  const me = r && meIn(r);
+  if (!r || !me) return;
+  clearTimeout(cardTimer);
+  lobbyClosed();
+  hideOverlay();
+  const others = othersIn(r);
+  localRound = round;
+  specBadge.classList.add('hidden');
+  jar.setVersus(others.length);
+  relayout();
+  jar.opp.states = others.map((p) => ({
+    id: p.id,
+    name: p.name,
+    board: '',
+    jellies: 0,
+    danger: false,
+    wins: p.wins,
+    winsNeeded: winsNeeded(r.settings.bestOf),
+    connected: p.connected,
+    out: false,
+    hitAt: -9,
+  }));
+  audio.unlock();
+  game = new Game({ level: me.level, speed: me.speed, seed });
+  game.step();
+  const hold = inMs / 1000;
+  applyTheme(me.level);
+  jar.reset(game, true, hold);
+  introUntil = time + hold;
+  introPending = true;
+  const need = winsNeeded(r.settings.bestOf);
+  const vs = others.length === 1 ? `vs ${others[0].name}` : `${others.length + 1}-player free-for-all`;
+  const score = others.length === 1 ? `You ${me.wins} – ${others[0].wins}` : `Your wins: ${me.wins}`;
+  showRoundCard(round, vs, [score, `First to ${need}`], hold);
+  sent.v = -1;
+  wasDanger = false;
+  setMood(null);
+  shown.score = shown.jellies = -1;
+  paused = false;
+  acc = 0;
+  injected = [];
+  setInputEnabled(true);
+  audio.resume();
+  audio.stopMusic();
+  audio.startMusic();
+  updateHud(false);
+}
+
+/** Our board, a few times a second, for the opponent's mini-view. Only when something changed. */
+function sendSnapshot(g: Game): void {
+  const danger = g.dangerous;
+  if ((g.version === sent.v && danger === sent.danger) || time - sent.at < 0.15) return;
+  sent.v = g.version;
+  sent.danger = danger;
+  sent.at = time;
+  const act = new Map<number, Color>();
+  if (g.active) for (const h of dropCells(g.active)) act.set(h.y * W + h.x, h.color);
+  const b = encodeBoard((x, y) => {
+    const a = act.get(y * W + x);
+    if (a !== undefined) return { kind: 'half', color: a };
+    const c = g.board.get(x, y);
+    return c ? { kind: c.garbage ? 'garbage' : c.kind, color: c.color } : null;
+  });
+  net.send({ t: 'board', b, jellies: g.jellies, danger });
+}
+
+function onNet(m: ServerMsg): void {
+  if (mode !== 'versus') return;
+  switch (m.t) {
+    case 'rooms':
+      return updateNearby(m.rooms);
+    case 'error':
+      if (m.code === 'not_found' && (room || net.seat)) {
+        // our seat is gone (match ended while we were away)
+        net.seat = null;
+        room = null;
+        haltRound();
+        return showVersusHome(homeActions(), m.message);
+      }
+      return setLobbyError(m.message);
+    case 'left':
+      room = null;
+      return showVersusHome(homeActions());
+    case 'room':
+      return onRoom(m.room);
+    case 'countdown':
+      return startVersusRound(m.seed, m.inMs, m.round);
+    case 'opponent': {
+      const o = oppById(m.id);
+      if (o) Object.assign(o, { board: m.b, jellies: m.jellies, danger: m.danger });
+      return;
+    }
+    case 'hit': {
+      const o = oppById(m.to);
+      if (o) o.hitAt = time;
+      return;
+    }
+    case 'garbage':
+      if (!game || paused) return;
+      game.receiveGarbage({ colors: m.colors as Color[], columns: m.columns });
+      audio.garbageWarn();
+      haptic('garbageWarn');
+      return;
+    case 'overtime':
+      if (!game || paused) return;
+      game.overtime = true;
+      jar.announce('Overtime!', [0xff2a55, 0xffffff, 0xffbe00]);
+      audio.speedUp();
+      haptic('garbageWarn');
+      return;
+  }
+}
+
+function onRoom(r: RoomState): void {
+  const prev = room;
+  room = r;
+  netBadge.classList.toggle('hidden', net.status === 'online');
+  // keep the mini-jars in step: names, wins, who's out; drop anyone who left the room
+  jar.opp.states = jar.opp.states.filter((o) => r.players.some((p) => p.id === o.id));
+  for (const p of r.players) {
+    const o = oppById(p.id);
+    if (o) Object.assign(o, { name: p.name, wins: p.wins, connected: p.connected, out: p.out });
+  }
+  if (jar.opp.states.length && r.phase !== 'lobby') {
+    jar.setVersus(jar.opp.states.length);
+    relayout();
+  }
+  const me = meIn(r);
+  specBadge.classList.toggle('hidden', !(r.phase === 'playing' && me?.out && r.players.length > 2));
+  if (r.phase === 'playing' && prev?.phase !== 'playing') sent.v = -1; // first snapshot of the round
+  if (r.phase === 'playing' && localRound !== r.round) {
+    // back from a reload mid-round: our board is gone, so this round goes to them; the match carries on
+    localRound = r.round;
+    net.send({ t: 'result', outcome: 'toppedOut' });
+    if (r.players.length === 2) showRoundOver({ ...r, phase: 'roundOver', roundWinner: othersIn(r)[0]?.id, roundReason: 'toppedOut' }, myId());
+  }
+  const actions = {
+    set: (p: { level?: number; speed?: 'low' | 'med' | 'hi'; ready?: boolean }) => net.send({ t: 'set', ...p }),
+    bestOf: (n: 3 | 5) => net.send({ t: 'settings', bestOf: n }),
+    leave: leaveVersus,
+  };
+  switch (r.phase) {
+    case 'lobby':
+      clearTimeout(cardTimer);
+      haltRound();
+      jar.setVersus(0);
+      relayout();
+      return showRoom(r, myId(), actions);
+    case 'roundOver':
+    case 'matchOver': {
+      if (prev?.phase === r.phase) {
+        if (r.phase === 'matchOver') showMatchOver(r, myId(), { rematch: () => net.send({ t: 'rematch' }), leave: leaveVersus });
+        return;
+      }
+      haltRound();
+      clearTimeout(cardTimer);
+      cardTimer = window.setTimeout(() => {
+        if (room !== r) return;
+        if (r.phase === 'roundOver') showRoundOver(r, myId());
+        else showMatchOver(r, myId(), { rematch: () => net.send({ t: 'rematch' }), leave: leaveVersus });
+      }, 1300);
+      return;
+    }
+  }
+}
+
+/** Opened from a room QR code: ?room=ABCD joins straight away. */
+function autoJoin(): boolean {
+  if (net.seat) {
+    // reloaded mid-match: hello carries the seat, the referee sends the room back
+    enterVersus();
+    return true;
+  }
+  const q = new URLSearchParams(location.search);
+  const code = q.get('room');
+  if (!code) return false;
+  q.delete('room');
+  history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
+  enterVersus();
+  net.send({ t: 'join', code });
+  return true;
+}
+
+// dev-only handle for debugging from the console: __jj().board, __jj().active …
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net });
+
+if (!autoJoin()) toMenu();
+
+// installed web app: offline solo play (not in dev, where it would cache stale code; not in the native app)
+if (import.meta.env.PROD && !NATIVE && 'serviceWorker' in navigator) {
+  const register = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
+  // the game finishes starting up after 'load' has usually fired already
+  if (document.readyState === 'complete') void register();
+  else addEventListener('load', () => void register());
+}

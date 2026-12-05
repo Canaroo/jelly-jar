@@ -1,0 +1,238 @@
+# Jelly Jar
+
+Solo and 2–4 player versus, in a phone browser or as an Android app. TypeScript + PixiJS v8 + Vite, npm workspaces.
+
+```
+npm install
+npm run dev        # http://localhost:5173 (also exposed on your LAN for phone testing)
+npm test           # rules engine unit tests (Vitest)
+npm run typecheck
+npm run build
+npm run serve      # production build + room server on one port (PORT, default 8080)
+npm run app:apk    # Android debug APK (needs Android Studio; see "Android app")
+```
+
+## Layout
+
+```
+packages/
+  core/     Pure rules engine — no rendering, no DOM. Deterministic 60 Hz fixed-step sim.
+    src/constants.ts   every tuning number (lock delay, DAS-free timers, speeds, garbage cap)
+    src/piece.ts       rotation states, kicks, quick-turn 180°
+    src/match.ts       4+ run detection (L/T = 2 lines), clear + sever
+    src/gravity.ts     cascade fall: 1×1, horizontal pair, vertical pair
+    src/levelgen.ts    seeded Jelly layout, no pre-existing 3-in-a-row
+    src/randomizer.ts  seeded Drop queue, max 3 identical in a row
+    src/garbage.ts     lines → attack, placement in hidden rows
+    src/game.ts        state machine: falling → settling ⇄ clearing → garbage → spawn
+    test/              56 tests
+  client/   Pixi renderer + input + DOM menus
+    src/render/jar.ts  jar, Jellies, Drops, Next preview, danger rim, warning droplets
+    src/input/         keyboard (DAS 150 ms / ARR 33 ms) and touch gestures
+    src/ui/screens.ts  menu, pause, win/lose
+    src/ui/lobby.ts    versus: find a room, room lobby (code + QR), round and match cards
+    src/net/net.ts     relay connection: auto-reconnect, rejoin with the saved seat
+    src/render/opp.ts  opponent mini-jar
+  protocol/ Wire messages shared by client and server, board snapshot codes
+  server/   Room referee (rooms.ts) + WebSocket relay (relay.ts) + standalone server (main.ts)
+    test/              21 tests (fake clock, plus one real-socket test)
+```
+
+## Controls
+
+| Keyboard | Touch | Action |
+|---|---|---|
+| ← → / A D | drag sideways (relative, ~0.8 cell per column) | move |
+| ↑ / X / W | tap anywhere | rotate CW |
+| Z / Q | — | rotate CCW |
+| ↓ / S | drag down and hold | soft drop (10×, keeps lock delay) |
+| Space | fast downward flick | hard drop (instant lock) |
+| P / Esc | ❚❚ button | pause |
+| G | — | debug: receive a test garbage attack |
+
+Rotate twice within 250 ms in a 1-wide gap to swap a vertical Drop's colors.
+
+## Rule decisions baked in (from the design review)
+
+- Garbage counts **lines** across the whole Drop cycle (simultaneous L = 2); 2+ lines send one segment per line, max 4, colored by the lines cleared.
+- Incoming garbage lands after your cascades, before the next spawn — one queued attack per Drop.
+- Lock delay 300 ms, refreshed only by successful moves/rotations, max 3 refreshes.
+- Gravity speeds up ×1.12 every 10 Drops, reset each level, on top of a per-level factor (see Stages).
+- Same seed → identical Jelly layout and Drop sequence (ready for versus fairness).
+
+## Phase 2: juice (done)
+
+All event-driven: the core emits `lock`, `clear`, `pop`, `hardDrop`, `speedUp`, … and the client turns them into effects. The rules engine is unchanged apart from the new `pop` event and read-only helpers.
+
+- **Jellies**: per-color silhouettes (Ruby crown tuft, Cobalt droopy ears, Amber swaying antenna), async blinking, bob on the music's downbeat.
+  Moods: *worried* (sweat drop) when a matching half hovers above, *panic* when it's the last of its color or the jar is in danger, *happy* grins when you lose.
+- **Feel**: 3-frame squash + spring on lock; 120 ms swell + white flash on matched cells; radial juice droplets; 1.5 s splatter stains on the glass; brief liquid tint in the popped color; hard-drop trails; GDD screen-shake scale (2px/80ms → 6px/180ms); "Double!" / "N Chain!" / "Speed up!" popups; Next-preview bounce; HUD number bump; ambient bubbles that speed up in danger.
+- **Telegraph**: incoming garbage shows as bobbing droplets above the target columns with a faint column guide.
+- **Audio** ([src/audio/audio.ts](packages/client/src/audio/audio.ts)), fully procedural, no asset files: marimba rotation clicks, move ticks, lock thud, hard-drop whoosh, cascade arpeggio C5→D5→E5→G5→A5→C6 with random detune, wet pops, pneumatic garbage chime, win/lose stings.
+  Music is a 4-bar marimba + synth-bass loop at 125 BPM that switches to 145 BPM, +1 semitone, extra hats, on the next bar line when the jar is in danger or fewer than 4 Jellies remain.
+- **Haptics** ([src/haptics.ts](packages/client/src/haptics.ts)): named patterns (move, rotate, lock, clear, chain, garbageWarn, garbageLand, win, lose). Android web only until the Capacitor wrapper.
+- **Settings**: Music / Sound / Haptics / Ghost toggles on the menu and pause screens, saved locally.
+- Dev builds expose `__jj()` in the console to inspect or stage the live Game.
+
+### Personality pass
+
+Presentation only. The rules and their timing are unchanged, except for a short intro at the start of each level.
+
+- **Jellies have moods** ([render/jelly.ts](packages/client/src/render/jelly.ts)):
+  - **Calm:** eyes follow the falling Drop, blinks, idle hops.
+  - **Worried:** brows and sweat when a matching half hovers above.
+  - **Surprised:** jumps and widens its eyes when something pops nearby, and gasps just before it pops itself.
+  - **Panic:** when it's the last of its color.
+  - **Glee:** cackles and bounces when you're in danger or have lost.
+  - **Per-color touches:** Ruby's crown perks up, Cobalt's ears flap, Amber's antenna boings.
+- **Jelly trio** ([render/trio.ts](packages/client/src/render/trio.ts)): three big specimens with live counts.
+  - They dance on the beat, flinch when their color is hit, and panic at 1.
+  - They cackle when you're in danger.
+  - When their color is wiped out, they keel over dizzy with orbiting stars and stay as a faded silhouette.
+- **Level intro:** Jellies pop in one by one with rising blips under a bouncy "Level N", then "Go!". The simulation waits for it.
+- **Drop:** slides and swings smoothly between cells (visual smoothing only), pops in on spawn and wiggles while falling.
+- **Jar jiggle:** the whole jar squashes like jelly on hard drops, chains, garbage, wins and losses.
+- **Words:** "Nice!" / "Jiggly!" / "Gelicious!" / "Jam-tastic!" for chains, plus "Double!", "Bye Ruby!", "Speed up!", "Jar-velous!" and "Overflow!". Rapid chains replace each other instead of piling up.
+- **Incoming garbage** droplets have little angry eyes.
+- **Touch grab cue:** while a finger holds the Drop, white corner brackets pinch around it, a faint lane shows where it will land and a hairline crosses the jar. The Drop lifts 5%. It fades out on release and changes nothing in the rules.
+- **Next preview** stands apart: a larger pill in a box with the stage's accent outline, a soft halo and a "NEXT" caption.
+- **Portrait phones:** Next, the Jelly trio and a Level/Score box share one strip above the jar, replacing the separate score bar, so the jar gets that height and therefore more width. Tap the Level/Score box to pause. Cells stretch sideways (up to 1.35×) so the jar reaches about 10px from the screen edges; the rules are unchanged.
+- **Thumb pad** below the jar, so your thumb never covers the board. Gestures still work anywhere on screen; the pad is the comfortable place for them.
+  - A knob follows your thumb, and the rail's notches slide one column per notch.
+  - Every tap is one clockwise step, wherever you tap; both ⟳ arrows flash. Keyboard Z still rotates counter-clockwise.
+  - The Drop swings round its centre on each turn, with a small "click" pop, instead of sliding into place.
+- **Backdrop:** drifting polka dots, with a pulsing red glow in danger and a gold glow on a win.
+- **New sounds:** intro blips, "Go!", a giggle when danger starts, a slide-whistle when a color is wiped out, and a rubbery boing for jar jiggles.
+
+### Tuning the juice
+
+Press **`** (backquote) or open `/?tune` to show the **Juice tuning** panel. Dev builds only (`npm run dev`); it is left out of production builds.
+
+- **Test stages** set up a scenario instantly: 2-chain, 4-chain, L double, Danger, Last of color, Worried, and Garbage. The chain stages hard-drop automatically.
+- **Sliders** for every effect number: shake, squash, swell, flash, wobble, beat bob, panic, droplet count, speed and life, splatter, jar tint, trail, bubbles, popup size, music and SFX volume, haptic strength, and the move tick. They apply live and are saved on that device.
+- **Copy JSON** copies only the values you changed. Paste them into `DEFAULTS` in [src/tuning.ts](packages/client/src/tuning.ts) to make them the new defaults for everyone.
+- Screen shake is turned off automatically when the OS "reduce motion" setting is on.
+
+## Stages
+
+Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. You reach the next level by popping every Jelly. Each level has its own backdrop, jar rim color and music key, from [src/ui/stages.ts](packages/client/src/ui/stages.ts).
+
+| Level | Theme | Backdrop motif | Jellies | Start rows | Speed × |
+|---|---|---|---|---|---|
+| 1 | Sunny Shelf | clouds on sky blue | 4 | 10 | 1.00 |
+| 2 | Bubble Lagoon | bubbles on teal | 8 | 10 | 1.04 |
+| 3 | Mint Meadow | leaves on green | 12 | 10 | 1.07 |
+| 4 | Lime Fizz | sparkles on lime | 16 | 10 | 1.11 |
+| 5 | Citrus Grove | orange slices on amber | 20 | 10 | 1.14 |
+| 6 | Berry Patch | berries on raspberry | 24 | 10 | 1.18 |
+| 7 | Cotton Candy | hearts on pink | 28 | 10 | 1.21 |
+| 8 | Grape Soda | grape bunches on purple | 32 | 10 | 1.25 |
+| 9 | Blueberry Night | stars and moon on indigo | 36 | 10 | 1.28 |
+| 10 | Sprinkle Galaxy | colored sprinkles on near-black | 40 | 10 | 1.32 |
+| 11–20 | themes 1–10 again, with a "Lap 2" badge | | 44–80 | 10, then 11 (16–17), 12 (18–19), 13 (20) | 1.35–1.67 |
+| 21+ | keep cycling (Lap 3 …), up to level 99 | | 84 | 13 | rises to the ×2.0 cap at level 30 |
+
+- **Speed** multiplies the player's Low/Med/Hi base gravity: ×(1 + 0.035 × (level − 1)), capped at ×2. The in-level ×1.12 speed-up every 10 Drops still applies on top.
+- **Gradual but obvious:** hues walk round the color wheel one step per level and darken toward level 10, so no two neighbours look alike but nothing jumps.
+- **On a new level:**
+  - The new backdrop floods out of the jar as a wobbly jelly blob with a ripple ring (a plain crossfade with reduced motion).
+  - A bouncy stage card shows "LEVEL n", the theme name, the Jelly count, the speed and the lap.
+  - The jar jiggles and a rising four-note flourish plays in the new key.
+  - The result screen already says what's next ("Next: Level 3 · Mint Meadow").
+- **Menu:** the start-level slider shows the theme name and previews its backdrop.
+- **Tuning panel:** "Next level ▸" jumps straight to the next stage, to preview the transitions.
+
+## Phase 3: 2-player versus (done)
+
+**Try it:** run `npm run dev` on the PC. The room server runs inside the dev server.
+Open `http://<PC's Wi-Fi address>:5173` on both phones (the dev server prints the address).
+Tap **Play with a friend**.
+One phone creates a room; the other scans the QR code, types the 4-letter code, or taps the room under "Rooms nearby".
+
+Versus can't run inside the published Claude artifact, because its sandbox blocks connections to other servers.
+Solo play still works there.
+
+- **Rooms:** 4-letter codes with no I or O. The QR code links straight into the room.
+  "Rooms nearby" lists open rooms on the same network.
+- **Handicaps:** each player picks their own level (1–21) and speed. Both get the same Drop sequence.
+  The host picks best of 3 or best of 5.
+- **Rounds:** the first player to empty their jar wins the round, and an overflow hands the round to the other player.
+  After 3 minutes, overtime lifts both players to at least Hi speed.
+- **Attacks:** clearing 2+ lines in one Drop sends that many garbage segments, using the existing rules.
+  You see the warning droplets and hear the cue, and the opponent's mini-jar flashes.
+- **Opponent view:** a live mini-jar with the opponent's name, Jellies left and round pips.
+  It sits in the top strip in portrait and under the Jelly counts on wider screens.
+- **Dropped connections:** the phone reconnects on its own and keeps its seat for 15 seconds.
+  A tab that reloads mid-round gives up only that round, and the match carries on.
+  Leaving mid-match hands the opponent the match.
+- **No pausing in versus:** the pause box opens a "Leave match?" menu while the round keeps running.
+
+**How it's built:** the server is a referee and relay, not a simulator.
+Each phone runs its own deterministic game. The server hands out seeds, forwards attacks and board snapshots, and judges results.
+Board snapshots are plain strings with one character per cell (`CELL_CODES` in `packages/protocol`).
+New special Jellies or falling items only need a new code and client drawing, with no server change.
+
+**Internet play** (not just the same Wi-Fi) needs the server hosted somewhere public.
+`npm run serve` already builds the game and serves it with the room server on one port, ready for a host.
+
+## Phase 4: free-for-all and the app (done)
+
+### 3–4 player free-for-all
+
+- **Rooms hold up to 4.** A match starts when at least 2 players are in and everyone is ready. With 2, it's the duel from Phase 3.
+- **Attacks go to the leader:** your garbage lands on whoever has the fewest Jellies left, with ties picked at random.
+  Everyone sees that player's mini-jar flash. This keeps a runaway leader in check.
+- **Elimination:** an overflowing jar is out for the round ("OUT" on everyone's mini-jar, and "You're out · watching the others" for that player).
+  The first to empty their jar wins the round, and so does the last jar standing.
+- **Leaving** a 3–4 player match just takes you out; the rest play on.
+  If only one player is left, they win.
+- **Screens:** in portrait the strip shows 2–3 compact mini-jars (name, round pips, Jelly count).
+  On wider screens they stack under the Jelly counts. Round and match cards show standings.
+
+### Android app (Capacitor)
+
+The app bundles the game, so solo play works offline. Versus needs a room server.
+By default the app uses the dev PC's Wi-Fi address from build time (`ws://<PC>:5173/ws`).
+Change it under **Play with a friend → Room server**, or build with `VITE_RELAY_URL=wss://your-host/ws` for a hosted server.
+Friends without the app can scan the room's QR code and join in their browser from that server.
+
+- **Haptics:** uses the phone's haptic engine instead of the browser's vibration (`src/haptics.ts`).
+- **Back button:** pauses (or opens "Leave match?" in versus) instead of quitting mid-round.
+
+To build:
+
+1. `npm run app:sync` builds the game and copies it into `packages/client/android`.
+2. Then either open `packages/client/android` in Android Studio and press Run with a phone plugged in (USB debugging on),
+   or run `npm run app:apk` (with `JAVA_HOME` pointing at Android Studio's `jbr` folder).
+   The APK lands in `packages/client/android/app/build/outputs/apk/debug/app-debug.apk`.
+3. Run `npm run dev` on the PC so the app has a room server on the Wi-Fi.
+
+The app ID is `app.jellyjar.game` (`packages/client/capacitor.config.ts`); change it before publishing to a store.
+The iPhone version uses the same code, but it has to be built on a Mac (`npx cap add ios`, then Xcode).
+
+## Web app (PWA)
+
+The game installs from the browser like an app, with no store involved:
+
+- **Android (Chrome):** open the site, then tap the menu (⋮) → **Add to Home screen** / **Install app**.
+- **iPhone (Safari):** open the site, then tap **Share** → **Add to Home Screen**.
+
+It opens full screen with its own icon. Solo play works offline once the app has been opened online, because the service worker in `public/sw.js` caches every built file.
+Each launch checks for a new version.
+Versus always needs the room server.
+Icons come from `npm run icons -w @jelly/client` (`scripts/icons.mjs`).
+
+**Hosting:** one Node service serves the game and the room server on one port (`npm start` after `npm run build`).
+WebSockets must be allowed, so a static-only host such as GitHub Pages can't run versus.
+Two ways to deploy it:
+
+- **`render.yaml`:** a free Render web service built from the `Dockerfile`.
+- **`Dockerfile`:** also works on Fly.io, Railway and similar hosts.
+
+The site must be on HTTPS for the install prompt and offline support; these hosts provide it.
+
+## Next
+
+New special Jellies and falling items: they need a new board code in `CELL_CODES` plus drawing and rules in `core` and the client.
+The room server doesn't change.
+Internet play needs the server hosted (`npm run serve` is ready for it).

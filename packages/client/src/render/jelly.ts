@@ -1,0 +1,242 @@
+import type { Graphics } from 'pixi.js';
+import type { Color, Link } from '@jelly/core';
+
+export const PALETTE: Record<Color, number> = { 0: 0xff2a55, 1: 0x0088ff, 2: 0xffbe00 };
+export const INK = 0x0b1020;
+const TONGUE = 0xff7a9c;
+const SWEAT = 0xbfe6ff;
+
+export type Mood =
+  | 'calm' // default: per-color eyes, blinks, looks around
+  | 'worried' // a matching half hovers above
+  | 'panic' // last of its color
+  | 'surprised' // startled by a nearby pop / about to pop
+  | 'glee' // you're in danger (or lost) and they love it
+  | 'happy' // content squint
+  | 'dizzy'; // knocked out (sidebar specimen wiped out)
+
+export interface Look {
+  x: number;
+  y: number;
+}
+
+const NO_LOOK: Look = { x: 0, y: 0 };
+
+export function mix(a: number, b: number, t: number): number {
+  const ch = (s: number) => {
+    const x = (a >> s) & 255;
+    const y = (b >> s) & 255;
+    return Math.round(x + (y - x) * t) << s;
+  };
+  return ch(16) | ch(8) | ch(0);
+}
+
+/**
+ * Place a unit drawing (0..c) on screen: scale (sx, sy) and rotate `rot` around an anchor
+ * given as a fraction of the cell (0.5, 1 = bottom-center for squash; 0.5, 0.5 = center).
+ */
+export function placeUnit(
+  g: Graphics,
+  px: number,
+  py: number,
+  c: number,
+  sx: number,
+  sy: number,
+  rot = 0,
+  ax = 0.5,
+  ay = 1,
+): void {
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  const a = cos * sx;
+  const b = sin * sx;
+  const cc = -sin * sy;
+  const d = cos * sy;
+  const Ax = ax * c;
+  const Ay = ay * c;
+  g.setTransform(a, b, cc, d, px + Ax - (a * Ax + cc * Ay), py + Ay - (b * Ax + d * Ay));
+}
+
+/** Colorblind pips: Red = diamond, Blue = circle, Yellow = triangle. */
+export function pip(g: Graphics, color: Color, cx: number, cy: number, r: number, fill: number, alpha: number): void {
+  if (color === 0) g.poly([cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy]);
+  else if (color === 1) g.circle(cx, cy, r * 0.85);
+  else g.poly([cx, cy - r, cx + r, cy + r * 0.8, cx - r, cy + r * 0.8]);
+  g.fill({ color: fill, alpha });
+}
+
+/** Drop half in unit space (0..c). */
+export function drawHalf(g: Graphics, color: Color, link: Link, c: number, alpha = 1, flash = 0, garbage = false): void {
+  const inset = c * 0.08;
+  const s = c - inset * 2;
+  const base = flash > 0 ? mix(PALETTE[color], 0xffffff, flash) : PALETTE[color];
+  g.roundRect(inset, inset, s, s, s * 0.42).fill({ color: base, alpha });
+  if (link === 'R') g.rect(c / 2, inset, c / 2, s).fill({ color: base, alpha });
+  if (link === 'L') g.rect(0, inset, c / 2, s).fill({ color: base, alpha });
+  if (link === 'U') g.rect(inset, 0, s, c / 2).fill({ color: base, alpha });
+  if (link === 'D') g.rect(inset, c / 2, s, c / 2).fill({ color: base, alpha });
+  g.roundRect(inset + s * 0.08, inset + s * 0.62, s * 0.84, s * 0.3, s * 0.15).fill({ color: 0x000000, alpha: 0.12 * alpha });
+  g.roundRect(c * 0.22, c * 0.16, c * 0.28, c * 0.12, c * 0.06).fill({ color: 0xffffff, alpha: 0.5 * alpha });
+  g.circle(c * 0.62, c * 0.22, c * 0.035).fill({ color: 0xffffff, alpha: 0.5 * alpha });
+  if (garbage) g.roundRect(inset + 2, inset + 2, s - 4, s - 4, s * 0.38).stroke({ width: 1.5, color: 0xffffff, alpha: 0.35 * alpha });
+  pip(g, color, c / 2, c / 2 + c * 0.04, c * 0.13, 0x000000, 0.32 * alpha);
+}
+
+function eyeWhite(g: Graphics, ex: number, ey: number, rx: number, ry: number, look: Look, pupil: number, c: number): void {
+  g.ellipse(ex, ey, rx, ry).fill({ color: 0xffffff });
+  const px = ex + look.x * (rx - pupil) * 0.8;
+  const py = ey + look.y * (ry - pupil) * 0.8;
+  g.circle(px, py, pupil).fill({ color: INK });
+  g.circle(px - pupil * 0.35, py - pupil * 0.4, pupil * 0.32).fill({ color: 0xffffff, alpha: 0.9 });
+  void c;
+}
+
+function arcEye(g: Graphics, ex: number, ey: number, r: number, up: boolean, c: number): void {
+  if (up) g.moveTo(ex - r, ey + r * 0.35).arc(ex, ey + r * 0.35, r, Math.PI, 0);
+  else g.moveTo(ex - r, ey - r * 0.35).arc(ex, ey - r * 0.35, r, 0, Math.PI);
+  g.stroke({ width: c * 0.05, color: INK, cap: 'round' });
+}
+
+/** Jelly creature in unit space (0..c). Each color has its own silhouette and resting face. */
+export function drawJelly(
+  g: Graphics,
+  color: Color,
+  c: number,
+  t: number,
+  flash: number,
+  mood: Mood,
+  seed: number,
+  look: Look = NO_LOOK,
+  alpha = 1,
+): void {
+  const base = flash > 0 ? mix(PALETTE[color], 0xffffff, flash) : PALETTE[color];
+  const dark = mix(base, INK, 0.22);
+  const inset = c * 0.07;
+
+  // --- silhouette features (behind the body)
+  if (color === 0) {
+    // Ruby Berry: spiky crown tuft that perks up when excited
+    const perk = mood === 'surprised' || mood === 'panic' ? 0.06 : mood === 'dizzy' ? -0.06 : 0;
+    for (const [x, h] of [[0.36, 0.16], [0.5, 0.22], [0.64, 0.16]] as const)
+      g.poly([c * (x - 0.07), c * 0.2, c * (x + (x - 0.5) * 0.3), c * (0.2 - h - perk), c * (x + 0.07), c * 0.2]).fill({ color: base, alpha });
+  } else if (color === 1) {
+    // Cobalt Splash: droopy ears that flap up when startled
+    const lift = mood === 'surprised' || mood === 'glee' ? 0.5 : mood === 'panic' ? Math.sin(t * 24) * 0.4 : Math.sin(t * 1.3 + seed) * 0.08;
+    for (const side of [-1, 1]) {
+      g.ellipse(c * (0.5 + side * 0.38), c * (0.42 - lift * 0.14), c * 0.1, c * 0.2).fill({ color: dark, alpha });
+    }
+  } else {
+    // Amber Citrus: antenna nub that sways and boings
+    const sway = Math.sin(t * (mood === 'calm' ? 4 : 14) + seed) * c * (mood === 'calm' ? 0.05 : 0.08);
+    g.moveTo(c * 0.5, c * 0.2).lineTo(c * 0.5 + sway, c * 0.04).stroke({ width: c * 0.05, color: base, cap: 'round', alpha });
+    g.circle(c * 0.5 + sway, c * 0.04, c * 0.07).fill({ color: mood === 'glee' ? 0xffffff : base, alpha });
+  }
+
+  // --- body
+  g.roundRect(inset, inset + c * 0.08, c - inset * 2, c - inset * 2 - c * 0.08, c * 0.36).fill({ color: base, alpha });
+  g.roundRect(inset + c * 0.04, c * 0.64, c - inset * 2 - c * 0.08, c * 0.26, c * 0.13).fill({ color: 0x000000, alpha: 0.13 * alpha });
+  g.roundRect(c * 0.2, c * 0.2, c * 0.22, c * 0.09, c * 0.045).fill({ color: 0xffffff, alpha: 0.35 * alpha });
+  if (mood === 'glee' || mood === 'happy' || mood === 'surprised') {
+    // rosy cheeks
+    g.ellipse(c * 0.22, c * 0.6, c * 0.07, c * 0.04).fill({ color: 0xffffff, alpha: 0.25 * alpha });
+    g.ellipse(c * 0.78, c * 0.6, c * 0.07, c * 0.04).fill({ color: 0xffffff, alpha: 0.25 * alpha });
+  }
+  if (alpha < 1) return; // faded silhouettes skip the face
+
+  // --- eyes
+  const ey = c * 0.47;
+  const eyes = [c * 0.34, c * 0.66];
+  const blink = mood === 'calm' && (t * 0.33 + seed * 0.137) % 1 > 0.965;
+  for (const ex of eyes) {
+    switch (mood) {
+      case 'happy':
+      case 'glee':
+        arcEye(g, ex, ey, c * 0.08, true, c);
+        break;
+      case 'dizzy': {
+        const r = c * 0.06;
+        const spin = t * 6;
+        g.moveTo(ex + Math.cos(spin) * r, ey + Math.sin(spin) * r)
+          .lineTo(ex - Math.cos(spin) * r, ey - Math.sin(spin) * r)
+          .moveTo(ex + Math.cos(spin + Math.PI / 2) * r, ey + Math.sin(spin + Math.PI / 2) * r)
+          .lineTo(ex - Math.cos(spin + Math.PI / 2) * r, ey - Math.sin(spin + Math.PI / 2) * r)
+          .stroke({ width: c * 0.04, color: INK, cap: 'round' });
+        break;
+      }
+      case 'surprised':
+        eyeWhite(g, ex, ey - c * 0.02, c * 0.12, c * 0.13, look, c * 0.035, c);
+        break;
+      case 'panic': {
+        const jitter = Math.sin(t * 40 + ex) * 0.4;
+        eyeWhite(g, ex, ey, c * 0.11, c * 0.11, { x: jitter, y: -0.6 }, c * 0.028, c);
+        break;
+      }
+      case 'worried':
+        eyeWhite(g, ex, ey, c * 0.1, c * 0.1, { x: look.x * 0.5, y: -0.8 }, c * 0.045, c);
+        // tilted worry brows
+        g.moveTo(ex - c * 0.08, ey - c * 0.12 + (ex < c / 2 ? c * 0.03 : -c * 0.01))
+          .lineTo(ex + c * 0.08, ey - c * 0.12 + (ex < c / 2 ? -c * 0.01 : c * 0.03))
+          .stroke({ width: c * 0.03, color: INK, cap: 'round' });
+        break;
+      default:
+        if (blink) g.rect(ex - c * 0.08, ey, c * 0.16, c * 0.03).fill({ color: INK });
+        else if (color === 1) eyeWhite(g, ex, ey, c * 0.11, c * 0.075, look, c * 0.04, c);
+        else if (color === 2) {
+          // Amber's happy crescents lean toward whatever it's looking at
+          arcEye(g, ex + look.x * c * 0.02, ey + look.y * c * 0.015, c * 0.08, true, c);
+        } else eyeWhite(g, ex, ey, c * 0.095, c * 0.095, look, c * 0.045, c);
+    }
+  }
+
+  // --- mouth
+  switch (mood) {
+    case 'glee':
+      g.moveTo(c * 0.34, c * 0.62).arc(c * 0.5, c * 0.62, c * 0.16, 0, Math.PI).fill({ color: INK });
+      g.ellipse(c * 0.5, c * 0.72, c * 0.07, c * 0.04).fill({ color: TONGUE });
+      break;
+    case 'happy':
+      g.moveTo(c * 0.4, c * 0.65).arc(c * 0.5, c * 0.65, c * 0.1, 0, Math.PI).fill({ color: INK });
+      break;
+    case 'surprised':
+      g.ellipse(c * 0.5, c * 0.71, c * 0.05, c * 0.065).fill({ color: INK });
+      break;
+    case 'panic':
+      g.ellipse(c * 0.5, c * 0.7, c * 0.07, c * 0.08 + Math.abs(Math.sin(t * 20)) * c * 0.025).fill({ color: INK });
+      break;
+    case 'worried':
+      g.moveTo(c * 0.42, c * 0.72).quadraticCurveTo(c * 0.5, c * 0.66, c * 0.58, c * 0.72).stroke({ width: c * 0.035, color: INK, cap: 'round' });
+      break;
+    case 'dizzy':
+      g.moveTo(c * 0.38, c * 0.7)
+        .quadraticCurveTo(c * 0.44, c * 0.65, c * 0.5, c * 0.7)
+        .quadraticCurveTo(c * 0.56, c * 0.75, c * 0.62, c * 0.7)
+        .stroke({ width: c * 0.03, color: INK, cap: 'round' });
+      break;
+    default:
+      // tiny resting smile, slightly different per color
+      if (color !== 1) g.moveTo(c * 0.45, c * 0.66).quadraticCurveTo(c * 0.5, c * 0.7, c * 0.55, c * 0.66).stroke({ width: c * 0.025, color: INK, cap: 'round' });
+  }
+
+  // --- sweat
+  if (mood === 'worried' || mood === 'panic') {
+    const sy = c * 0.22 + ((t * 1.6 + seed) % 1) * c * 0.2;
+    g.moveTo(c * 0.86, sy - c * 0.1)
+      .quadraticCurveTo(c * 0.95, sy, c * 0.86, sy + c * 0.04)
+      .quadraticCurveTo(c * 0.77, sy, c * 0.86, sy - c * 0.1)
+      .fill({ color: SWEAT, alpha: 0.9 });
+  }
+  pip(g, color, c / 2, c * 0.3, c * 0.06, 0xffffff, 0.6);
+}
+
+/** Little 4-point sparkle star, centered. */
+export function star(g: Graphics, x: number, y: number, r: number, color: number, alpha = 1): void {
+  g.poly([x, y - r, x + r * 0.28, y - r * 0.28, x + r, y, x + r * 0.28, y + r * 0.28, x, y + r, x - r * 0.28, y + r * 0.28, x - r, y, x - r * 0.28, y - r * 0.28]).fill({
+    color,
+    alpha,
+  });
+}
+
+export const easeOutBack = (x: number) => {
+  const k = 1.70158;
+  return 1 + (k + 1) * (x - 1) ** 3 + k * (x - 1) ** 2;
+};

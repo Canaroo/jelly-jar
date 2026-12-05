@@ -1,0 +1,172 @@
+import { Container, Graphics, Text } from 'pixi.js';
+import type { Color, Game } from '@jelly/core';
+import { INK, drawJelly, placeUnit, star, type Mood } from './jelly';
+
+const GLASS = 0x161e2e;
+const GRID_LINE = 0x2a3854;
+const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+
+interface Slot {
+  flinchAt: number;
+  faintAt: number; // time the color was wiped out (-1 = still in play)
+  count: number;
+  bumpAt: number;
+  label: Text;
+}
+
+/**
+ * The "specimen" sidebar: one big Jelly per color with its remaining count.
+ * They dance to the beat, flinch when their color gets popped, cackle when you're in danger,
+ * and keel over dizzy when their color is wiped out.
+ */
+export class Trio extends Container {
+  private g = new Graphics();
+  private title: Text;
+  private slots: Slot[];
+  private x0 = 0;
+  private y0 = 0;
+  private slotH = 0;
+  private size = 0;
+  panelH = 0;
+  private panelW = 0;
+  /** Top-left of each specimen's unit box. */
+  private pos: { px: number; py: number }[] = [];
+
+  constructor() {
+    super();
+    this.title = new Text({ text: 'JELLIES', style: { fontFamily: FONT, fontWeight: '800', fontSize: 10, fill: 0x8b97b8, letterSpacing: 1 } });
+    this.title.anchor.set(0.5, 0);
+    this.slots = [0, 1, 2].map(() => {
+      const label = new Text({
+        text: '0',
+        style: { fontFamily: FONT, fontWeight: '900', fontSize: 16, fill: 0xffffff, stroke: { color: INK, width: 3, join: 'round' } },
+      });
+      label.anchor.set(0.5, 0.5);
+      return { flinchAt: -9, faintAt: -1, count: -1, bumpAt: -9, label };
+    });
+    this.addChild(this.g, this.title, ...this.slots.map((s) => s.label));
+  }
+
+  /** Vertical column, or with `rowH` a horizontal row (portrait top strip) with counts beside each Jelly. */
+  layout(x0: number, y0: number, w: number, cell: number, rowH = 0): void {
+    this.x0 = x0;
+    this.y0 = y0;
+
+    this.panelW = w;
+    if (rowH) {
+      const slotW = w / 3;
+      this.panelH = rowH;
+      this.size = Math.min(slotW * 0.56, rowH * 0.74);
+      this.title.visible = false;
+      this.slots.forEach((s, i) => {
+        const sx = x0 + i * slotW;
+        this.pos[i] = { px: sx + slotW * 0.36 - this.size / 2, py: y0 + (rowH - this.size) / 2 - rowH * 0.02 };
+        s.label.style.fontSize = Math.max(12, cell * 0.55);
+        s.label.position.set(sx + slotW * 0.82, y0 + rowH / 2);
+      });
+      return;
+    }
+    this.title.visible = true;
+    this.slotH = cell * 1.95;
+    this.panelH = cell * 0.55 + this.slotH * 3 + cell * 0.1;
+    this.size = Math.min(w * 0.78, this.slotH * 0.68);
+    this.slots.forEach((_, i) => {
+      this.pos[i] = { px: x0 + w / 2 - this.size / 2, py: y0 + cell * 0.55 + i * this.slotH + this.slotH * 0.06 };
+    });
+    this.title.style.fontSize = Math.max(8, cell * 0.28);
+    this.title.position.set(x0 + w / 2, y0 + cell * 0.18);
+    this.slots.forEach((s, i) => {
+      s.label.style.fontSize = Math.max(11, cell * 0.5);
+      s.label.position.set(x0 + w / 2, y0 + cell * 0.55 + i * this.slotH + this.slotH * 0.86);
+    });
+  }
+
+  reset(game: Game): void {
+    const counts = game.jelliesByColor();
+    this.slots.forEach((s, i) => {
+      s.count = counts[i];
+      s.faintAt = counts[i] === 0 ? -100 : -1;
+      s.flinchAt = -9;
+      s.label.text = String(counts[i]);
+    });
+  }
+
+  /** Popped jellies by color, called after the board has been cleared. */
+  onPop(hit: Set<Color>, counts: [number, number, number], t: number): void {
+    this.slots.forEach((s, i) => {
+      if (hit.has(i as Color)) s.flinchAt = t;
+      if (counts[i] !== s.count) {
+        s.count = counts[i];
+        s.label.text = String(counts[i]);
+        s.bumpAt = t;
+      }
+      if (counts[i] === 0 && s.faintAt < 0) s.faintAt = t;
+    });
+  }
+
+  update(t: number, beatPulse: number, danger: boolean, lost: boolean): void {
+    const g = this.g.clear();
+    g.roundRect(this.x0, this.y0, this.panelW, this.panelH, 12).fill({ color: GLASS, alpha: 0.85 }).stroke({ width: 1, color: GRID_LINE });
+
+    const size = this.size;
+    this.slots.forEach((s, i) => {
+      const { px, py } = this.pos[i];
+      const cx = px + size / 2;
+
+      let mood: Mood = 'calm';
+      let rot = Math.sin(t * 2.2 + i * 2.1) * 0.1;
+      let sx = 1;
+      let sy = 1;
+      let dx = 0;
+      let dy = 0;
+      let alpha = 1;
+      const flinch = t - s.flinchAt;
+
+      if (s.faintAt >= 0 || s.faintAt === -100) {
+        // wiped out: keel over, stars circle, then a faded silhouette remains
+        const a = s.faintAt === -100 ? 9 : t - s.faintAt;
+        const k = Math.min(1, a / 0.45);
+        mood = 'dizzy';
+        // tip over to the left, away from the counter, and slump down a little
+        rot = -k * 1.3 + Math.sin(a * 18) * 0.06 * (1 - k);
+        dx = k * size * 0.2;
+        dy = k * size * 0.02;
+        alpha = a > 2.2 ? 0.35 : 1;
+        if (a < 2.2) {
+          for (let j = 0; j < 3; j++) {
+            const ang = a * 5 + (j * Math.PI * 2) / 3;
+            star(g, cx + Math.cos(ang) * size * 0.42, py - size * 0.02 + Math.sin(ang) * size * 0.12, size * 0.1, 0xffe27a, Math.min(1, (2.2 - a) * 2));
+          }
+        }
+      } else if (flinch < 0.55) {
+        mood = 'surprised';
+        dx = Math.sin(flinch * 60) * size * 0.06 * (1 - flinch / 0.55);
+        const k = Math.max(0, 1 - flinch / 0.2);
+        sy = 1 - 0.25 * k;
+        sx = 1 + 0.15 * k;
+      } else if (lost || danger) {
+        // cackling: bouncing in place
+        mood = 'glee';
+        dy = -Math.abs(Math.sin(t * 9 + i)) * size * 0.14;
+        rot = Math.sin(t * 9 + i) * 0.12;
+      } else if (s.count === 1) {
+        mood = 'panic';
+        dx = Math.sin(t * 30) * size * 0.03;
+      } else {
+        // dancing: staggered bob on the beat
+        const lag = Math.max(0, beatPulse - i * 0.05);
+        sy = 1 - lag * 0.09;
+        sx = 1 + lag * 0.05;
+        dy = -(Math.sin(t * 3 + i * 1.7) ** 2) * size * 0.05;
+      }
+
+      placeUnit(g, px + dx, py + dy, size, sx, sy, rot, 0.5, 1);
+      drawJelly(g, i as Color, size, t, 0, mood, i * 17, { x: -0.7, y: 0.2 }, alpha);
+      g.resetTransform();
+
+      const bump = t - s.bumpAt;
+      s.label.scale.set(bump < 0.3 ? 1 + 0.45 * Math.exp(-bump * 12) * Math.cos(bump * 25) : 1);
+      s.label.alpha = s.count === 0 ? 0.35 : 1;
+    });
+  }
+}

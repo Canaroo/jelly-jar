@@ -1,0 +1,8 @@
+node_modules
+**/node_modules
+**/dist
+dist-pub
+packages/client/android
+packages/client/ios
+*.log
+.git

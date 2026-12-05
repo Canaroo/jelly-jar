@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "erasableSyntaxOnly": true, "types": ["node"], "lib": ["ES2022"], "allowImportingTsExtensions": true },
+  "include": ["src", "test"]
+}

@@ -1,0 +1,49 @@
+import { Rng } from './rng';
+import type { Color } from './types';
+
+export interface DropColors {
+  a: Color;
+  b: Color;
+}
+
+/**
+ * Seeded Drop sequence. Each half's color is independent (so RB and BR both occur),
+ * and the same Drop never appears more than 3 times in a row.
+ * Optional `scripted` Drops are served first (tests, tutorials).
+ */
+export class DropQueue {
+  private rng: Rng;
+  private buf: DropColors[] = [];
+  private history: DropColors[] = [];
+
+  constructor(seed: number, scripted: DropColors[] = []) {
+    this.rng = new Rng(seed);
+    this.buf.push(...scripted);
+  }
+
+  private generate(): DropColors {
+    for (;;) {
+      const d = { a: this.rng.int(3) as Color, b: this.rng.int(3) as Color };
+      const last3 = this.history.slice(-3);
+      const repeats = last3.length === 3 && last3.every((h) => h.a === d.a && h.b === d.b);
+      if (!repeats) return d;
+    }
+  }
+
+  private fill(): void {
+    if (this.buf.length === 0) this.buf.push(this.generate());
+  }
+
+  peek(): DropColors {
+    this.fill();
+    return this.buf[0];
+  }
+
+  next(): DropColors {
+    this.fill();
+    const d = this.buf.shift()!;
+    this.history.push(d);
+    if (this.history.length > 3) this.history.shift();
+    return d;
+  }
+}

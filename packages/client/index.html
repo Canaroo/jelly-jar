@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#0b1020" />
+    <meta name="description" content="Match 4 to pop every Jelly. Play solo or race up to 3 friends." />
+    <title>Jelly Jar</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- iPhone "Add to Home Screen": full screen, no Safari bars -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Jelly Jar" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="backdrop" aria-hidden="true"></div>
+    <div id="mood" aria-hidden="true"></div>
+    <div id="app">
+      <header id="hud">
+        <button id="pause-btn" aria-label="Pause">❚❚</button>
+        <div class="stat"><span class="label">Level</span><span id="hud-level">0</span></div>
+        <div class="stat"><span class="label">Score</span><span id="hud-score">0</span></div>
+        <div class="stat"><span class="label">Jellies</span><span id="hud-jellies">0</span></div>
+      </header>
+      <main id="arena"></main>
+      <div id="specbadge" class="hidden" role="status">You're out · watching the others</div>
+      <div id="netbadge" class="hidden" role="status">Reconnecting…</div>
+      <div id="stagecard" class="hidden" role="status" aria-live="polite"></div>
+      <footer id="touchzone">
+        <div id="pad" aria-hidden="true">
+          <div class="pad-track"></div>
+          <div class="pad-knob"></div>
+          <span class="pad-l">⟳</span>
+          <span class="pad-r">⟳</span>
+          <span class="pad-hint">slide to move · tap to rotate ⟳ · flick ↓ to drop</span>
+        </div>
+      </footer>
+
+      <div id="overlay" class="overlay hidden">
+        <div class="panel" id="panel"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

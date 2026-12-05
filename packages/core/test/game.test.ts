@@ -1,0 +1,290 @@
+import { describe, expect, it } from 'vitest';
+import {
+  Board,
+  Game,
+  LOCK_DELAY_FRAMES,
+  MAX_LOCK_RESETS,
+  PIECES_PER_SPEEDUP,
+  SPAWN_X,
+  SPAWN_Y,
+  type Cmd,
+  type Color,
+  type GameEvent,
+  levelSpeedFactor,
+} from '../src';
+
+const R = 0 as Color;
+const B = 1 as Color;
+const Y = 2 as Color;
+
+/** Board with one blue jelly in the corner so the round isn't won by accident. */
+function boardWith(rows: string[] = []): Board {
+  const b = rows.length ? Board.fromRows(rows) : new Board();
+  if (!b.get(7, 0)) b.set(7, 0, { kind: 'jelly', color: B, link: null });
+  return b;
+}
+
+function newGame(board = boardWith(), scripted = [{ a: R, b: B }]) {
+  const g = new Game({ level: 0, speed: 'low', seed: 1, board, scripted });
+  g.step(); // resolve the empty start → spawn
+  return g;
+}
+
+function run(g: Game, frames: number, cmds: Cmd[] = [], soft = false): GameEvent[] {
+  const all: GameEvent[] = [];
+  for (let i = 0; i < frames; i++) all.push(...g.step({ cmds: i === 0 ? cmds : [], soft }));
+  return all;
+}
+
+/** Step until the next Drop is falling (or the round ends). */
+function untilFalling(g: Game, max = 2000): GameEvent[] {
+  const all: GameEvent[] = [];
+  for (let i = 0; i < max; i++) {
+    all.push(...g.step());
+    if (g.phase !== 'settling' && g.phase !== 'clearing') break;
+  }
+  return all;
+}
+
+describe('spawn', () => {
+  it('spawns horizontal at row 15, columns 3–4', () => {
+    const g = newGame();
+    expect(g.phase).toBe('falling');
+    expect(g.active).toMatchObject({ x: SPAWN_X, y: SPAWN_Y, rot: 0, a: R, b: B });
+  });
+
+  it('game over if a spawn cell is occupied after resolution', () => {
+    const b = boardWith();
+    b.set(4, 15, { kind: 'jelly', color: Y, link: null });
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: b });
+    const ev = g.step();
+    expect(g.phase).toBe('lost');
+    expect(ev.some((e) => e.type === 'lost')).toBe(true);
+  });
+});
+
+describe('locking', () => {
+  it('hard drop locks instantly on the floor', () => {
+    const g = newGame();
+    const ev = run(g, 1, ['hard']);
+    expect(ev.find((e) => e.type === 'lock')).toBeTruthy();
+    expect(g.board.get(3, 0)?.color).toBe(R);
+    expect(g.board.get(4, 0)?.color).toBe(B);
+  });
+
+  it('waits the full lock delay after landing', () => {
+    const g = newGame();
+    g.active = { ...g.active!, y: 0 };
+    expect(run(g, LOCK_DELAY_FRAMES - 1).some((e) => e.type === 'lock')).toBe(false);
+    expect(run(g, 1).some((e) => e.type === 'lock')).toBe(true);
+  });
+
+  it('soft drop does not skip lock delay', () => {
+    const g = newGame();
+    g.active = { ...g.active!, y: 0 };
+    expect(run(g, LOCK_DELAY_FRAMES - 1, [], true).some((e) => e.type === 'lock')).toBe(false);
+  });
+
+  it('successful moves refresh lock delay at most 3 times', () => {
+    const g = newGame();
+    g.active = { ...g.active!, y: 0 };
+    let frames = 0;
+    let locked = false;
+    for (let i = 0; i < 20 && !locked; i++) {
+      // move every 10 frames, alternating direction
+      for (let f = 0; f < 10 && !locked; f++) {
+        const cmd: Cmd[] = f === 0 ? [i % 2 ? 'left' : 'right'] : [];
+        locked = g.step({ cmds: cmd, soft: false }).some((e) => e.type === 'lock');
+        frames++;
+      }
+    }
+    expect(locked).toBe(true);
+    // 3 refreshes of ~10 frames each, plus the final full delay
+    expect(frames).toBeLessThanOrEqual(LOCK_DELAY_FRAMES + MAX_LOCK_RESETS * 10 + 2);
+  });
+
+  it('speeds up every N pieces', () => {
+    const g = newGame(boardWith(), []);
+    const before = g.rowsPerSec;
+    for (let i = 0; i < PIECES_PER_SPEEDUP; i++) {
+      // shuffle drops left/right so we don't top out
+      g.step({ cmds: [i % 2 ? 'left' : 'right', i % 2 ? 'left' : 'right', 'hard'], soft: false });
+      untilFalling(g);
+      if (g.phase !== 'falling') break;
+    }
+    expect(g.speedStep).toBe(1);
+    expect(g.rowsPerSec).toBeGreaterThan(before);
+  });
+});
+
+describe('level speed', () => {
+  it('rises gradually with level and is capped', () => {
+    const at = (level: number) => new Game({ level, speed: 'med', seed: 1 }).rowsPerSec;
+    expect(at(0)).toBeCloseTo(2.5);
+    expect(at(9)).toBeGreaterThan(at(0));
+    expect(at(10)).toBeGreaterThan(at(9));
+    expect(at(9) / at(0)).toBeCloseTo(1.315);
+    expect(levelSpeedFactor(500)).toBe(2);
+  });
+});
+
+describe('versus fairness', () => {
+  it('players on different levels get the same Drop sequence from the same seed', () => {
+    const seq = (level: number) => {
+      const g = new Game({ level, speed: 'low', seed: 4242 });
+      const out: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        g.step();
+        if (g.active) out.push(`${g.active.a}${g.active.b}`);
+        g.active = null; // peek the queue without playing: force the next spawn
+        g.phase = 'settling';
+      }
+      return out;
+    };
+    expect(seq(0)).toHaveLength(12);
+    expect(seq(0)).toEqual(seq(7));
+  });
+
+  it('overtime lifts gravity to at least Hi speed', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1 });
+    const before = g.rowsPerSec;
+    g.overtime = true;
+    expect(g.rowsPerSec).toBeCloseTo(4);
+    expect(g.rowsPerSec).toBeGreaterThan(before);
+  });
+});
+
+describe('clears, chains & attacks', () => {
+  it('clears 4 in a row and severs the partner', () => {
+    // R R R jellies at x=0..2; drop R|B horizontally at x=3 → R at (3,0) completes the row
+    const g = newGame(boardWith(['RRR.....']), [{ a: R, b: B }]);
+    run(g, 1, ['hard']);
+    const ev = untilFalling(g);
+    const clear = ev.find((e) => e.type === 'clear');
+    expect(clear).toMatchObject({ lines: 1, chain: 1, jellies: 3 });
+    expect(g.board.get(4, 0)).toMatchObject({ color: B, link: null });
+    expect(g.jellies).toBe(1);
+    expect(ev.some((e) => e.type === 'attack')).toBe(false);
+  });
+
+  it('a 2-step cascade sends a 2-segment attack in the cleared colors', () => {
+    const g = newGame(
+      boardWith([
+        'R.......',
+        'R.......',
+        'RYYY....',
+      ]),
+      [{ a: Y, b: R }],
+    );
+    // vertical with R (B-half) on the bottom, Y on top, in column 0
+    g.active = { x: 0, y: 10, rot: 1, a: Y, b: R };
+    run(g, 1, ['hard']);
+    const ev = untilFalling(g);
+    const clears = ev.filter((e) => e.type === 'clear');
+    expect(clears.map((c) => (c as { chain: number }).chain)).toEqual([1, 2]);
+    const attack = ev.find((e) => e.type === 'attack') as { attack: { colors: Color[] } };
+    expect(attack.attack.colors).toEqual([R, Y]);
+    expect(g.outgoing).toHaveLength(1);
+  });
+
+  it('a simultaneous L-shaped clear counts as 2 lines and attacks', () => {
+    const g = newGame(
+      boardWith([
+        '..RR....',
+        'R.......',
+        'R.......',
+        'R.......',
+      ]),
+    );
+    g.active = { x: 0, y: 10, rot: 0, a: R, b: R };
+    run(g, 1, ['hard']);
+    const ev = untilFalling(g);
+    expect(ev.find((e) => e.type === 'clear')).toMatchObject({ lines: 2, chain: 1 });
+    expect(ev.some((e) => e.type === 'attack')).toBe(true);
+  });
+
+  it('emits pop with the cleared cells and their colors before removing them', () => {
+    const g = newGame(boardWith(['RRR.....']), [{ a: R, b: B }]);
+    run(g, 1, ['hard']);
+    const pop = untilFalling(g).find((e) => e.type === 'pop') as { cells: { color: Color; kind: string }[] };
+    expect(pop.cells).toHaveLength(4);
+    expect(pop.cells.every((c) => c.color === R)).toBe(true);
+    expect(pop.cells.filter((c) => c.kind === 'jelly')).toHaveLength(3);
+  });
+
+  it('wins when the last jelly is cleared', () => {
+    const g = newGame(Board.fromRows(['RRR.....']), [{ a: R, b: B }]);
+    run(g, 1, ['hard']);
+    const ev = untilFalling(g);
+    expect(g.phase).toBe('won');
+    expect(ev.some((e) => e.type === 'won')).toBe(true);
+  });
+});
+
+describe('incoming garbage', () => {
+  it('lands after the lock resolves and before the next Drop spawns', () => {
+    const g = newGame();
+    g.receiveGarbage({ colors: [Y, Y], columns: [0, 1] });
+    run(g, 1, ['hard']);
+    const ev = untilFalling(g);
+    const order = ev.map((e) => e.type).filter((t) => t === 'garbageIn' || t === 'spawn');
+    expect(order).toEqual(['garbageIn', 'spawn']);
+    expect(g.board.get(0, 0)).toMatchObject({ color: Y, garbage: true });
+    expect(g.pendingGarbage).toHaveLength(0);
+  });
+
+  it('drops at most one queued attack per Drop', () => {
+    const g = newGame();
+    g.receiveGarbage({ colors: [Y], columns: [0] });
+    g.receiveGarbage({ colors: [Y], columns: [1] });
+    run(g, 1, ['hard']);
+    untilFalling(g);
+    expect(g.pendingGarbage).toHaveLength(1);
+  });
+});
+
+describe('input', () => {
+  it('a rotate pressed during the clear animation applies to the next Drop', () => {
+    const g = newGame(boardWith(['RRR.....']), [{ a: R, b: B }, { a: Y, b: Y }]);
+    run(g, 1, ['hard']);
+    // advance into the clearing phase, then press rotate near the end of resolution
+    while (g.phase === 'settling') g.step();
+    expect(g.phase).toBe('clearing');
+    let spawned = false;
+    let pressed = false;
+    for (let i = 0; i < 200 && !spawned; i++) {
+      // press once, within the buffer window before spawn
+      const phase: string = g.phase; // re-read each loop (TS narrows from the while above)
+      const near = phase === 'settling' && !pressed;
+      if (near) pressed = true;
+      spawned = g.step({ cmds: near ? ['cw'] : [], soft: false }).some((e) => e.type === 'spawn');
+    }
+    expect(spawned).toBe(true);
+    expect(g.active!.rot).toBe(1);
+  });
+
+  it('double-tap rotate in a 1-wide gap performs the 180° swap', () => {
+    const b = boardWith();
+    for (let y = 0; y < 12; y++) {
+      b.set(2, y, { kind: 'jelly', color: (y % 2) as Color, link: null });
+      b.set(4, y, { kind: 'jelly', color: (y % 2) as Color, link: null });
+    }
+    b.set(7, 0, { kind: 'jelly', color: B, link: null });
+    const g = newGame(b, [{ a: R, b: Y }]);
+    g.active = { x: 3, y: 5, rot: 1, a: R, b: Y };
+    g.step({ cmds: ['cw'], soft: false }); // fails: both sides blocked
+    expect(g.active!.rot).toBe(1);
+    g.step({ cmds: ['cw'], soft: false }); // second tap within window → swap
+    expect(g.active!.rot).toBe(3);
+  });
+
+  it('is fully deterministic for identical inputs', () => {
+    const play = () => {
+      const g = new Game({ level: 5, speed: 'med', seed: 99 });
+      const script: Cmd[][] = [['left'], ['cw'], [], ['right', 'right'], ['hard']];
+      for (let i = 0; i < 3000; i++) g.step({ cmds: script[i % script.length], soft: i % 7 === 0 });
+      return JSON.stringify([g.board.cells, g.score, g.phase, g.frame]);
+    };
+    expect(play()).toEqual(play());
+  });
+});

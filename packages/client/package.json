@@ -1,0 +1,30 @@
+{
+  "name": "@jelly/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "app:sync": "vite build && cap sync",
+    "app:open": "cap open android",
+    "app:apk": "vite build && cap sync android && cd android && gradlew assembleDebug",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.1.0",
+    "@capacitor/haptics": "9.0.0",
+    "@jelly/core": "0.1.0",
+    "@jelly/protocol": "0.1.0",
+    "pixi.js": "8.23.0",
+    "qrcode-generator": "1.5.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.0",
+    "@jelly/server": "0.1.0",
+    "@resvg/resvg-js": "2.6.2"
+  }
+}
