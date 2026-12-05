@@ -2,9 +2,14 @@ import { W, type ActiveDrop, type Cmd } from '@jelly/core';
 
 const TAP_MAX_MOVE = 12; // px of finger wobble still counted as a tap
 const TAP_MAX_MS = 320;
-const HOLD_MS = TAP_MAX_MS; // a still finger held longer than a tap starts steering too
+/** Each touch picks ONE direction once the finger has clearly gone one way, and keeps it until lifted. */
+const LOCK_MIN = 16; // px of travel before deciding
+const LOCK_FORCE = 36; // px: past this, take whichever way is bigger
+const SIDEWAYS_RATIO = 1.5; // sideways needs |dx| ≥ 1.5 × |dy| (a down swipe with a twitch stays down)
 /** A column change needs the finger this far (in columns) past the halfway line: no flicker on the edge. */
 const HYSTERESIS = 0.2;
+
+type Axis = 'none' | 'x' | 'y';
 
 interface Track {
   id: number;
@@ -12,21 +17,20 @@ interface Track {
   y0: number;
   t0: number;
   x: number;
-  y: number;
-  steering: boolean;
-  samples: { x: number; y: number; t: number }[];
+  axis: Axis;
 }
 
 /** Where the jar's columns are on screen: left edge of column 0 and one column's width, in CSS px. */
 export type ColumnGeometry = () => { left: number; width: number };
 
 /**
- * Finger-follow touch controls:
- *  - touch and slide anywhere: the Drop goes to the column under your finger (centred on it)
+ * Finger-follow touch controls. Every touch is locked to one direction, so moving sideways is always
+ * deliberate:
+ *  - slide sideways: the Drop goes to the column under your finger (centred on it)
+ *  - slide down and hold: soft drop. The piece never changes column during a down swipe, however
+ *    much the thumb drifts; to move sideways again, lift and slide sideways.
  *  - quick tap: rotate clockwise
- *  - drag down and hold: soft drop (steering pauses while the finger moves mostly downward)
- *  - hard drop: only the floating Drop button (`drop()`). No gesture hard-drops, so a sloppy
- *    swipe can never send the piece down in the wrong column.
+ *  - hard drop: only the floating Drop button (`drop()`)
  */
 export class Touch {
   private pending: Cmd[] = [];
@@ -51,30 +55,24 @@ export class Touch {
     if (this.enabled) this.pending.push('hard');
   }
 
-  /** Finger is steering the Drop. Drives the grab reticle. */
+  /** Finger is steering the Drop sideways. Drives the grab reticle. */
   get grabbing(): boolean {
-    return !!this.t && this.enabled && this.isSteering(this.t, performance.now());
+    return !!this.t && this.enabled && this.t.axis === 'x';
   }
 
   /**
-   * Commands for this simulation frame. Pass the current Drop so steering can move it to the
-   * finger's column (moves blocked by the board are simply retried next frame).
+   * Commands for this simulation frame. Pass the current Drop so sideways steering can move it to
+   * the finger's column (moves blocked by the board are simply retried next frame).
    */
   tick(active: ActiveDrop | null = null): Cmd[] {
     const out = this.pending;
     this.pending = [];
     const t = this.t;
-    if (!t || !this.enabled || !active) return out;
-    if (!this.isSteering(t, performance.now())) return out;
-    t.steering = true;
+    if (!t || !this.enabled || !active || t.axis !== 'x') return out;
     const want = this.columnFor(t.x, active);
     const diff = want - active.x;
     for (let i = 0; i < Math.abs(diff); i++) out.push(diff > 0 ? 'right' : 'left');
     return out;
-  }
-
-  private isSteering(t: Track, now: number): boolean {
-    return t.steering || Math.hypot(t.x - t.x0, t.y - t.y0) > TAP_MAX_MOVE || now - t.t0 > HOLD_MS;
   }
 
   /** Left column that centres the Drop under the finger, with a little stickiness at the edges. */
@@ -103,50 +101,37 @@ export class Touch {
     } catch {
       /* pointer already gone */
     }
-    const now = performance.now();
     this.target = null;
-    this.t = {
-      id: e.pointerId,
-      x0: e.clientX,
-      y0: e.clientY,
-      t0: now,
-      x: e.clientX,
-      y: e.clientY,
-      steering: false,
-      samples: [{ x: e.clientX, y: e.clientY, t: now }],
-    };
+    this.t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), x: e.clientX, axis: 'none' };
   }
 
   private move(e: PointerEvent): void {
     const t = this.t;
     if (!t || e.pointerId !== t.id) return;
-    const now = performance.now();
-    t.samples.push({ x: e.clientX, y: e.clientY, t: now });
-    while (t.samples.length > 2 && now - t.samples[0].t > 100) t.samples.shift();
+    const dx = e.clientX - t.x0;
+    const dy = e.clientY - t.y0;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
 
-    // steer with x, except while the finger is heading mostly downward (a flick or soft drop):
-    // that way the end of a drop gesture can't nudge the piece into the next column
-    const first = t.samples[0];
-    const dx = e.clientX - first.x;
-    const dy = e.clientY - first.y;
-    const downward = dy > 6 && dy > Math.abs(dx) * 2;
-    if (!downward) t.x = e.clientX;
-    t.y = e.clientY;
+    if (t.axis === 'none') {
+      const dist = Math.hypot(dx, dy);
+      if (dist >= LOCK_MIN) {
+        if (ax >= ay * SIDEWAYS_RATIO) t.axis = 'x';
+        else if (ay >= ax) t.axis = 'y';
+        else if (dist >= LOCK_FORCE) t.axis = ax > ay ? 'x' : 'y';
+      }
+    }
 
-    const cell = this.columns().width;
-    const totalDx = e.clientX - t.x0;
-    const totalDy = e.clientY - t.y0;
-    // soft drop while the finger is held well below where it started, mostly vertical
-    this.soft = totalDy > cell * 1.2 && totalDy > Math.abs(totalDx);
+    if (t.axis === 'x') t.x = e.clientX;
+    // soft drop while a down swipe is held below where it started; sideways drift is ignored
+    this.soft = t.axis === 'y' && dy > this.columns().width * 0.5;
   }
 
   private up(e: PointerEvent): void {
     const t = this.t;
     if (!t || e.pointerId !== t.id) return;
-    const now = performance.now();
     const moved = Math.hypot(e.clientX - t.x0, e.clientY - t.y0) > TAP_MAX_MOVE;
-
-    if (!moved && !t.steering && now - t.t0 < TAP_MAX_MS) this.pending.push('cw');
+    if (!moved && t.axis === 'none' && performance.now() - t.t0 < TAP_MAX_MS) this.pending.push('cw');
     this.reset();
   }
 }
