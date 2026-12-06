@@ -187,6 +187,7 @@ Solo play still works there.
 - **Handicaps:** each player picks their own level (1–21) and speed. Both get the same Drop sequence.
   The host picks best of 3, 5 or (since 1.19) 7 (first to 2, 3 or 4 wins); the server falls back to best of 3 for any other value (`toBestOf` in [protocol](packages/protocol/src/index.ts)).
 - **Who sent it** (since 1.19): when garbage is on its way to you, a shooting star with a rainbow tail zips across the top of your jar towing a "from Dad" name tag, pauses a beat mid-jar so you can read it, then zooms off (about 1.7 s, with a quick sparkly "wheee"). It's one thin, see-through lane over the top of the jar; if several attacks arrive at once they stack in up to three lanes. The garbage telegraph and landing are unchanged. Uses the `from` the server already sends with each attack.
+- **Your name** (fixed in 1.20): Settings, the score board and the friend screen all keep the name under one key in one format (`jellyjar.name`, a JSON string, via [nameStore.ts](packages/client/src/ui/nameStore.ts)). Before 1.20 the friend screen saved plain text and Settings saved JSON, so a name could show up in rooms with quote marks or vanish from the home screen; names saved either way by older versions still load.
 - **Rounds:** the first player to empty their jar wins the round, and an overflow hands the round to the other player.
   After 3 minutes, overtime lifts both players to at least Hi speed.
 - **Attacks:** clearing 2+ lines in one Drop sends that many garbage segments, using the existing rules.

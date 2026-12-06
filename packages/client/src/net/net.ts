@@ -4,6 +4,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { PROTOCOL_VERSION, type ClientMsg, type ServerMsg } from '@jelly/protocol';
+import { readStoredName, writeStoredName } from '../ui/nameStore';
 
 /** Running as the installed app (Capacitor), not in a browser tab. */
 export const NATIVE = Capacitor.isNativePlatform();
@@ -11,7 +12,6 @@ const SERVER_KEY = 'jellyjar.server';
 
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
-const NAME_KEY = 'jellyjar.name';
 const SEAT_KEY = 'jellyjar.seat';
 
 type Seat = { code: string; id: string; token: string };
@@ -85,19 +85,11 @@ export function serverLabel(relay = relayUrl()): string {
 }
 
 export function savedName(): string {
-  try {
-    return localStorage.getItem(NAME_KEY) || '';
-  } catch {
-    return '';
-  }
+  return readStoredName().trim();
 }
 
 export function saveName(n: string): void {
-  try {
-    localStorage.setItem(NAME_KEY, n);
-  } catch {
-    /* storage blocked */
-  }
+  writeStoredName(n);
 }
 
 export class Net {

@@ -1,12 +1,12 @@
 import type { SpeedSetting } from '@jelly/core';
 import { webBase } from '../net/net';
+import { readStoredName, writeStoredName } from './nameStore';
 
 /**
  * Everything kept on this device (localStorage): the player's name, the saved run, and the local score board.
  * Nothing here is sent anywhere; sharing a score is always the player's own action.
  */
 
-const NAME_KEY = 'jellyjar.name';
 const RUN_KEY = 'jellyjar.run';
 const SCORES_KEY = 'jellyjar.scores';
 const MAX_SCORES = 10;
@@ -53,12 +53,11 @@ export function cleanName(name: string): string {
 }
 
 export function loadName(): string {
-  const n = read<unknown>(NAME_KEY, '');
-  return typeof n === 'string' ? cleanName(n) : '';
+  return cleanName(readStoredName());
 }
 
 export function saveName(name: string): void {
-  write(NAME_KEY, cleanName(name));
+  writeStoredName(cleanName(name));
 }
 
 export const displayName = (name: string) => cleanName(name) || 'Player';
