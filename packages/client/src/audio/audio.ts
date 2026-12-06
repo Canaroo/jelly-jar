@@ -161,6 +161,7 @@ export class AudioEngine {
 
   applyVolumes(): void {
     if (!this.ctx) return;
+    this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime); // drop a pending un-duck (rushReady)
     this.musicBus.gain.setTargetAtTime(this.musicOn ? T.musicVolume : 0, this.ctx.currentTime, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.sfxOn ? T.sfxVolume : 0, this.ctx.currentTime, 0.02);
   }
@@ -534,13 +535,38 @@ export class AudioEngine {
     this.wantRush = on;
   }
 
-  /** The Rush meter just filled: a sparkly rising glissando and a candy "ding". */
+  /** Music-box / glockenspiel tine: pure fundamental with a long ring, plus bright inharmonic partials that fade fast. */
+  private bell(midi: number, t: number, vel: number, dest: AudioNode, ring = 1.1): void {
+    const f = mtof(midi);
+    this.osc('sine', f, t, 0.22 * vel, ring, dest, { attack: 0.003 });
+    this.osc('sine', f, t, 0.08 * vel, ring * 0.9, dest, { attack: 0.003, detune: 7 }); // gentle shimmer
+    this.osc('sine', f * 2.76, t, 0.07 * vel, 0.22, dest, { attack: 0.002 });
+    this.osc('sine', f * 5.4, t, 0.03 * vel, 0.08, dest, { attack: 0.002 });
+  }
+
+  /**
+   * The Rush meter just filled: a little music-box chime in the stage's key. A quick sparkle
+   * tumbles up the major pentatonic, then two bright "ding-dings" ring out over a soft sugar
+   * shimmer. The music dips for a moment so the chime is heard.
+   */
   rushReady(): void {
     if (!this.ok()) return;
     const t = this.now;
-    [79, 83, 86, 91].forEach((m, i) => this.osc('sine', mtof(m + this.baseKey), t + i * 0.045, 0.12, 0.25, this.sfxBus));
-    this.marimba(96 + this.baseKey, t + 0.2, 0.7, this.sfxBus);
-    this.osc('triangle', mtof(103 + this.baseKey), t + 0.2, 0.05, 0.5, this.sfxBus);
+    const k = this.baseKey;
+    // duck the music under the chime, then let it back in
+    const mv = this.musicOn ? T.musicVolume : 0;
+    const mg = this.musicBus.gain;
+    mg.cancelScheduledValues(t);
+    mg.setTargetAtTime(mv * 0.35, t, 0.03);
+    mg.setTargetAtTime(mv, t + 0.9, 0.25);
+    // sparkle run up the pentatonic (C D E G A C E)
+    [84, 86, 88, 91, 93, 96, 100].forEach((m, i) => this.bell(m + k, t + i * 0.055, 0.55 + i * 0.05, this.sfxBus, 0.35));
+    // ding ... ding! (the fifth, then the octave)
+    this.bell(91 + k, t + 0.46, 1, this.sfxBus, 1.0);
+    this.bell(96 + k, t + 0.66, 1.1, this.sfxBus, 1.4);
+    this.bell(100 + k, t + 0.67, 0.45, this.sfxBus, 1.2); // a third on top: sweet, not shrill
+    // sugar fizz: a faint high shimmer of noise under the dings
+    this.noise(t + 0.44, 0.7, 0.025, 'highpass', 7000, this.sfxBus, 11000);
   }
 
   /** Sugar Rush starts: a fizzy upward whoosh into a bright major chord. */

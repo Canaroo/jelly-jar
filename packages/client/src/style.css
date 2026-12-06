@@ -347,13 +347,18 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 }
 #rushbtn .rush-time { bottom: 4px; font-size: 11px; opacity: 0; }
 /* full: it glows, bounces and says so */
-#rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 1.8s ease-in-out infinite; }
+#rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 1.8s ease-in-out infinite, rushglow 1.8s ease-in-out infinite; }
 #rushbtn.ready .rush-fill { opacity: 0.9; }
 #rushbtn.ready .rush-icon { opacity: 1; }
 #rushbtn.ready .rush-tag { opacity: 1; }
 @keyframes rushready {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgb(255 122 217 / 0.7); }
-  50% { transform: scale(1.08); box-shadow: 0 0 0 9px rgb(255 122 217 / 0); }
+  0%, 100% { transform: scale(1); box-shadow: 0 0 6px 2px rgb(255 122 217 / 0.55), 0 0 0 0 rgb(255 122 217 / 0.8); }
+  50% { transform: scale(1.08); box-shadow: 0 0 18px 6px rgb(255 122 217 / 0.75), 0 0 0 12px rgb(255 122 217 / 0); }
+}
+/* ready: a soft pink halo that breathes with the pulse */
+@keyframes rushglow {
+  0%, 100% { filter: drop-shadow(0 0 3px rgb(255 160 230 / 0.6)); }
+  50% { filter: drop-shadow(0 0 9px rgb(255 160 230 / 0.95)); }
 }
 /* during a Rush: candy stripes, draining with the time left */
 #rushbtn.active { opacity: 1; border-color: #fff; }

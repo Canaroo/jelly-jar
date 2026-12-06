@@ -70,14 +70,14 @@ const placeOverlays = () => {
     hudEl.style.height = `${r.h}px`;
     fitHud();
   } else hudEl.removeAttribute('style');
-  // floating Drop button: tucked into the jar's bottom-right corner
+  // floating Drop button: the jar's top-right corner, opposite the Rush button, clear of the spawn columns
   const btn = document.getElementById('dropbtn');
   if (btn) {
-    const { w, h } = jar.jarSize;
-    const size = Math.round(Math.min(64, Math.max(48, jar.cell * 1.35)));
+    const { w } = jar.jarSize;
+    const size = Math.round(Math.min(56, Math.max(44, jar.cell * 1.2)));
     btn.style.width = btn.style.height = `${size}px`;
-    btn.style.left = `${arena.offsetLeft + jar.x + w - size - 8}px`;
-    btn.style.top = `${arena.offsetTop + jar.y + h - size - 8}px`;
+    btn.style.left = `${arena.offsetLeft + jar.x + w - size - 6}px`;
+    btn.style.top = `${arena.offsetTop + jar.y + 6}px`;
   }
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');
@@ -551,7 +551,7 @@ function onGameEvents(events: GameEvent[]): void {
               resume();
               rushPending = true;
             }, touchSeen);
-          }, 900);
+          }, 1300); // after the ready chime has rung
         }
         break;
       case 'rushStart':
