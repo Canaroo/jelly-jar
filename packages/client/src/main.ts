@@ -1,3 +1,5 @@
+import '@fontsource/fredoka/latin-600.css';
+import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
 import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
@@ -36,6 +38,8 @@ const hud = {
   jellies: document.getElementById('hud-jellies')!,
 };
 
+// the display font is drawn into the canvas too (NEXT, word popups): have it ready first, but never wait long
+await Promise.race([Promise.all(['600 16px Fredoka', '700 16px Fredoka'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 const app = new Application();
 await app.init({
   resizeTo: arena,

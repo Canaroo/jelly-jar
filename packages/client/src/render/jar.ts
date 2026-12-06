@@ -6,6 +6,7 @@ import { Trio } from './trio';
 import { OppView } from './opp';
 import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
+import { DISPLAY_FONT, candyCard } from './theme';
 
 export { PALETTE };
 
@@ -114,7 +115,7 @@ export class JarView extends Container {
   /** "NEXT" caption: the preview is the one box in the strip players should find instantly. */
   private nextLabel = new Text({
     text: 'NEXT',
-    style: { fontFamily: 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif', fontWeight: '900', fontSize: 10, fill: 0xffffff, letterSpacing: 1.5 },
+    style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 10, fill: 0xffffff, letterSpacing: 1.5 },
   });
   private trio = new Trio();
   /** Versus only: the opponent's live mini-jar. */
@@ -261,6 +262,11 @@ export class JarView extends Container {
 
     const g = this.glass.clear();
     g.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.glassTint, alpha: 0.85 });
+    // warm backlight: a soft glow from behind the middle of the jar
+    for (let i = 0; i < 7; i++) {
+      const k = 1 - i / 7;
+      g.ellipse(jarW / 2, jarH * 0.56, jarW * (0.2 + 0.42 * k), jarH * (0.14 + 0.36 * k)).fill({ color: mix(0x6366f1, this.rimColor, 0.3), alpha: 0.022 });
+    }
     for (let x = 1; x < W; x++) g.rect(x * c, 0, 1, jarH).fill({ color: GRID_LINE, alpha: 0.6 });
     for (let y = 1; y < VISIBLE_H; y++) g.rect(0, y * c, jarW, 1).fill({ color: GRID_LINE, alpha: 0.35 });
     g.roundRect(c * 0.25, c * 0.5, c * 0.18, jarH * 0.55, c * 0.09).fill({ color: 0xffffff, alpha: 0.05 });
@@ -1323,11 +1329,9 @@ export class JarView extends Container {
     // --- rim, danger pulse, incoming garbage droplets
     const fx = this.rim.clear();
     const pulse = danger ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
-    fx.roundRect(-6, -6, jarW + 12, jarH + 12, 18).stroke({
-      width: danger ? 4 : 3,
-      color: danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor,
-      alpha: danger ? 0.95 : 0.5,
-    });
+    const rimCol = danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor;
+    fx.roundRect(-6, -6, jarW + 12, jarH + 12, 18).stroke({ width: danger ? 4 : 3, color: rimCol, alpha: danger ? 0.95 : 0.5 });
+    this.drawJarAnatomy(fx, jarW, jarH, c, rimCol);
     // Sugar Rush: a candy-striped rim that spins, a pink glow and sparkles; in the last 3 s it flickers
     // and says so, so the end never comes as a surprise
     if (!game.rushing) this.rushWarned = false;
@@ -1389,6 +1393,47 @@ export class JarView extends Container {
     if (this.versus) this.opp.update(t);
   }
 
+  /**
+   * The jar as a physical thing: a flared glass lip around the two spawn columns (the jar mouth, where
+   * Drops come in) and a thick, rounded glass base.
+   */
+  private drawJarAnatomy(g: Graphics, jarW: number, jarH: number, c: number, rim: number): void {
+    // mouth: open the rim between the lip's feet, then the flared collar above
+    const m0 = SPAWN_X * c - c * 0.2;
+    const m1 = (SPAWN_X + 2) * c + c * 0.2;
+    const top = -6;
+    const lipH = c * 0.5;
+    const flare = c * 0.42;
+    const wall = Math.max(5, c * 0.14);
+    g.rect(m0 + 2, top - 3, m1 - m0 - 4, 6).fill({ color: this.glassTint, alpha: 1 });
+    // the inside of the funnel, glass you can see through
+    g.poly([m0, top, m0 - flare, top - lipH, m1 + flare, top - lipH, m1, top]).fill({ color: mix(this.glassTint, rim, 0.18), alpha: 0.75 });
+    // two thick glass walls flaring out, each ending in a rolled bead
+    for (const s of [-1, 1]) {
+      const x0 = s < 0 ? m0 : m1;
+      const x1 = x0 + s * flare;
+      g.poly([x0, top + 2, x1, top - lipH, x1 + s * wall, top - lipH + wall * 0.25, x0 + s * wall * 0.9, top + 2]).fill({ color: mix(this.glassTint, rim, 0.55), alpha: 0.95 });
+      g.moveTo(x0, top + 1).lineTo(x1, top - lipH).stroke({ width: 1.5, color: rim, alpha: 0.9 });
+      // a glint running down the glass
+      g.moveTo(x0 + s * wall * 0.55 + (x1 - x0) * 0.25, top - lipH * 0.25).lineTo(x0 + s * wall * 0.55 + (x1 - x0) * 0.7, top - lipH * 0.7).stroke({ width: 1.5, color: 0xffffff, alpha: 0.45, cap: 'round' });
+    }
+    // the rolled glass collar across the top of the mouth: a ring seen edge-on
+    const cx0 = m0 - flare - wall * 0.9;
+    const cw = m1 - m0 + (flare + wall * 0.9) * 2;
+    const ch = wall * 1.15;
+    const cy = top - lipH - ch * 0.55;
+    g.roundRect(cx0, cy, cw, ch, ch / 2).fill({ color: mix(this.glassTint, rim, 0.6), alpha: 0.97 }).stroke({ width: 1.5, color: rim, alpha: 0.95 });
+    g.roundRect(cx0 + ch * 0.6, cy + ch * 0.18, cw - ch * 1.2, ch * 0.24, ch * 0.12).fill({ color: 0xffffff, alpha: 0.55 });
+    g.roundRect(cx0 + ch * 0.5, cy + ch * 0.66, cw - ch, ch * 0.14, ch * 0.07).fill({ color: 0x000000, alpha: 0.2 });
+    // base: a thick slab of glass under the floor, with a highlight and a darker bottom edge
+    // (it overlaps the floor's edge a little, so it reads even where the screen ends just below the jar)
+    const by = jarH - 3;
+    const bh = Math.max(9, c * 0.26);
+    g.roundRect(-8, by, jarW + 16, bh, Math.min(12, bh / 2)).fill({ color: mix(this.glassTint, rim, 0.5), alpha: 0.95 }).stroke({ width: 2, color: rim, alpha: 0.85 });
+    g.roundRect(2, by + 2.5, jarW - 4, Math.max(2, bh * 0.22), 2).fill({ color: 0xffffff, alpha: 0.4 });
+    g.roundRect(6, by + bh * 0.62, jarW - 12, Math.max(1.5, bh * 0.14), 1).fill({ color: 0x000000, alpha: 0.18 });
+  }
+
   private drawSide(game: Game, t: number): void {
     const bounceAge = t - this.nextBounce;
     if (game.version === this.sideVersion && bounceAge > 0.3) return;
@@ -1401,13 +1446,13 @@ export class JarView extends Container {
     const boxW = c * (this.topBar ? TOP_NEXT_W : NEXT_W);
     // stands apart from the strip: accent outline with a soft halo, and a caption
     s.roundRect(x0 - 3, y0 - 3, boxW + 6, boxH + 6, 15).stroke({ width: 5, color: this.rimColor, alpha: 0.22 });
-    s.roundRect(x0, y0, boxW, boxH, 12).fill({ color: GLASS, alpha: 0.92 }).stroke({ width: 2, color: this.rimColor, alpha: 0.95 });
+    candyCard(s, x0, y0, boxW, boxH, 12, 0.92, this.rimColor, 2);
     const labelH = c * 0.42;
     this.nextLabel.style.fontSize = Math.max(9, Math.round(c * 0.3));
     this.nextLabel.style.fill = this.rimColor;
     this.nextLabel.position.set(x0 + boxW / 2, y0 + c * 0.12);
     const r = this.statsRect;
-    if (r) s.roundRect(r.x, r.y, r.w, r.h, 12).fill({ color: GLASS, alpha: 0.85 }).stroke({ width: 1, color: GRID_LINE });
+    if (r) candyCard(s, r.x, r.y, r.w, r.h);
     // level start: the first Drop waits here so the player sees what they start with
     const n = this.firstHeld && game.active ? { a: game.active.a, b: game.active.b } : game.nextDrop;
     const b = bounceAge < 0.3 ? 1 + 0.25 * Math.exp(-bounceAge * 14) * Math.cos(bounceAge * 30) : 1;

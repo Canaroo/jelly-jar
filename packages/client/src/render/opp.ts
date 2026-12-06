@@ -2,9 +2,9 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { BOARD_VISIBLE_H, BOARD_W, decodeBoard } from '@jelly/protocol';
 import type { Color } from '@jelly/core';
 import { INK, PALETTE, mix } from './jelly';
+import { candyCard } from './theme';
 
 const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
-const GLASS = 0x161e2e;
 const DANGER = 0xff2a55;
 const MAX_OPPS = 3;
 
@@ -77,7 +77,7 @@ export class OppView extends Container {
     const list = this.states.slice(0, MAX_OPPS);
     if (!list.length) return;
     const { x, y, w, h } = this.rect;
-    if (this.drawBox) g.roundRect(x, y, w, h, 12).fill({ color: GLASS, alpha: 0.85 });
+    if (this.drawBox) candyCard(g, x, y, w, h);
     const tall = h > w * 1.3;
     const n = list.length;
     list.forEach((s, i) => {

@@ -1,9 +1,8 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Color, Game } from '@jelly/core';
 import { INK, drawJelly, placeUnit, star, type Mood } from './jelly';
+import { CARD_MUTED, candyCard } from './theme';
 
-const GLASS = 0x161e2e;
-const GRID_LINE = 0x2a3854;
 const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
 
 interface Slot {
@@ -34,7 +33,7 @@ export class Trio extends Container {
 
   constructor() {
     super();
-    this.title = new Text({ text: 'JELLIES', style: { fontFamily: FONT, fontWeight: '800', fontSize: 10, fill: 0x8b97b8, letterSpacing: 1 } });
+    this.title = new Text({ text: 'JELLIES', style: { fontFamily: FONT, fontWeight: '800', fontSize: 10, fill: CARD_MUTED, letterSpacing: 1 } });
     this.title.anchor.set(0.5, 0);
     this.slots = [0, 1, 2].map(() => {
       const label = new Text({
@@ -129,7 +128,7 @@ export class Trio extends Container {
 
   update(t: number, beatPulse: number, danger: boolean, lost: boolean): void {
     const g = this.g.clear();
-    g.roundRect(this.x0, this.y0, this.panelW, this.panelH, 12).fill({ color: GLASS, alpha: 0.85 }).stroke({ width: 1, color: GRID_LINE });
+    candyCard(g, this.x0, this.y0, this.panelW, this.panelH);
 
     const size = this.size;
     this.slots.forEach((s, i) => {

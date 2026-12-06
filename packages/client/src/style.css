@@ -699,7 +699,7 @@ body.buttons #touchzone { display: flex; }
 .panel .field .hint { font-weight: 600; color: var(--muted); font-size: 12px; }
 input.text {
   width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
-  background: #0e1526; color: var(--text); font: inherit; font-size: 16px; font-weight: 800;
+  background: #140f24; color: var(--text); font: inherit; font-size: 16px; font-weight: 800;
 }
 input.text:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px #0088ff33; }
 
@@ -707,7 +707,7 @@ input.text:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 4px; background: none; border: 0; border-bottom: 1px solid #ffffff0d; color: var(--text); font: inherit; text-align: left; }
 .switch-row b { display: block; font-size: 15px; }
 .switch-row small { display: block; color: var(--muted); font-size: 12px; font-weight: 600; margin-top: 2px; }
-.switch { flex: none; width: 48px; height: 28px; border-radius: 999px; background: #2a3854; position: relative; transition: background 200ms; }
+.switch { flex: none; width: 48px; height: 28px; border-radius: 999px; background: #3a2e5c; position: relative; transition: background 200ms; }
 .switch i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50% 50% 46% 46%; background: #fff; box-shadow: inset 0 -3px 0 #0002; transition: left 320ms cubic-bezier(0.3, 1.7, 0.45, 1); }
 .switch.on { background: var(--blue); }
 .switch.on i { left: 23px; }
@@ -860,7 +860,7 @@ body.versus.topbar #hud .stat { display: none; }
   height: 46px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: #0f1626;
+  background: #140f24;
   color: var(--text);
   font: inherit;
   font-weight: 800;
@@ -887,7 +887,7 @@ body.versus.topbar #hud .stat { display: none; }
   padding: 0 12px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: #1e2840;
+  background: var(--candy);
   color: var(--text);
   font: inherit;
 }
@@ -906,7 +906,7 @@ body.versus.topbar #hud .stat { display: none; }
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #0f1626;
+  background: #15112a;
   border: 2px solid var(--yellow);
   color: var(--yellow);
   font-size: 26px;
@@ -915,7 +915,7 @@ body.versus.topbar #hud .stat { display: none; }
 .room-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
 /* level slider with −/+ for exact handicaps */
 .stepper { display: grid; grid-template-columns: 40px 1fr 40px; gap: 10px; align-items: center; }
-.stepper .step { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: #1e2840; color: var(--text); font: inherit; font-size: 22px; font-weight: 900; line-height: 1; }
+.stepper .step { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--candy); color: var(--text); font: inherit; font-size: 22px; font-weight: 900; line-height: 1; }
 .stepper .step:active { transform: translateY(1px); background: #26335a; }
 .stepper .step:disabled { opacity: 0.4; }
 .qr { flex: none; width: 104px; height: 104px; border-radius: 12px; background: #fff; padding: 4px; display: block; }
@@ -929,7 +929,7 @@ body.versus.topbar #hud .stat { display: none; }
   text-align: left;
   padding: 8px 12px;
   border-radius: 12px;
-  background: #0f1626;
+  background: #15112a;
   border: 1px solid var(--line);
 }
 .player.is-ready { border-color: #2f7d4f; }
@@ -938,7 +938,7 @@ body.versus.topbar #hud .stat { display: none; }
 .pmeta { grid-area: meta; font-size: 12px; color: var(--muted); }
 .pstate { grid-area: state; align-self: center; font-size: 13px; font-weight: 800; }
 .pstate .ready { color: #4be08a; }
-.tag { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 999px; background: #22304f; color: var(--muted); vertical-align: 2px; }
+.tag { margin-left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 999px; background: #2e2550; color: var(--muted); vertical-align: 2px; }
 .tag.you { background: var(--blue); color: #fff; }
 
 .seg.two { grid-template-columns: 1fr 1fr; }
@@ -974,7 +974,7 @@ body.versus.topbar #hud .stat { display: none; }
 
 /* free-for-all */
 .standings { display: grid; gap: 6px; margin: 4px 0 18px; }
-.srow { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: #0f1626; border: 1px solid var(--line); }
+.srow { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: #15112a; border: 1px solid var(--line); }
 .srow.me { border-color: var(--blue); }
 .srow .tname { max-width: 170px; }
 #specbadge {
@@ -1011,8 +1011,8 @@ details.server .join-row { margin-top: 4px; }
   max-width: calc(100vw - 32px);
   padding: 10px 18px;
   border-radius: 999px;
-  background: #1e2840;
-  border: 1px solid #3b4f7a;
+  background: #241d3d;
+  border: 1px solid #4a3b78;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
   color: var(--text);
   font-weight: 800;
@@ -1246,3 +1246,77 @@ body.beaten #arena canvas {
 .ri-pop { margin-left: auto; font-weight: 900; font-size: 13px; color: #ffbe00; }
 .ri-row.hot .ri-pop { color: #ff9fe0; }
 .rush-list { text-align: left; margin: 0 0 10px; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; line-height: 1.35; }
+
+/* ---------- 1.23 theme: "Apothecary Confectionery" (a cozy candy lab) ----------
+   Cards and menus are Midnight Berry glass with a sugar rim and a specular top edge; headings and
+   buttons use Fredoka; buttons are candy-coated with a glossy top and a darker lip that presses down.
+   In play, each stage keeps its own backdrop and jar colors so the pieces always pop. */
+:root {
+  --panel: #1c172e;
+  --line: #3a2e5c;
+  --muted: #a59cc8;
+  --display: 'Fredoka', ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+  --spec: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  --candy: #2a2246;
+  --candy-lip: #120d22;
+}
+
+.overlay { background: rgb(12 8 24 / 0.7); }
+
+.panel {
+  background: radial-gradient(130% 60% at 50% 0%, #2a2146 0%, #1c172e 62%);
+  border: 2px solid var(--line);
+  box-shadow: var(--spec), 0 18px 44px rgb(6 3 16 / 0.6);
+}
+
+.panel h1, .panel h2, .sheet-head h2, .toon-card b, #stagecard .num, #stagecard .name {
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+#stagecard .lv { font-family: var(--display); font-weight: 600; }
+#stagecard { background: rgb(28 23 46 / 0.86); }
+
+/* candy-coated buttons: a glossy top highlight and a darker lip that the button presses into */
+.btn, .seg button {
+  position: relative;
+  font-family: var(--display);
+  font-weight: 600;
+  background: linear-gradient(180deg, #34295a 0%, var(--candy) 55%, #241d3d 100%);
+  border: 1.5px solid #43356a;
+  box-shadow: var(--spec), 0 4px 0 var(--candy-lip);
+  transition: transform 320ms cubic-bezier(0.3, 1.9, 0.45, 1), box-shadow 120ms;
+}
+.btn::after, .seg button::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 3px;
+  height: 30%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 90%);
+  pointer-events: none;
+}
+.btn:active, .seg button:active {
+  transform: translateY(3px) scale(1.04, 0.94);
+  box-shadow: var(--spec), 0 1px 0 var(--candy-lip);
+}
+.btn.primary { background: linear-gradient(180deg, #ff5a7c 0%, var(--red) 55%, #e81f4a 100%); border-color: #ff5a7c; box-shadow: var(--spec), 0 4px 0 #a3132f; }
+.btn.primary:active { box-shadow: var(--spec), 0 1px 0 #a3132f; }
+.btn.versus { background: linear-gradient(180deg, #3aa4ff 0%, var(--blue) 55%, #0077e0 100%); border-color: #3aa4ff; box-shadow: var(--spec), 0 4px 0 #00509c; }
+.btn.versus:active { box-shadow: var(--spec), 0 1px 0 #00509c; }
+.btn.big { box-shadow: var(--spec), 0 5px 0 #a3132f, 0 10px 24px #ff2a5540; }
+.btn.big:active { box-shadow: var(--spec), 0 2px 0 #a3132f; }
+.btn.big .b-main { font-weight: 700; font-size: 24px; }
+.btn.big .b-sub { font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif; }
+.seg button.on { background: linear-gradient(180deg, #3aa4ff 0%, var(--blue) 60%); border-color: #3aa4ff; box-shadow: var(--spec), 0 4px 0 #00509c; }
+.btn.danger { background: rgb(255 42 85 / 0.16); box-shadow: var(--spec), 0 4px 0 #4a0f22; }
+
+.chip { font-family: var(--display); font-weight: 500; border-color: var(--line); }
+.chip.on { background: rgb(79 140 255 / 0.2); box-shadow: var(--spec); }
+.me-chip { background: #15112a; border-color: var(--line); box-shadow: var(--spec); }
+.iconbar { border-top-color: var(--line); }
+.iconbar button { font-family: var(--display); font-weight: 600; }
+.toon-card { background: rgb(255 255 255 / 0.04); border-color: var(--line); box-shadow: var(--spec); }
+#tip { background: rgb(28 23 46 / 0.86); border-color: rgb(255 255 255 / 0.12); }

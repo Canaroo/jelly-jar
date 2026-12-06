@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { T } from '../tuning';
 import { easeOutBack } from './jelly';
+import { DISPLAY_FONT } from './theme';
 
 interface Droplet {
   x: number;
@@ -241,7 +242,7 @@ export class Fx {
     const t = new Text({
       text,
       style: {
-        fontFamily: 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif',
+        fontFamily: DISPLAY_FONT,
         fontWeight: '900',
         fontSize: size * T.popupSize,
         fill: color,
@@ -269,7 +270,7 @@ export class Fx {
       const t = new Text({
         text: ch,
         style: {
-          fontFamily: 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif',
+          fontFamily: DISPLAY_FONT,
           fontWeight: '900',
           fontSize: size * T.popupSize,
           fill: colors[i % colors.length],
