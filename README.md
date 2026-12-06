@@ -185,7 +185,8 @@ Solo play still works there.
 - **Rooms:** 4-letter codes with no I or O. The QR code links straight into the room.
   "Rooms nearby" lists open rooms on the same network.
 - **Handicaps:** each player picks their own level (1–21) and speed. Both get the same Drop sequence.
-  The host picks best of 3 or best of 5.
+  The host picks best of 3, 5 or (since 1.19) 7 (first to 2, 3 or 4 wins); the server falls back to best of 3 for any other value (`toBestOf` in [protocol](packages/protocol/src/index.ts)).
+- **Who sent it** (since 1.19): when garbage is on its way to you, a shooting star with a rainbow tail zips across the top of your jar towing a "from Dad" name tag, pauses a beat mid-jar so you can read it, then zooms off (about 1.7 s, with a quick sparkly "wheee"). It's one thin, see-through lane over the top of the jar; if several attacks arrive at once they stack in up to three lanes. The garbage telegraph and landing are unchanged. Uses the `from` the server already sends with each attack.
 - **Rounds:** the first player to empty their jar wins the round, and an overflow hands the round to the other player.
   After 3 minutes, overtime lifts both players to at least Hi speed.
 - **Attacks:** clearing 2+ lines in one Drop sends that many garbage segments, using the existing rules.

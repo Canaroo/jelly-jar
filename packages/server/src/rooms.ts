@@ -7,6 +7,7 @@ import {
   COUNTDOWN_MS,
   MAX_LEVEL_VERSUS,
   MAX_PLAYERS,
+  toBestOf,
   OVERTIME_MS,
   PROTOCOL_VERSION,
   ROOM_CODE_LENGTH,
@@ -108,7 +109,7 @@ export class Referee {
         if (this.rooms.size >= MAX_ROOMS) return conn.send({ t: 'error', code: 'full', message: 'The server is busy. Try again soon.' });
         const code = this.newCode();
         const room: Room = {
-          state: { code, phase: 'lobby', settings: { bestOf: msg.bestOf === 5 ? 5 : 3, maxPlayers: MAX_PLAYERS }, players: [], round: 0 },
+          state: { code, phase: 'lobby', settings: { bestOf: toBestOf(msg.bestOf), maxPlayers: MAX_PLAYERS }, players: [], round: 0 },
           players: [],
           hostIp: conn.ip,
           timers: [],
@@ -152,7 +153,7 @@ export class Referee {
       case 'settings': {
         if (!p.host) return conn.send({ t: 'error', code: 'not_host', message: 'Only the host can change that.' });
         if (room.state.phase !== 'lobby') return;
-        room.state.settings.bestOf = msg.bestOf === 5 ? 5 : 3;
+        room.state.settings.bestOf = toBestOf(msg.bestOf);
         room.players.forEach((q) => (q.ready = false)); // everyone re-confirms new terms
         return this.broadcast(room);
       }

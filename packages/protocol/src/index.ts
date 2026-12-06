@@ -35,8 +35,14 @@ export interface PlayerInfo {
   out: boolean;
 }
 
+/** Match length the host picks: best of 3, 5 or (since 1.19) 7 rounds. */
+export type BestOf = 3 | 5 | 7;
+export const BEST_OF: readonly BestOf[] = [3, 5, 7];
+/** Anything else (an old client, a bad value) falls back to best of 3. */
+export const toBestOf = (n: unknown): BestOf => (BEST_OF.includes(n as BestOf) ? (n as BestOf) : 3);
+
 export interface RoomSettings {
-  bestOf: 3 | 5;
+  bestOf: BestOf;
   maxPlayers: number;
 }
 
@@ -68,11 +74,11 @@ export interface AttackMsg {
 
 export type ClientMsg =
   | { t: 'hello'; v: number; name: string; rejoin?: { code: string; id: string; token: string } }
-  | { t: 'create'; bestOf?: 3 | 5 }
+  | { t: 'create'; bestOf?: BestOf }
   | { t: 'join'; code: string }
   | { t: 'list' }
   | { t: 'set'; name?: string; level?: number; speed?: Speed; ready?: boolean }
-  | { t: 'settings'; bestOf: 3 | 5 }
+  | { t: 'settings'; bestOf: BestOf }
   | { t: 'board'; b: string; jellies: number; danger: boolean }
   | { t: 'attack'; colors: number[]; columns: number[] }
   | { t: 'result'; outcome: 'cleared' | 'toppedOut' }

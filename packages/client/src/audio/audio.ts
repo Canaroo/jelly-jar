@@ -676,6 +676,15 @@ export class AudioEngine {
     this.marimba(72 + this.baseKey, t + 0.24, 0.45, this.sfxBus);
   }
 
+  /** Who-sent-it shooting star: a quick sparkly "wheee" that zips upward. */
+  shootingStar(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.osc('sine', 900, t, 0.06, 0.3, this.sfxBus, { attack: 0.02, freqEnd: 2400 });
+    this.noise(t, 0.35, 0.03, 'bandpass', 3000, this.sfxBus, 9000);
+    [0, 1, 2].forEach((i) => this.bell(96 + this.baseKey + i * 4, t + 0.12 + i * 0.06, 0.25, this.sfxBus, 0.25));
+  }
+
   /** Back-compat: "intense" is just high heat. */
   setIntense(on: boolean): void {
     this.setTension(on ? 0.8 : 0, false, false);

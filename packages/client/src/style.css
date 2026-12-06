@@ -999,6 +999,72 @@ details.server .join-row { margin-top: 4px; }
 #toast.hidden { display: none; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: opacity 200ms; } }
 
+/* versus: who sent that garbage? A shooting star with a rainbow tail zips across the top of
+   your jar towing the sender's name, pauses a beat mid-jar so you can read it, then zooms off.
+   Thin (one ~30px lane, up to 3 stacked if several arrive at once) and see-through, so it never
+   hides the board for long. */
+#blame {
+  position: absolute;
+  z-index: 4;
+  height: 112px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.star-flight {
+  position: absolute;
+  left: 0;
+  top: calc(8px + var(--lane, 0) * 36px);
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  animation: sf-fly 1.7s cubic-bezier(0.25, 0.8, 0.35, 1) forwards;
+}
+.sf-trail {
+  width: 64px;
+  height: 12px;
+  margin-right: -6px;
+  border-radius: 6px;
+  background: linear-gradient(#ff4f6d, #ff9a3c, #ffe14d, #5fe07a, #4fb3ff, #a77bff);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%);
+  mask-image: linear-gradient(to right, transparent, #000 85%);
+  opacity: 0.9;
+}
+.sf-tag {
+  font-weight: 800;
+  font-size: 14px;
+  color: #241a3a;
+  background: rgb(255 255 255 / 0.92);
+  padding: 6px 10px 6px 12px;
+  border-radius: 999px;
+  max-width: 50vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.sf-tag small { font-weight: 700; font-size: 11px; opacity: 0.6; margin-right: 4px; }
+.sf-star {
+  width: 26px;
+  height: 26px;
+  margin-left: -4px;
+  background: radial-gradient(circle at 45% 40%, #fff7c2, #ffd34d 45%, #ffb300);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  filter: drop-shadow(0 0 6px rgb(255 220 90 / 0.9));
+  animation: sf-spin 0.6s linear infinite;
+}
+@keyframes sf-fly {
+  0% { transform: translateX(-100%); opacity: 0; }
+  8% { opacity: 1; }
+  32% { transform: translateX(calc(var(--w) / 2 - 50%)); }
+  68% { transform: translateX(calc(var(--w) / 2 - 50% + 10px)); opacity: 1; }
+  100% { transform: translateX(var(--w)); opacity: 0.6; }
+}
+@keyframes sf-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .star-flight { animation: sf-fade 1.6s ease forwards; transform: translateX(calc(var(--w) / 2 - 50%)); }
+  .sf-star { animation: none; }
+  @keyframes sf-fade { 0%, 100% { opacity: 0; } 15%, 80% { opacity: 1; } }
+}
+
 /* versus: another player emptied their jar. A gold flash with spinning rays and a big slam-in
    banner over your screen, while your own jar greys out underneath. */
 #winburst {

@@ -3,7 +3,7 @@
  * and the between-round and end-of-match cards. Pure UI: main.ts owns the connection and the game.
  */
 import qrcode from 'qrcode-generator';
-import { MAX_LEVEL_VERSUS, ROOM_CODE_LENGTH, normalizeCode, winsNeeded, type PlayerInfo, type RoomState, type RoomSummary, type Speed } from '@jelly/protocol';
+import { MAX_LEVEL_VERSUS, ROOM_CODE_LENGTH, normalizeCode, toBestOf, winsNeeded, type BestOf, type PlayerInfo, type RoomState, type RoomSummary, type Speed } from '@jelly/protocol';
 import { NATIVE, webBase } from '../net/net';
 import { panel, show } from './screens';
 import { stageInfo } from './stages';
@@ -131,7 +131,7 @@ export function setLobbyError(msg: string): void {
 
 export interface RoomActions {
   set(p: { level?: number; speed?: Speed; ready?: boolean }): void;
-  bestOf(n: 3 | 5): void;
+  bestOf(n: BestOf): void;
   leave(): void;
 }
 
@@ -175,8 +175,8 @@ function buildRoom(room: RoomState, myId: string): void {
     </div>
     <div class="field">
       <label><span>Match</span><span id="rm-bo-note" class="muted"></span></label>
-      <div class="seg two" id="rm-bo">
-        <button data-v="3">Best of 3</button><button data-v="5">Best of 5</button>
+      <div class="seg" id="rm-bo">
+        <button data-v="3">Best of 3</button><button data-v="5">Best of 5</button><button data-v="7">Best of 7</button>
       </div>
     </div>
     <div class="vs-error" id="vs-error"></div>
@@ -192,7 +192,7 @@ function buildRoom(room: RoomState, myId: string): void {
     b.addEventListener('click', () => roomActions?.set({ speed: b.dataset.v as Speed })),
   );
   panel.querySelectorAll<HTMLButtonElement>('#rm-bo button').forEach((b) =>
-    b.addEventListener('click', () => roomActions?.bestOf(Number(b.dataset.v) as 3 | 5)),
+    b.addEventListener('click', () => roomActions?.bestOf(toBestOf(Number(b.dataset.v)))),
   );
   panel.querySelector('#rm-ready')!.addEventListener('click', () => {
     const ready = panel.querySelector('#rm-ready')!.classList.contains('on');

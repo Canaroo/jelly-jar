@@ -1,6 +1,6 @@
 import { Application } from 'pixi.js';
 import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, VISIBLE_H, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
-import { encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
+import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { toast } from './ui/toast';
@@ -19,7 +19,7 @@ import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, type Settings } from './ui/screens';
-import { addScore, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
+import { addScore, displayName, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -78,6 +78,13 @@ const placeOverlays = () => {
     btn.style.width = btn.style.height = `${size}px`;
     btn.style.left = `${arena.offsetLeft + jar.x + w - size - 6}px`;
     btn.style.top = `${arena.offsetTop + jar.y + 6}px`;
+  }
+  // who-sent-it shooting stars: across the top of the jar
+  const bl = document.getElementById('blame');
+  if (bl) {
+    bl.style.left = `${arena.offsetLeft + jar.x}px`;
+    bl.style.top = `${arena.offsetTop + jar.y}px`;
+    bl.style.width = `${jar.jarSize.w}px`;
   }
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');
@@ -153,12 +160,33 @@ const keyboard = new Keyboard((code) => {
   if (code === 'KeyG') sendTestGarbage();
 });
 
+/** A shooting star tows the sender's name across the top of your jar: "from Dad". */
+const blameEl = document.getElementById('blame')!;
+function blame(name: string): void {
+  const lanes = new Set([...blameEl.children].map((c) => Number((c as HTMLElement).dataset.lane)));
+  const lane = [0, 1, 2].find((l) => !lanes.has(l));
+  if (lane === undefined) return; // three already in the air: the telegraph still shows the drop
+  const el = document.createElement('div');
+  el.className = 'star-flight';
+  el.dataset.lane = String(lane);
+  el.style.setProperty('--lane', String(lane));
+  el.style.setProperty('--w', `${blameEl.clientWidth}px`);
+  el.innerHTML = '<span class="sf-trail"></span><span class="sf-tag"><small>from</small><b></b></span><span class="sf-star"></span>';
+  el.querySelector('b')!.textContent = displayName(name);
+  el.addEventListener('animationend', (e) => {
+    if (e.target === el) el.remove();
+  });
+  blameEl.appendChild(el);
+  audio.shootingStar();
+}
+
 /** Debug: simulate an incoming 2–4 segment attack to see/hear the telegraph and landing. */
 function sendTestGarbage(): void {
   if (!game || paused) return;
   const n = 2 + debugRng.int(3);
   const cols = [...Array(W).keys()].sort(() => debugRng.next() - 0.5).slice(0, n).sort((a, b) => a - b);
   game.receiveGarbage({ colors: cols.map(() => debugRng.int(3) as Color), columns: cols });
+  blame(['Dad', 'Nicole', 'Grandma Jo'][debugRng.int(3)]);
   audio.garbageWarn();
   haptic('garbageWarn');
 }
@@ -963,6 +991,7 @@ function onNet(m: ServerMsg): void {
     case 'garbage':
       if (!game || paused) return;
       game.receiveGarbage({ colors: m.colors as Color[], columns: m.columns });
+      blame(room?.players.find((p) => p.id === m.from)?.name ?? '');
       audio.garbageWarn();
       haptic('garbageWarn');
       return;
@@ -1021,7 +1050,7 @@ function onRoom(r: RoomState): void {
   }
   const actions = {
     set: (p: { level?: number; speed?: 'low' | 'med' | 'hi'; ready?: boolean }) => net.send({ t: 'set', ...p }),
-    bestOf: (n: 3 | 5) => net.send({ t: 'settings', bestOf: n }),
+    bestOf: (n: BestOf) => net.send({ t: 'settings', bestOf: n }),
     leave: leaveVersus,
   };
   switch (r.phase) {

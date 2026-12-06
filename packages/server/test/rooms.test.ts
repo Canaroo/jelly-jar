@@ -70,7 +70,7 @@ class FakeClient implements Conn {
   }
 }
 
-function duel(bestOf: 3 | 5 = 3) {
+function duel(bestOf: 3 | 5 | 7 = 3) {
   const clock = new FakeClock();
   let r = 0.123;
   const ref = new Referee(clock, () => (r = (r * 9301 + 0.49297) % 1));
@@ -88,6 +88,13 @@ function readyUp(a: FakeClient, b: FakeClient) {
 }
 
 describe('rooms', () => {
+  it('lets the host pick best of 7, and falls back to 3 for anything else', () => {
+    const { a, b } = duel(7);
+    expect(b.room.settings.bestOf).toBe(7);
+    a.say({ t: 'settings', bestOf: 9 as never });
+    expect(b.room.settings.bestOf).toBe(3);
+  });
+
   it('creates a 4-letter room and lets a second player join', () => {
     const { a, b, code } = duel();
     expect(code).toMatch(/^[A-HJ-NP-Z]{4}$/);
