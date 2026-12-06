@@ -3,7 +3,7 @@ import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, VISIBLE_H, W, dropCells, type 
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
-import { toast } from './ui/toast';
+import { hideTip, placeTip, tip } from './ui/tip';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -86,20 +86,25 @@ const placeOverlays = () => {
     bl.style.top = `${arena.offsetTop + jar.y}px`;
     bl.style.width = `${jar.jarSize.w}px`;
   }
+  // in-game tips: inside the jar, below the corner buttons, where the stack rarely reaches early on
+  placeTip(arena.offsetLeft + jar.x + 10, arena.offsetTop + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');
   if (rb) {
-    const rs = Math.round(Math.min(52, Math.max(40, jar.cell * 1.1)));
+    const rs = Math.round(Math.min(52, Math.max(44, jar.cell * 1.1)));
     rb.style.width = rb.style.height = `${rs}px`;
     rb.style.left = `${arena.offsetLeft + jar.x + 6}px`;
     rb.style.top = `${arena.offsetTop + jar.y + 6}px`;
   }
+  cornerSpan = { cols: Math.ceil((6 + 56) / jar.cell), rows: Math.ceil((6 + 56) / jar.cell) };
 };
+/** How many columns/rows (from each top corner) the corner buttons sit over. */
+let cornerSpan = { cols: 2, rows: 2 };
 /** Shrinks the strip's level/score text until it fits its box (long scores, big phone font settings). */
 function fitHud(): void {
   if (!document.body.classList.contains('topbar')) return;
   // room for the numbers: the box minus its left padding and the ❚❚ corner
-  const room = hudEl.clientWidth - 10 - 18;
+  const room = hudEl.clientWidth - 10 - 34;
   const tooBig = () =>
     hud.level.scrollWidth > room || hud.score.scrollWidth > room || hudEl.scrollHeight > hudEl.clientHeight + 1;
   let size = 14;
@@ -321,7 +326,7 @@ function controlsHint(): boolean {
   } catch {
     return false;
   }
-  toast('Touch and drag to move · tap to rotate · hold ⤓ to drop', 6);
+  tip('Touch and drag to move · tap to rotate · hold ⤓ to drop', 8);
   return true;
 }
 
@@ -330,7 +335,7 @@ function musicHint(after: number): void {
   if (seen('jellyjar.hint.fever')) return;
   const shownFor = game;
   setTimeout(() => {
-    if (game === shownFor && !paused) toast('New: Fever music! Switch it under Music style in Settings, or on the pause screen', 6);
+    if (game === shownFor && !paused) tip('New: Fever music! Switch it under Music style in Settings, or on the pause screen', 7);
   }, after * 1000);
 }
 
@@ -399,6 +404,7 @@ function startLevel(level: number): void {
 }
 
 function toMenu(): void {
+  hideTip();
   roundOnScreen = false;
   clearBeaten();
   paused = true;
@@ -431,6 +437,7 @@ function togglePause(): void {
     paused = true;
     setInputEnabled(false);
     audio.suspend();
+    hideTip();
     showPause(settings, resume, quitLevel, applySettings);
   }
 }
@@ -670,15 +677,31 @@ rushBtn.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   if (!game || paused || rushBtn.classList.contains('hidden')) return;
   if (game.rushReady) rushPending = true;
-  else if (!game.rushing) toast('Pop Jellies and make chains to fill the Sugar Rush meter', 3);
+  else if (!game.rushing) tip('Pop Jellies and make chains to fill the Sugar Rush meter', 3);
 });
 rushBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/** A corner button fades right down when Jellies or Drops are under it, so the stack stays readable. */
+function fadeCornerButtons(): void {
+  const g = game;
+  const under = (fromLeft: boolean): boolean => {
+    if (!g) return false;
+    const { cols, rows } = cornerSpan;
+    const x0 = fromLeft ? 0 : W - cols;
+    const y0 = VISIBLE_H - rows - 1; // a row of margin below the button
+    for (let x = x0; x < x0 + cols; x++) for (let y = y0; y < VISIBLE_H; y++) if (g.board.get(x, y)) return true;
+    if (g.active) for (const c of dropCells(g.active)) if (c.y >= y0 && c.y < VISIBLE_H && c.x >= x0 && c.x < x0 + cols) return true;
+    return false;
+  };
+  rushBtn.classList.toggle('under', under(true));
+  dropBtn.classList.toggle('under', under(false));
+}
 
 /** The first time the meter starts filling, point it out. */
 function rushFirstFill(g: Game): void {
   if (g.rushEnabled && g.rushMeter > 0 && !g.rushReady && !rushHinted) {
     rushHinted = true;
-    if (!seen('jellyjar.hint.rush')) toast('Your pops are filling the Sugar Rush meter (top left). Fill it up!', 5);
+    if (!seen('jellyjar.hint.rush')) tip('Your pops are filling the Sugar Rush meter (top left). Fill it up!', 5);
   }
 }
 let rushHinted = false;
@@ -751,6 +774,7 @@ app.ticker.add((ticker) => {
   if (mode === 'versus' && game && room?.phase === 'playing') sendSnapshot(game);
   updateDropButton(inIntro);
   updateRushButton(inIntro);
+  fadeCornerButtons();
 
   // keep rendering after win/lose so the celebration / grins play out
   if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing });

@@ -177,11 +177,23 @@ body.topbar #pause-btn {
   border-radius: 12px;
   background: transparent;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
-  padding: 6px 8px;
+  padding: 5px;
+}
+/* the whole card pauses; the pill makes that visible */
+body.topbar #pause-btn .pz {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  color: var(--text);
+  letter-spacing: -1px;
 }
 
 body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
@@ -307,6 +319,8 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   transition: opacity 160ms, transform 120ms, border-color 160ms;
 }
 #rushbtn.hidden { opacity: 0; pointer-events: none; transform: scale(0.8); }
+/* a 6px larger touch target than the drawn circle */
+#rushbtn::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
 #rushbtn .rush-fill {
   position: absolute;
   inset: 0;
@@ -350,6 +364,10 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 #rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 1.8s ease-in-out infinite, rushglow 1.8s ease-in-out infinite; }
 #rushbtn.ready .rush-fill { opacity: 0.9; }
 #rushbtn.ready .rush-icon { opacity: 1; }
+/* Jellies or a Drop underneath: see through it (still tappable) */
+#rushbtn.under:not(.hidden) { opacity: 0.3; }
+#rushbtn.ready.under:not(.hidden) { opacity: 0.6; }
+#dropbtn.under:not(.hidden) { opacity: 0.3; }
 #rushbtn.ready .rush-tag { opacity: 1; }
 @keyframes rushready {
   0%, 100% { transform: scale(1); box-shadow: 0 0 6px 2px rgb(255 122 217 / 0.55), 0 0 0 0 rgb(255 122 217 / 0.8); }
@@ -578,11 +596,13 @@ body.buttons #touchzone { display: flex; }
   font-size: 13px;
 }
 
+/* ON reads at a glance: a tick, a blue tint and a brighter border; OFF stays an outline */
 .chip.on {
-  background: #22304f;
+  background: rgb(79 140 255 / 0.22);
   color: var(--text);
-  border-color: #3b4f7a;
+  border: 1.5px solid #4f8cff;
 }
+.chip.on::before { content: '✓'; margin-right: 6px; font-weight: 900; color: #9fc4ff; }
 
 .bump {
   animation: bump 420ms ease-out;
@@ -669,9 +689,9 @@ body.buttons #touchzone { display: flex; }
 .iconbar button:active { transform: scale(1.12, 0.86); color: var(--text); transition-duration: 70ms; }
 .iconbar svg, .icon-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-.sheet-head { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; margin: -6px -6px 16px; }
+.sheet-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: -6px -6px 16px; }
 .sheet-head h2 { margin: 0; font-size: 20px; font-weight: 900; }
-.icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 0; background: none; color: var(--muted); }
+.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; border: 0; background: none; color: var(--muted); }
 .icon-btn:active { background: #ffffff10; color: var(--text); }
 .panel .note { font-size: 12px; margin: 4px 0 14px; }
 .panel .note svg { width: 14px; height: 14px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 2; }
@@ -875,7 +895,11 @@ body.versus.topbar #hud .stat { display: none; }
 
 .room-top { display: flex; gap: 14px; align-items: center; justify-content: space-between; text-align: left; margin-bottom: 14px; }
 .room-label { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.room-code { display: flex; gap: 5px; margin: 6px 0; }
+.room-code { position: relative; display: flex; gap: 5px; margin: 6px 0; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.room-code:active span { transform: translateY(2px); }
+.room-code .copied { position: absolute; left: 0; top: calc(100% + 2px); font-style: normal; font-size: 12px; font-weight: 800; color: var(--yellow); white-space: nowrap; opacity: 0; pointer-events: none; }
+.room-code .copied.show { animation: copied 1.8s ease-out; }
+@keyframes copied { 0% { opacity: 0; transform: translateY(-4px); } 12%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .room-code span {
   width: 38px;
   height: 46px;
@@ -888,7 +912,12 @@ body.versus.topbar #hud .stat { display: none; }
   font-size: 26px;
   font-weight: 900;
 }
-.room-hint { font-size: 12px; color: var(--muted); }
+.room-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+/* level slider with −/+ for exact handicaps */
+.stepper { display: grid; grid-template-columns: 40px 1fr 40px; gap: 10px; align-items: center; }
+.stepper .step { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: #1e2840; color: var(--text); font: inherit; font-size: 22px; font-weight: 900; line-height: 1; }
+.stepper .step:active { transform: translateY(1px); background: #26335a; }
+.stepper .step:disabled { opacity: 0.4; }
 .qr { flex: none; width: 104px; height: 104px; border-radius: 12px; background: #fff; padding: 4px; display: block; }
 .qr svg { width: 100%; height: 100%; display: block; }
 
@@ -998,6 +1027,32 @@ details.server .join-row { margin-top: 4px; }
 #toast.out { transform: translate(-50%, -140%); opacity: 0; }
 #toast.hidden { display: none; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: opacity 200ms; } }
+
+/* in-game tips: a glass card inside the jar (placed by placeTip), gone on the first touch */
+#tip {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgb(14 20 36 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(4px);
+  color: var(--text);
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.96);
+  opacity: 0;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms;
+}
+#tip.in { transform: none; opacity: 1; }
+#tip.out { transform: translateY(-6px) scale(0.97); opacity: 0; }
+#tip.hidden { display: none; }
+@media (prefers-reduced-motion: reduce) { #tip { transition: opacity 200ms; transform: none; } }
 
 /* versus: who sent that garbage? A shooting star with a rainbow tail zips across the top of
    your jar towing the sender's name, pauses a beat mid-jar so you can read it, then zooms off.

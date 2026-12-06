@@ -58,11 +58,24 @@ export class Trio extends Container {
       this.panelH = rowH;
       this.size = Math.min(slotW * 0.56, rowH * 0.74);
       this.title.visible = false;
+      // a narrow strip (versus) shrinks Jelly and number together so each pair stays inside its third
+      let fsRow = Math.max(12, cell * 0.55);
+      const fitW = slotW * 0.94 - 4;
+      if (this.size + fsRow * 1.15 > fitW) {
+        const k = fitW / (this.size + fsRow * 1.15);
+        this.size *= k;
+        fsRow = Math.max(10, fsRow * k);
+      }
       this.slots.forEach((s, i) => {
         const sx = x0 + i * slotW;
-        this.pos[i] = { px: sx + slotW * 0.36 - this.size / 2, py: y0 + (rowH - this.size) / 2 - rowH * 0.02 };
-        s.label.style.fontSize = Math.max(12, cell * 0.55);
-        s.label.position.set(sx + slotW * 0.82, y0 + rowH / 2);
+        // each Jelly and its count read as one pair: 4px apart, the pair centered in its third (wide gaps between pairs)
+        const fs = fsRow;
+        const groupW = this.size + 4 + fs * 1.15;
+        const gx = sx + (slotW - groupW) / 2;
+        this.pos[i] = { px: gx, py: y0 + (rowH - this.size) / 2 - rowH * 0.02 };
+        s.label.style.fontSize = fs;
+        s.label.anchor.set(0, 0.5);
+        s.label.position.set(gx + this.size + 4, y0 + rowH / 2);
       });
       return;
     }
@@ -77,6 +90,7 @@ export class Trio extends Container {
     this.title.position.set(x0 + w / 2, y0 + cell * 0.18);
     this.slots.forEach((s, i) => {
       s.label.style.fontSize = Math.max(11, cell * 0.5);
+      s.label.anchor.set(0.5, 0.5);
       s.label.position.set(x0 + w / 2, y0 + cell * 0.55 + i * this.slotH + this.slotH * 0.86);
     });
   }

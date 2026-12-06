@@ -157,15 +157,19 @@ function buildRoom(room: RoomState, myId: string): void {
     <div class="room-top">
       <div>
         <div class="room-label">Room code</div>
-        <div class="room-code">${room.code.split('').map((c) => `<span>${c}</span>`).join('')}</div>
-        <div class="room-hint">Same Wi-Fi? Scan, or type the code. Up to 4 players.</div>
+        <button class="room-code" id="rm-code" aria-label="Share the room link">${room.code.split('').map((c) => `<span>${c}</span>`).join('')}<em id="rm-copied" class="copied" aria-live="polite"></em></button>
+        <div class="room-hint">Friends scan with their phone camera or type the code. Tap the code to share. Up to 4 players.</div>
       </div>
       <a class="qr" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Join link">${qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true })}</a>
     </div>
     <div id="rm-players" class="players"></div>
     <div class="field">
       <label for="rm-lvl"><span>Your level</span><span id="rm-lvl-val">${levelLabel(me?.level ?? 0)}</span></label>
-      <input id="rm-lvl" type="range" min="0" max="${MAX_LEVEL_VERSUS}" value="${me?.level ?? 0}" />
+      <div class="stepper">
+        <button class="step" id="rm-lvl-dn" aria-label="Lower level">−</button>
+        <input id="rm-lvl" type="range" min="0" max="${MAX_LEVEL_VERSUS}" value="${me?.level ?? 0}" />
+        <button class="step" id="rm-lvl-up" aria-label="Raise level">+</button>
+      </div>
     </div>
     <div class="field">
       <label><span>Your speed</span></label>
@@ -188,6 +192,23 @@ function buildRoom(room: RoomState, myId: string): void {
     panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(Number(lvl.value));
   });
   lvl.addEventListener('change', () => roomActions?.set({ level: Number(lvl.value) }));
+  // −/+ for dialing in an exact handicap without fiddling with the slider
+  const step = (d: number) => {
+    const v = Math.max(0, Math.min(MAX_LEVEL_VERSUS, Number(lvl.value) + d));
+    if (v === Number(lvl.value)) return;
+    lvl.value = String(v);
+    panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(v);
+    roomActions?.set({ level: v });
+  };
+  panel.querySelector('#rm-lvl-dn')!.addEventListener('click', () => step(-1));
+  panel.querySelector('#rm-lvl-up')!.addEventListener('click', () => step(1));
+  // the code and the QR both share the join link (share sheet on phones, else copy it)
+  const share = (e: Event) => {
+    e.preventDefault();
+    void shareRoom(room.code, url);
+  };
+  panel.querySelector('#rm-code')!.addEventListener('click', share);
+  panel.querySelector('.qr')!.addEventListener('click', share);
   panel.querySelectorAll<HTMLButtonElement>('#rm-speed button').forEach((b) =>
     b.addEventListener('click', () => roomActions?.set({ speed: b.dataset.v as Speed })),
   );
@@ -199,6 +220,30 @@ function buildRoom(room: RoomState, myId: string): void {
     roomActions?.set({ ready: !ready });
   });
   panel.querySelector('#rm-leave')!.addEventListener('click', () => roomActions?.leave());
+}
+
+async function shareRoom(code: string, url: string): Promise<void> {
+  const text = `Join my Jelly Jar room: ${code}`;
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ title: 'Jelly Jar', text, url });
+      return;
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return; // closed the share sheet
+    }
+  }
+  const note = panel.querySelector<HTMLElement>('#rm-copied');
+  try {
+    await navigator.clipboard.writeText(url);
+    if (note) note.textContent = 'Link copied!';
+  } catch {
+    if (note) note.textContent = code; // nothing to copy to: at least it's readable
+  }
+  if (note) {
+    note.classList.remove('show');
+    void note.offsetWidth;
+    note.classList.add('show');
+  }
 }
 
 function playerRow(p: PlayerInfo, myId: string): string {
@@ -230,6 +275,8 @@ function patchRoom(room: RoomState, myId: string): void {
     panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(me.level);
   }
   lvl.disabled = me.ready;
+  panel.querySelector<HTMLButtonElement>('#rm-lvl-dn')!.disabled = me.ready || me.level <= 0;
+  panel.querySelector<HTMLButtonElement>('#rm-lvl-up')!.disabled = me.ready || me.level >= MAX_LEVEL_VERSUS;
   panel.querySelectorAll<HTMLButtonElement>('#rm-speed button').forEach((b) => {
     b.classList.toggle('on', b.dataset.v === me.speed);
     b.disabled = me.ready;

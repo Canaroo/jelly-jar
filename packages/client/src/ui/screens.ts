@@ -250,6 +250,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         <p class="note">Every run starts at Level 1 and lasts until the jar overflows.${run ? ` Your saved run (Level ${run.level + 1}) will be replaced.` : ''}</p>
         <button class="btn primary" id="start">Start</button>
+        <button class="btn" data-go="home">Back</button>
       `);
       panel.querySelectorAll<HTMLButtonElement>('#speed button').forEach((b) =>
         b.addEventListener('click', () => {

@@ -21,13 +21,14 @@
     <div id="mood" aria-hidden="true"></div>
     <div id="app">
       <header id="hud">
-        <button id="pause-btn" aria-label="Pause">❚❚</button>
+        <button id="pause-btn" aria-label="Pause"><span class="pz">❚❚</span></button>
         <div class="stat"><span class="label">Level</span><span id="hud-level">0</span></div>
         <div class="stat"><span class="label">Score</span><span id="hud-score">0</span></div>
         <div class="stat stat-jellies"><span class="label">Jellies</span><span id="hud-jellies">0</span></div>
       </header>
       <main id="arena"></main>
       <div id="toast" class="hidden" role="status" aria-live="polite"></div>
+      <div id="tip" class="hidden" role="status" aria-live="polite"></div>
       <div id="specbadge" class="hidden" role="status">You're out · watching the others</div>
       <div id="netbadge" class="hidden" role="status">Reconnecting…</div>
       <div id="stagecard" class="hidden" role="status" aria-live="polite"></div>

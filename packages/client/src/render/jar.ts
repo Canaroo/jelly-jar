@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, VISIBLE_H, W, dropCells, type Color, type Game, type GameEvent, type Pos } from '@jelly/core';
+import { DANGER_ROW, RUSH_FRAMES, SPAWN_X, VISIBLE_H, W, dropCells, type Color, type Game, type GameEvent, type Pos } from '@jelly/core';
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
@@ -578,6 +578,27 @@ export class JarView extends Container {
       const pulse = 0.5 + 0.5 * Math.sin(t * 10);
       tg.roundRect(-6, -6, jarW + 12, c * 4, 18).fill({ color: DANGER, alpha: 0.06 + 0.06 * pulse });
     }
+    // jar mouth: a run is lost only when the two spawn columns are blocked, so warn right there.
+    // Amber from 11 high, pulsing red as it nears the top.
+    let mouthTop = 0;
+    for (const x of [SPAWN_X, SPAWN_X + 1]) for (let y = VISIBLE_H - 1; y >= mouthTop; y--) if (game.board.get(x, y)) { mouthTop = y + 1; break; }
+    const risk = Math.max(0, Math.min(1, (mouthTop - 10) / (VISIBLE_H - 1 - 10)));
+    if (risk > 0 && game.phase !== 'lost' && game.phase !== 'won') {
+      const p = 0.5 + 0.5 * Math.sin(t * (6 + 8 * risk));
+      const col = mix(0xffb020, DANGER, risk);
+      const mx = SPAWN_X * c;
+      for (let i = 0; i < 4; i++) {
+        tg.roundRect(mx - 2, -6, c * 2 + 4, c * (1.2 + i * 0.7), 10).fill({ color: col, alpha: (0.05 + 0.1 * risk * p) * (1 - i * 0.2) });
+      }
+    }
+    // Sugar Rush: time left drains down the left wall
+    if (game.rushing) {
+      const k = game.rushFrames / RUSH_FRAMES;
+      const left = game.rushFrames / 60;
+      const blink = left < 3 ? 0.55 + 0.45 * Math.sin(t * 18) : 1;
+      tg.roundRect(3, 6, 6, jarH - 12, 3).fill({ color: 0x000000, alpha: 0.25 });
+      tg.roundRect(3, 6 + (jarH - 12) * (1 - k), 6, (jarH - 12) * k, 3).fill({ color: mix(0xffd34d, 0xff7ad9, 0.5 + 0.5 * Math.sin(t * 3)), alpha: 0.9 * blink });
+    }
 
     this.fx.update(dt, c, danger ? 1 : 0);
 
@@ -1141,6 +1162,8 @@ export class JarView extends Container {
       fx.roundRect(-9, -9, jarW + 18, jarH + 18, 21).stroke({ width: 6, color: 0xff7ad9, alpha: 0.85 * blink });
       fx.stroke({ width: 6, color: 0xffffff, alpha: 0.9 * blink, cap: 'round' });
       fx.roundRect(-16, -16, jarW + 32, jarH + 32, 26).stroke({ width: 10, color: 0xff7ad9, alpha: 0.18 * blink });
+      // and a soft gold halo breathing outside it
+      fx.roundRect(-24, -24, jarW + 48, jarH + 48, 32).stroke({ width: 10, color: 0xffd34d, alpha: (0.08 + 0.06 * Math.sin(t * 3)) * blink });
       if (t - this.rushSparkAt > 0.12) {
         this.rushSparkAt = t;
         this.fx.burst(Math.random() * jarW, Math.random() * jarH, Math.random() < 0.5 ? 0xff9fe0 : 0xffffff, c, 2, 0.6);

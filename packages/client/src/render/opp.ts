@@ -144,7 +144,7 @@ export class OppView extends Container {
     const footH = countFs * 1.2;
     const cs = tall
       ? Math.floor(Math.min((h - pad * 2 - textH - footH) / BOARD_VISIBLE_H, (w - pad * 2) / BOARD_W) * 10) / 10
-      : Math.floor(Math.min((h - pad * 2) / BOARD_VISIBLE_H, (w * 0.48) / BOARD_W) * 10) / 10;
+      : Math.floor(Math.min((h - 6) / BOARD_VISIBLE_H, (w * 0.5) / BOARD_W) * 10) / 10; // as tall as the strip allows (≈40×80 on a phone)
     const gw = cs * BOARD_W;
     const gh = cs * BOARD_VISIBLE_H;
     const gx = tall ? x + (w - gw) / 2 : x + pad;
