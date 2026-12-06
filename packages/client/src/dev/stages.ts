@@ -11,7 +11,7 @@ export interface Stage {
   toon?: ToonKind;
 }
 
-/** Blob in the corner, two Reds beside it: the Drop's Red makes 3 and sets it off. */
+/** Blob in the corner, one Red beside it: the Drop's Red lines up behind it, and with the blob that makes 3. */
 function toonStage(kind: ToonKind, label: string): Stage {
   return {
     label,
@@ -20,16 +20,15 @@ function toonStage(kind: ToonKind, label: string): Stage {
       const b = new Board();
       b.set(0, 0, { kind: 'half', color: 0, link: null, toon: kind });
       jelly(b, 1, 0, R);
-      jelly(b, 2, 0, R);
       jelly(b, 0, 1, B);
       jelly(b, 1, 1, Y);
       half(b, 1, 2, B);
       [5, 6, 7].forEach((x, i) => jelly(b, x, 0, ([B, Y, B] as Color[])[i]));
-      [[6, 5], [2, 6], [7, 7], [0, 4]].forEach(([x, y]) => jelly(b, x, y, R));
+      [[6, 5], [4, 6], [7, 7], [0, 4]].forEach(([x, y]) => jelly(b, x, y, R));
       keepAlive(b);
       return b;
     },
-    active: { x: 3, y: 8, rot: 0, a: R, b: Y },
+    active: { x: 2, y: 8, rot: 0, a: R, b: Y },
     autoDrop: true,
   };
 }

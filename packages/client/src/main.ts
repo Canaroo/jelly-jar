@@ -215,7 +215,9 @@ function tensionOf(g: Game): number {
       }
   const full = Math.max(0, Math.min(1, (top - 6) / (DANGER_ROW - 1 - 6)));
   const left = g.jellies <= 3 ? 0.5 + (3 - g.jellies) * 0.15 : Math.max(0, 1 - g.jellies / Math.max(1, g.startJellies)) * 0.5;
-  return Math.max(full, left);
+  // the music keeps step with the drops: each "Speed up!" lifts it one notch (+5 BPM), up to six
+  const pace = Math.min(1, g.speedStep / 6);
+  return Math.max(full, left, pace);
 }
 
 /** Backdrop, jar accent and music key for a level. Returns whether the theme changed. */

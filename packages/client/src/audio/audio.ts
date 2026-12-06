@@ -10,6 +10,7 @@
  *    player's rhythm. Each stage gives it its own key, lead instrument, chord pulse and kick pattern.
  */
 
+import { FPS, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES } from '@jelly/core';
 import { T } from '../tuning';
 
 const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
@@ -711,32 +712,43 @@ export class AudioEngine {
     const k = this.baseKey;
     const mv = this.musicOn ? T.musicVolume : 0;
     const mg = this.musicBus.gain;
+    // the bang lands when the board pops; the music steps back for the whole show and the held moment after
+    const bang = t + TOON_FIRE_FRAMES / FPS;
+    const d = bang - (t + 0.62); // the power sounds below were timed for a 0.62 s fuse
     mg.cancelScheduledValues(t);
-    mg.setTargetAtTime(mv * 0.4, t, 0.03);
-    mg.setTargetAtTime(mv, t + 1.2, 0.3);
-    // the Jellies: a scatter of frightened "eep!"s, then an awed "ooooh" once it goes off
-    for (let i = 0; i < 5; i++) {
-      const f = 900 + i * 140 + Math.random() * 60;
-      this.osc('sine', f, t + 0.04 + i * 0.05, 0.06, 0.08, this.sfxBus, { freqEnd: f * 1.6 });
+    mg.setTargetAtTime(mv * 0.3, t, 0.05);
+    mg.setTargetAtTime(mv, bang + TOON_AFTER_FRAMES / FPS, 0.35);
+    // the Jellies: waves of frightened "eep!"s, each a little higher, then an awed "ooooh" once it goes off
+    for (let w = 0; w < 3; w++)
+      for (let i = 0; i < 5; i++) {
+        const f = 900 + w * 120 + i * 140 + Math.random() * 60;
+        this.osc('sine', f, t + 0.04 + w * 0.45 + i * 0.05, 0.05 + w * 0.01, 0.08, this.sfxBus, { freqEnd: f * 1.6 });
+      }
+    // a drumroll that tightens and climbs into the bang
+    for (let s = t + 0.35, gap = 0.11, i = 0; s < bang - 0.03; s += gap, gap = Math.max(0.035, gap * 0.93), i++) {
+      const u = (s - t) / (bang - t);
+      this.noise(s, 0.05, 0.03 + 0.06 * u, 'bandpass', 1400 + 1800 * u, this.sfxBus);
+      if (i % 4 === 0) this.osc('sine', 90 + 60 * u, s, 0.05 + 0.08 * u, 0.08, this.sfxBus, { freqEnd: 60 });
     }
-    const oo = t + (kind === 'zap' ? 0.65 : 0.8);
-    [392, 494, 587].forEach((f, i) => this.osc('triangle', f, oo + i * 0.03, 0.05, 0.9, this.sfxBus, { attack: 0.12, freqEnd: f * 0.94 }));
+    this.osc('sine', 300, t + 0.35, 0.05, bang - t - 0.35, this.sfxBus, { attack: 0.5, freqEnd: 900 }); // rising swell
+    const oo = bang + 0.18;
+    [392, 494, 587].forEach((f, i) => this.osc('triangle', f, oo + i * 0.04, 0.06, 1.3, this.sfxBus, { attack: 0.15, freqEnd: f * 0.94 }));
     if (kind === 'boom') {
-      this.noise(t, 0.6, 0.05, 'highpass', 3000, this.sfxBus, 6000); // fuse fizz
-      const b = t + 0.62;
+      this.noise(t + d, 0.6, 0.05, 'highpass', 3000, this.sfxBus, 6000); // fuse fizz
+      const b = t + 0.62 + d;
       this.osc('sine', 120, b, 0.6, 0.7, this.sfxBus, { freqEnd: 35 });
       this.osc('triangle', 220, b, 0.25, 0.35, this.sfxBus, { freqEnd: 60 });
       this.noise(b, 0.8, 0.35, 'lowpass', 1800, this.sfxBus, 200);
     } else if (kind === 'zap') {
-      for (let i = 0; i < 6; i++) this.noise(t + i * 0.07, 0.05, 0.06, 'bandpass', 4000 + i * 600, this.sfxBus);
-      const z = t + 0.5;
+      for (let i = 0; i < 6; i++) this.noise(t + d + i * 0.07, 0.05, 0.06, 'bandpass', 4000 + i * 600, this.sfxBus);
+      const z = t + 0.62 + d;
       this.osc('sawtooth', 1600, z, 0.14, 0.45, this.sfxBus, { freqEnd: 90 });
       this.osc('square', 800, z, 0.07, 0.3, this.sfxBus, { freqEnd: 120 });
       this.noise(z, 0.4, 0.1, 'bandpass', 2500, this.sfxBus, 600);
     } else {
-      [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => this.bell(m + k, t + i * 0.07, 0.6 + i * 0.04, this.sfxBus, 0.6));
-      this.noise(t + 0.45, 0.5, 0.03, 'highpass', 6000, this.sfxBus, 11000);
-      this.bell(100 + k, t + 0.62, 1, this.sfxBus, 1.3);
+      [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => this.bell(m + k, t + d + i * 0.07, 0.6 + i * 0.04, this.sfxBus, 0.6));
+      this.noise(t + d + 0.45, 0.5, 0.03, 'highpass', 6000, this.sfxBus, 11000);
+      this.bell(100 + k, t + 0.62 + d, 1, this.sfxBus, 1.3);
     }
   }
 
@@ -764,6 +776,11 @@ export class AudioEngine {
     this.danger = false;
     this.suspense = false;
     this.rush = false;
+    // a new level starts calm: forget how tense the last one ended (it ended nearly at full heat)
+    this.wantHeat = 0;
+    this.wantDanger = false;
+    this.wantLast = false;
+    this.wantRush = false;
     this.transpose = this.fever ? this.feverKey : this.baseKey;
     this.timer = window.setInterval(() => this.schedule(), 25);
   }

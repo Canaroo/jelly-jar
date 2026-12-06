@@ -45,14 +45,38 @@ describe('toon helpers', () => {
     expect(findMatches(b).lines).toHaveLength(0);
   });
 
-  it('a straight run of 3 touching any side triggers; 2 does not (unless a Rush)', () => {
+  it('a straight run of 3 touching any side triggers', () => {
     const b = Board.fromRows(['.RRR....']);
     toonAt(b, 0, 0);
     expect(toonTrigger(b, 0, 0, 3)).toMatchObject({ color: R, cells: [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }] });
+  });
+
+  it('the blob is a wildcard: 2 of a color in a line with it make the 3rd', () => {
     const two = Board.fromRows(['.RR.....']);
     toonAt(two, 0, 0);
-    expect(toonTrigger(two, 0, 0, 3)).toBeNull();
-    expect(toonTrigger(two, 0, 0, 2)?.cells).toHaveLength(2);
+    expect(toonTrigger(two, 0, 0, 3)).toMatchObject({ color: R, cells: [{ x: 1, y: 0 }, { x: 2, y: 0 }] });
+    // two stacked on top of it
+    const top = Board.fromRows(['B.......', 'B.......', '........', 'Y.......']);
+    toonAt(top, 0, 1);
+    expect(toonTrigger(top, 0, 1, 3)).toMatchObject({ color: B, cells: [{ x: 0, y: 2 }, { x: 0, y: 3 }] });
+    // one above and one below: it fills the gap
+    const split = Board.fromRows(['Y.......', '........', 'Y.......']);
+    toonAt(split, 0, 1);
+    expect(toonTrigger(split, 0, 1, 3)?.cells).toEqual([{ x: 0, y: 0 }, { x: 0, y: 2 }]);
+    // one on each side but different colors: no line
+    const mixed = Board.fromRows(['.R......', 'B.......', '.Y......']);
+    toonAt(mixed, 1, 1);
+    expect(toonTrigger(mixed, 1, 1, 3)).toBeNull();
+    // a single neighbor is not enough
+    const one = Board.fromRows(['.R......']);
+    toonAt(one, 0, 0);
+    expect(toonTrigger(one, 0, 0, 3)).toBeNull();
+  });
+
+  it('your screenshot: 2 Blues above and 2 below it set it off as one line of 4', () => {
+    const b = Board.fromRows(['B.......', 'B.......', '........', 'B.......', 'B.......', 'Y.......']);
+    toonAt(b, 0, 3);
+    expect(toonTrigger(b, 0, 3, 3)?.cells).toHaveLength(4);
   });
 
   it('counts a run passing beside the blob (a vertical run touching its side)', () => {

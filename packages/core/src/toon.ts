@@ -19,8 +19,12 @@ export const TOON_RUSH_RUN = 2;
 /** Frames the jar holds while the blob appears at the mouth, then per row of its parachute fall. */
 export const TOON_ENTRY_FRAMES = 30;
 export const TOON_FALL_FRAMES = 5;
-/** Frames of the blob's big moment before its cells pop (~0.65 s). */
-export const TOON_FIRE_FRAMES = 39;
+/** Frames of the blob's big moment before its cells pop (1.6 s): the build-up is the show. */
+export const TOON_FIRE_FRAMES = 96;
+/** Frames the board holds after the blast, holes and all, so the awed Jellies can be seen before things fall. */
+export const TOON_AFTER_FRAMES = 60;
+/** The blob is a wildcard: it plus this many Jellies of one color in a straight line through it sets it off. */
+export const TOON_LINE = 2;
 /** Slick-O pops at most this many Jellies of the trigger color. */
 export const SLICK_MAX = 4;
 
@@ -47,12 +51,36 @@ function runThrough(board: Board, x: number, y: number, dx: number, dy: number):
   return cells;
 }
 
+/** The Jellies of one color running straight out from the blob at (x, y), one step (dx, dy) at a time. */
+function rayFrom(board: Board, x: number, y: number, dx: number, dy: number, color: Color): Pos[] {
+  const out: Pos[] = [];
+  for (let i = 1; ; i++) {
+    const o = board.get(x + dx * i, y + dy * i);
+    if (!o || o.toon || o.color !== color) return out;
+    out.push({ x: x + dx * i, y: y + dy * i });
+  }
+}
+
 /**
- * Does a run of `need`+ touch the blob at (x, y)? Returns the longest such run (ties: first found,
- * checking below, left, right, above; horizontal before vertical), or null.
+ * What sets the blob at (x, y) off, or null. The blob is a wildcard: it counts as any color, so
+ * TOON_LINE Jellies of one color in a straight line with it (both on one side, or split across it)
+ * make the line. A straight run of `need`+ touching any side of it also does. Returns the biggest such
+ * group (ties: first found, checking below, left, right, above; horizontal before vertical).
  */
 export function toonTrigger(board: Board, x: number, y: number, need: number): { color: Color; cells: Pos[] } | null {
   let best: { color: Color; cells: Pos[] } | null = null;
+  // the blob as the missing piece of a line
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+  ]) {
+    for (const s of [-1, 1]) {
+      const n = board.get(x + dx * s, y + dy * s);
+      if (!n || n.toon) continue;
+      const line = [...rayFrom(board, x, y, -dx, -dy, n.color).reverse(), ...rayFrom(board, x, y, dx, dy, n.color)];
+      if (line.length >= TOON_LINE && (!best || line.length > best.cells.length)) best = { color: n.color, cells: line };
+    }
+  }
   for (const [nx, ny] of [
     [x, y - 1],
     [x - 1, y],

@@ -38,7 +38,7 @@ import { stepGravity } from './gravity';
 import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
 import { DropQueue, type DropColors } from './randomizer';
 import { Rng, mixSeed } from './rng';
-import { TOON_ENTRY_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_MIN_LEVEL, TOON_PER_LEVEL, TOON_RUN, TOON_RUSH_RUN, findToon, pickToonColumn, toonPower, toonTrigger } from './toon';
+import { TOON_AFTER_FRAMES, TOON_ENTRY_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_MIN_LEVEL, TOON_PER_LEVEL, TOON_RUN, TOON_RUSH_RUN, findToon, pickToonColumn, toonPower, toonTrigger } from './toon';
 import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
 
 export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
@@ -149,6 +149,8 @@ export class Game {
   private garbageRng: Rng;
   private toonRng: Rng;
   private toonPending = false;
+  /** The clear in progress is a Toon Blob's blast (the board holds a moment afterwards). */
+  private toonBlast = false;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
   private timer = 1;
@@ -449,7 +451,8 @@ export class Game {
   }
 
   /**
-   * After the board has settled with no matches: a run of 3 (2 in a Rush) touching the Toon Blob sets it off.
+   * After the board has settled with no matches: 2 Jellies of a color in a line with the Toon Blob (it counts as
+   * the third), or a run of 3 (2 in a Rush) touching it, sets it off.
    * The run, the blob and whatever its power reaches pop together, as one more chain step.
    */
   private fireToon(): boolean {
@@ -482,6 +485,7 @@ export class Game {
     this.clearingCells = cells;
     this.phase = 'clearing';
     this.timer = this.clearTotal = TOON_FIRE_FRAMES;
+    this.toonBlast = true;
     this.version++;
     this.emit({ type: 'toonFire', kind: t.kind, x: t.x, y: t.y, color: trig.color, trigger: trig.cells, cells });
     this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies });
@@ -503,7 +507,8 @@ export class Game {
       return;
     }
     this.phase = 'settling';
-    this.timer = FALL_FRAMES;
+    this.timer = this.toonBlast ? TOON_AFTER_FRAMES : FALL_FRAMES;
+    this.toonBlast = false;
   }
 
   private endCycle(): void {
