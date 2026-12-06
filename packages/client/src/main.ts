@@ -132,6 +132,7 @@ function applySettings(s: Settings): void {
   settings = s;
   audio.setMusicOn(s.music);
   audio.setSfxOn(s.sound);
+  audio.setStyle(s.fever ? 'fever' : 'original');
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
   if (document.body.classList.contains('buttons') !== s.buttons) {
@@ -283,15 +284,26 @@ inputReady = true;
 setInputEnabled(false);
 
 /** First round on a touchscreen with gestures: say how they work, once. */
-function controlsHint(): void {
-  if (settings.buttons || !matchMedia('(pointer: coarse)').matches) return;
+/** Returns whether it showed (so other tips can wait their turn). */
+function controlsHint(): boolean {
+  if (settings.buttons || !matchMedia('(pointer: coarse)').matches) return false;
   try {
-    if (localStorage.getItem('jellyjar.hint.follow4')) return;
+    if (localStorage.getItem('jellyjar.hint.follow4')) return false;
     localStorage.setItem('jellyjar.hint.follow4', '1');
   } catch {
-    return;
+    return false;
   }
   toast('Touch and drag to move · tap to rotate · hold ⤓ to drop', 6);
+  return true;
+}
+
+/** Once: tell the player there's a second soundtrack and where to switch it. */
+function musicHint(after: number): void {
+  if (seen('jellyjar.hint.fever')) return;
+  const shownFor = game;
+  setTimeout(() => {
+    if (game === shownFor && !paused) toast('New: Fever music! Switch it under Music style in Settings, or on the pause screen', 6);
+  }, after * 1000);
 }
 
 function setInputEnabled(on: boolean): void {
@@ -348,7 +360,7 @@ function startLevel(level: number): void {
   introPending = true;
   firstLanding = false;
   setMood(null);
-  controlsHint();
+  musicHint(controlsHint() ? 7 : 2.5);
   paused = false;
   acc = 0;
   setInputEnabled(true);

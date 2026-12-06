@@ -535,6 +535,19 @@ body.buttons #touchzone { display: flex; }
   font-size: 16px;
 }
 
+.seg2 { grid-template-columns: repeat(2, 1fr); }
+.new-pill {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ff4f9a;
+  color: #fff;
+  vertical-align: 1px;
+}
+
 .seg button.on {
   background: var(--blue);
   border-color: var(--blue);

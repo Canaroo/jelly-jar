@@ -5,6 +5,9 @@
  *  - a 4-bar loop (lead + synth bass): each stage has its own instrument, chords, bass line, drum
  *    groove and tempo (108–126 BPM), plus a harmony line from level 11; it speeds up by steps as
  *    the jar heats up (+30 BPM), pulses in danger, and hushes to a heartbeat when one Jelly is left
+ *  - or (since 1.18, a setting) "Fever": a steady 8-bar tune at about 160 BPM with a bass doubled in
+ *    octaves, an even off-beat chord pulse and a tune that lands on the beat, so it never breaks the
+ *    player's rhythm. Each stage gives it its own key, lead instrument, chord pulse and kick pattern.
  */
 
 import { T } from '../tuning';
@@ -91,6 +94,69 @@ const STAGE_SOUND: StageSound[] = [
 /** Second time round the stages (levels 11–20): a touch faster, with a harmony line over the lead. */
 const LAP_BPM = 4;
 
+// ------------------------------------------------------------------ Fever
+// an original tune in G (written for Jelly Jar), 8 bars, steady 8ths: every note starts on the beat or the "and"
+const NOTE: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const midi = (n: string) => {
+  const m = /^([A-G])([#b]?)(\d)$/.exec(n)!;
+  return 12 * (+m[3] + 1) + NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+};
+interface FeverNote {
+  at: number;
+  m: number;
+  len: number;
+}
+const FEVER_TUNE: FeverNote[][] = [
+  '0 D5 4, 4 B4 2, 6 D5 2, 8 E5 4, 12 D5 4',
+  '0 B4 2, 2 A4 2, 4 G4 4, 8 A4 2, 10 B4 2, 12 D5 4',
+  '0 E5 4, 4 G5 2, 6 E5 2, 8 D5 2, 10 C5 2, 12 E5 4',
+  '0 D5 2, 2 C5 2, 4 A4 4, 8 G4 2, 10 A4 2, 12 C5 4',
+  '0 D5 4, 4 B4 2, 6 D5 2, 8 G5 4, 12 F#5 2, 14 E5 2',
+  '0 D5 4, 4 B4 2, 6 G#4 2, 8 B4 4, 12 D5 4',
+  '0 C5 2, 2 E5 2, 4 A5 4, 8 F#5 2, 10 E5 2, 12 D5 2, 14 C5 2',
+  '0 B4 4, 4 A4 2, 6 B4 2, 8 G4 8',
+].map((bar) =>
+  bar.split(',').map((x) => {
+    const [at, n, len] = x.trim().split(/\s+/);
+    return { at: +at, m: midi(n), len: +len };
+  }),
+);
+/** Chord per half bar: bass root (MIDI) and its tones above. G6 G6 C9 C9 G6 E7 Am7·D7 G6. */
+const fc = (root: number, iv: number[]): Chord => ({ root, tones: iv.map((i) => root + 12 + i) });
+const G6 = fc(43, [4, 7, 9, 12]);
+const C9 = fc(48, [4, 10, 14, 12]);
+const E7 = fc(40, [4, 7, 10, 12]);
+const Am7 = fc(45, [3, 7, 10, 12]);
+const D7 = fc(38, [4, 7, 10, 12]);
+const FEVER_CHORDS: [Chord, Chord][] = [
+  [G6, G6], [G6, G6], [C9, C9], [C9, C9], [G6, G6], [E7, E7], [Am7, D7], [G6, G6],
+];
+/** The walking bass, in 8ths from the root; the last 8th of a bar steps up a semitone into the next chord. */
+const FEVER_WALK = [0, 7, 12, 7, 9, 7, 4];
+type FeverVoice = 'piano' | 'square' | 'vibes' | 'organ' | 'brass' | 'clav';
+interface FeverSound {
+  voice: FeverVoice;
+  /** Chord pulse: 'pah' on every "and" (oom-pah), 'beat' on every beat. */
+  comp: 'pah' | 'beat';
+  /** Kick on beats 1 and 3 ('drive') or on every beat ('four'). */
+  kick: 'drive' | 'four';
+  bpm: number;
+}
+/** Fever per stage (THEMES order): same tune, its own instrument, pulse, kick and tempo. */
+const FEVER_SOUND: FeverSound[] = [
+  { voice: 'piano', comp: 'pah', kick: 'drive', bpm: 160 }, // Sunny Shelf
+  { voice: 'square', comp: 'pah', kick: 'drive', bpm: 156 }, // Bubble Lagoon
+  { voice: 'vibes', comp: 'beat', kick: 'drive', bpm: 152 }, // Mint Meadow
+  { voice: 'clav', comp: 'pah', kick: 'four', bpm: 162 }, // Lime Fizz
+  { voice: 'organ', comp: 'pah', kick: 'drive', bpm: 158 }, // Citrus Grove
+  { voice: 'piano', comp: 'beat', kick: 'four', bpm: 160 }, // Berry Patch
+  { voice: 'vibes', comp: 'pah', kick: 'drive', bpm: 154 }, // Cotton Candy
+  { voice: 'organ', comp: 'beat', kick: 'drive', bpm: 156 }, // Grape Soda
+  { voice: 'brass', comp: 'pah', kick: 'drive', bpm: 150 }, // Blueberry Night
+  { voice: 'square', comp: 'beat', kick: 'four', bpm: 160 }, // Sprinkle Galaxy
+];
+export type MusicStyle = 'original' | 'fever';
+
 /** Per-color voice for squelches (MIDI): Ruby low, Cobalt middle, Amber high. */
 const VOICE = [64, 69, 74];
 
@@ -119,6 +185,10 @@ export class AudioEngine {
   private danger = false;
   private suspense = false;
   private stageSound: StageSound = STAGE_SOUND[0];
+  private feverSound: FeverSound = FEVER_SOUND[0];
+  private style: MusicStyle = 'original';
+  /** Style asked for; it switches in on the next loop start so the tune never jumps mid-phrase. */
+  private wantStyle: MusicStyle = 'original';
   /** 1 on the first pass through the stages, 2+ after: adds the harmony line and a little tempo. */
   private lap = 1;
   private anchorTime = 0; // time of a downbeat at the current tempo, for beatPhase()
@@ -502,13 +572,30 @@ export class AudioEngine {
 
   /** The stage's flavor (index into STAGE_SOUND): instrument, chords, bass, groove and tempo. `lap` 2+ adds a harmony line. */
   setStage(index: number, lap = 1): void {
-    this.stageSound = STAGE_SOUND[((index % STAGE_SOUND.length) + STAGE_SOUND.length) % STAGE_SOUND.length];
+    const k = ((index % STAGE_SOUND.length) + STAGE_SOUND.length) % STAGE_SOUND.length;
+    this.stageSound = STAGE_SOUND[k];
+    this.feverSound = FEVER_SOUND[k % FEVER_SOUND.length];
     this.lap = Math.max(1, lap);
+  }
+
+  /** Original (default) or Fever. Takes effect at the next bar line (or at once if the music is stopped). */
+  setStyle(style: MusicStyle): void {
+    this.wantStyle = style;
+    if (this.timer === null) this.style = style;
+  }
+
+  private get fever(): boolean {
+    return this.style === 'fever';
   }
 
   /** The stage's resting tempo. */
   private get baseBpm(): number {
-    return this.stageSound.bpm + (this.lap > 1 ? LAP_BPM : 0);
+    return (this.fever ? this.feverSound.bpm : this.stageSound.bpm) + (this.lap > 1 ? LAP_BPM : 0);
+  }
+
+  /** Fever plays in G; the stage key moves it, kept within -5..+6 so the tune stays in its low, chunky register. */
+  private get feverKey(): number {
+    return ((((this.baseKey + 5) % 12) + 12) % 12) - 5;
   }
 
   /** Rising four-note "new stage" flourish, on the stage's own instrument and in its key. */
@@ -605,6 +692,7 @@ export class AudioEngine {
   startMusic(): void {
     if (!this.ctx || this.timer !== null) return;
     this.step = 0;
+    this.style = this.wantStyle;
     this.nextTime = this.ctx.currentTime + 0.08;
     this.anchorTime = this.nextTime;
     this.bpm = this.baseBpm;
@@ -612,7 +700,7 @@ export class AudioEngine {
     this.danger = false;
     this.suspense = false;
     this.rush = false;
-    this.transpose = this.baseKey;
+    this.transpose = this.fever ? this.feverKey : this.baseKey;
     this.timer = window.setInterval(() => this.schedule(), 25);
   }
 
@@ -632,21 +720,30 @@ export class AudioEngine {
   private schedule(): void {
     const ctx = this.ctx!;
     while (this.nextTime < ctx.currentTime + 0.12) {
-      const s = this.step % 64;
+      let s = this.step % (this.fever ? 128 : 64);
+      // a style change starts its tune from the top on the next bar line
+      if (this.step % 16 === 0 && this.style !== this.wantStyle) {
+        this.style = this.wantStyle;
+        this.step = 0;
+        s = 0;
+      }
+      const key = this.fever ? this.feverKey : this.baseKey;
       if (s % 4 === 0) {
         // the suspense groove and danger pulse can come in on any beat
         this.suspense = this.wantLast;
         this.danger = this.wantDanger;
         if (this.rush !== this.wantRush) {
           this.rush = this.wantRush;
-          this.transpose = this.baseKey + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
+          this.transpose = key + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
         }
       }
       if (s % 16 === 0) {
         // tempo, layers and key change only on bar lines, so the groove never stumbles
         this.heat = this.wantDanger || this.rush ? 1 : this.wantHeat;
-        const bpm = this.suspense && !this.rush ? this.baseBpm + 8 : this.baseBpm + Math.round(this.heat * 6) * 5;
-        const tr = this.baseKey + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
+        // Fever is already quick: heat adds at most +15 BPM so it stays steady and playable
+        const lift = this.fever ? Math.round(this.heat * 3) * 5 : Math.round(this.heat * 6) * 5;
+        const bpm = this.suspense && !this.rush ? this.baseBpm + 8 : this.baseBpm + lift;
+        const tr = key + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
         this.bpm = bpm;
         this.transpose = tr;
         this.anchorTime = this.nextTime;
@@ -707,10 +804,108 @@ export class AudioEngine {
     }
   }
 
+  /** Fever's lead: the stage's instrument, held for the note's length. */
+  private feverLead(m: number, t: number, dur: number, vel: number, dest: AudioNode): void {
+    const f = mtof(m);
+    const ctx = this.ctx!;
+    switch (this.feverSound.voice) {
+      case 'square':
+        this.osc('square', f, t, 0.07 * vel, dur, dest);
+        this.osc('triangle', f, t, 0.1 * vel, dur, dest);
+        break;
+      case 'vibes':
+        this.osc('sine', f, t, 0.3 * vel, dur * 1.4, dest);
+        this.osc('sine', f * 4, t, 0.05 * vel, 0.08, dest);
+        this.osc('sine', f / 2, t, 0.06 * vel, dur, dest);
+        break;
+      case 'organ':
+        this.osc('triangle', f, t, 0.17 * vel, dur, dest, { attack: 0.015, detune: -7 });
+        this.osc('triangle', f, t, 0.17 * vel, dur, dest, { attack: 0.015, detune: 7 });
+        this.osc('square', f / 2, t, 0.03 * vel, dur, dest, { attack: 0.015 });
+        break;
+      case 'brass': {
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(700, t);
+        lp.frequency.exponentialRampToValueAtTime(2400, t + 0.06);
+        lp.Q.value = 1.5;
+        lp.connect(dest);
+        this.osc('sawtooth', f, t, 0.11 * vel, dur, lp, { attack: 0.02 });
+        this.osc('sawtooth', f, t, 0.07 * vel, dur, lp, { attack: 0.02, detune: 9 });
+        break;
+      }
+      case 'clav': {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = f * 3;
+        bp.Q.value = 1.2;
+        bp.connect(dest);
+        this.osc('square', f, t, 0.3 * vel, Math.min(dur, 0.22), bp);
+        this.osc('triangle', f, t, 0.1 * vel, dur, dest);
+        break;
+      }
+      default: // piano: a bright square edge over a round triangle, with a soft octave below
+        this.osc('square', f, t, 0.05 * vel, dur * 0.8, dest);
+        this.osc('triangle', f, t, 0.13 * vel, dur, dest);
+        this.osc('triangle', f / 2, t, 0.06 * vel, dur * 0.8, dest);
+    }
+  }
+
+  /** One 16th of Fever. Everything lands on 8ths: steady enough to play along to without thinking. */
+  private playFeverStep(s: number, t: number): void {
+    const bus = this.musicBus;
+    const fs = this.feverSound;
+    const bar = Math.floor(s / 16);
+    const i = s % 16;
+    const tr = this.transpose;
+    const sixteenth = 60 / this.bpm / 4;
+    const chord = FEVER_CHORDS[bar][i < 8 ? 0 : 1];
+    const heat = this.heat;
+    // bass: steady 8ths, doubled in octaves
+    if (i % 2 === 0) {
+      const k = i / 2;
+      const split = FEVER_CHORDS[bar][0] !== FEVER_CHORDS[bar][1];
+      const next = FEVER_CHORDS[(bar + 1) % 8][0].root;
+      const m = k === 7 && !split ? next - 1 : chord.root + FEVER_WALK[k % 8 === 7 ? 6 : k];
+      const f = mtof(m + tr);
+      this.osc('triangle', f / 2, t, 0.42, sixteenth * 1.7, bus);
+      this.osc('triangle', f, t, 0.3, sixteenth * 1.7, bus);
+      this.osc('square', f, t, 0.03, sixteenth * 1.4, bus);
+    }
+    // chord pulse
+    if ((fs.comp === 'pah' && i % 4 === 2) || (fs.comp === 'beat' && i % 4 === 0)) {
+      for (const n of chord.tones.slice(0, 3)) this.osc('square', mtof(n + tr), t, 0.022, sixteenth * 0.9, bus);
+      this.osc('triangle', mtof(chord.tones[3] + 12 + tr), t, 0.05, sixteenth * 0.9, bus);
+    }
+    // the tune
+    for (const n of FEVER_TUNE[bar]) {
+      if (n.at !== i) continue;
+      const dur = n.len * sixteenth * 0.92;
+      this.feverLead(n.m + tr, t, dur, 1, bus);
+      // later laps: a soft octave above the tune
+      if (this.lap > 1) this.feverLead(n.m + 12 + tr, t, dur, 0.3, bus);
+    }
+    // heating up: a light 8th-note sparkle an octave up
+    if (heat >= 0.6 && i % 2 === 0) this.osc('sine', mtof(chord.tones[(i >> 1) % 4] + 24 + tr), t, 0.035, 0.08, bus);
+    // danger: a low throbbing pulse on every eighth
+    if (this.danger && i % 2 === 0) this.osc('sine', mtof(chord.root + 12 + tr), t, 0.18, 0.16, bus, { attack: 0.03 });
+    // drums: kick, snap on 2 and 4, 8th hats; a shaker joins as it heats up
+    if (fs.kick === 'four' ? i % 4 === 0 : i % 8 === 0) this.osc('sine', 140, t, i % 8 === 0 ? 0.6 : 0.45, 0.14, bus, { freqEnd: 44 });
+    if (i === 4 || i === 12) this.noise(t, 0.1, 0.17, 'bandpass', 1900, bus);
+    if (i % 2 === 0) this.noise(t, 0.03, i % 4 === 0 ? 0.07 : 0.05, 'highpass', 8000, bus);
+    if (heat >= 0.35 && i % 2 === 1) this.noise(t, 0.03, 0.035, 'bandpass', 6000, bus);
+    // Sugar Rush: a twinkly candy arpeggio two octaves up on every 8th
+    if (this.rush && i % 2 === 0) this.osc('sine', mtof(chord.tones[(i >> 1) % 4] + 24 + tr), t, 0.05, 0.12, bus);
+  }
+
   private playStep(s: number, t0: number): void {
     const bus = this.musicBus;
     const st = this.stageSound;
-    const chord = PROGS[st.prog][Math.floor(s / 16)];
+    if (this.fever && !(this.suspense && !this.rush)) {
+      this.playFeverStep(s, t0);
+      return;
+    }
+    const chord = this.fever ? FEVER_CHORDS[Math.floor(s / 16) % 8][0] : PROGS[st.prog][Math.floor(s / 16) % 4];
     const i = s % 16;
     const tr = this.transpose;
     const sixteenth = 60 / this.bpm / 4;

@@ -32,11 +32,14 @@ export interface Settings {
   buttons: boolean;
   /** Finger-follow: holding a finger still makes the Drop fall fast (soft drop). Off by default. */
   holdDrop: boolean;
+  /** Music style: false = Original (default), true = Fever. */
+  fever: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons';
+type Toggle = 'music' | 'sound' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever';
 const TOGGLES: { key: Toggle; label: string }[] = [
   { key: 'music', label: 'Music' },
+  { key: 'fever', label: 'Fever music' },
   { key: 'sound', label: 'Sound' },
   { key: 'haptics', label: 'Haptics' },
   { key: 'ghost', label: 'Ghost' },
@@ -45,7 +48,7 @@ const TOGGLES: { key: Toggle; label: string }[] = [
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false, buttons: false, holdDrop: false };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false };
 
 export function loadSettings(): Settings {
   try {
@@ -160,6 +163,17 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
 };
 
+/** True if this one-time flag was already set; sets it. */
+function seenOnce(key: string): boolean {
+  try {
+    if (localStorage.getItem(key)) return true;
+    localStorage.setItem(key, '1');
+  } catch {
+    /* storage blocked */
+  }
+  return false;
+}
+
 function sheetHead(title: string): string {
   return `<div class="sheet-head"><button class="icon-btn" data-go="home" aria-label="Back">${ICON.back}</button><h2>${title}</h2><span></span></div>`;
 }
@@ -249,11 +263,19 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         h.onNewGame(s);
       });
     } else if (view === 'settings') {
+      const newStyle = !seenOnce('jellyjar.seen.mstyle');
       show(`
         ${sheetHead('Settings')}
         <div class="field">
           <label for="pname"><span>Your name</span><span class="hint">Shown on your scores</span></label>
           <input id="pname" class="text" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="Player" value="${esc(loadName())}" />
+        </div>
+        <div class="field">
+          <label><span>Music style ${newStyle ? '<em class="new-pill">New</em>' : ''}</span><span class="hint">Fever is faster and bouncier</span></label>
+          <div class="seg seg2" id="mstyle">
+            <button data-v="original" class="${s.fever ? '' : 'on'}" aria-pressed="${!s.fever}">Original</button>
+            <button data-v="fever" class="${s.fever ? 'on' : ''}" aria-pressed="${s.fever}">Fever</button>
+          </div>
         </div>
         <div class="switches">
           ${SWITCHES.map(
@@ -262,6 +284,17 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         <button class="btn primary" data-go="home">Done</button>
       `);
+      panel.querySelectorAll<HTMLButtonElement>('#mstyle button').forEach((b) =>
+        b.addEventListener('click', () => {
+          s.fever = b.dataset.v === 'fever';
+          panel.querySelectorAll<HTMLButtonElement>('#mstyle button').forEach((o) => {
+            o.classList.toggle('on', o === b);
+            o.setAttribute('aria-pressed', String(o === b));
+          });
+          saveSettings(s);
+          h.onChange(s);
+        }),
+      );
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));
       input.addEventListener('change', () => (input.value = cleanName(input.value)));
@@ -301,6 +334,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           <p><b>Touch:</b> drag anywhere to slide the Drop · tap to turn it · hold ⤓ to drop it fast (or switch on Hold to drop faster in Settings, then just keep your finger still). Or switch on On-screen buttons in Settings.</p>
           <p><b>Keys:</b> ← → move · ↑ or X turn · Z turn back · ↓ faster · Space drop · P pause.</p>
           <p><b>Sugar Rush:</b> popping Jellies and making chains fills the candy meter in the jar's top-left corner. When it's full, tap it (or press R): for 30 seconds, <b>3 in a row pops instead of 4</b>, the Drop falls slower and every pop scores double. Tip: line up some 3s first. They all pop on your next landing during the Rush. The meter carries over to the next level.</p>
+          <p><b>Music:</b> pick Original or Fever (faster and bouncier) under Music style in Settings, or tap Fever music on the pause screen.</p>
           <p><b>Chains:</b> pieces that fall after a pop and make another match score a chain. In a friend match, pops send junk to the others.</p>
         </div>
         <button class="btn" data-go="home">Got it</button>
