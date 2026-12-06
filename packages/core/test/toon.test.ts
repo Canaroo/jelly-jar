@@ -104,7 +104,7 @@ describe('toon helpers', () => {
  */
 const CHAIN_ROWS = ['......b.', '......b.', '......b.', '.....RR.', '...YYBBY'];
 
-function chainGame(level: number, toon: ToonKind | null = 'boom') {
+function chainGame(level: number, toon: ToonKind | ToonKind[] | null = 'boom') {
   const g = new Game({ level, speed: 'low', seed: 7, board: Board.fromRows(CHAIN_ROWS), scripted: [{ a: R, b: R }, { a: B, b: R }], toon });
   g.step();
   return g;
@@ -133,10 +133,29 @@ describe('earning a Toon Blob', () => {
     }
   });
 
-  it('only once per level', () => {
-    const g = chainGame(4);
-    g.toonEarned = true; // as if already earned earlier this level
-    expect(dropAndSettle(g).some((e) => e.type === 'toonIn')).toBe(false);
+  it('deals at most two a level, and never the same one twice in a row', () => {
+    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['boom', 'zap', 'slick'] }).toonKinds).toEqual(['boom', 'zap']);
+    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['zap', 'zap', 'boom'] }).toonKinds).toEqual(['zap', 'boom']);
+  });
+
+  it('no second while the first is still on the board', () => {
+    const g = chainGame(4, ['boom', 'zap']);
+    toonAt(g.board, 0, 0, 'boom'); // the first, still waiting to go off
+    expect(dropAndSettle(g).some((e) => e.type === 'toonEarned')).toBe(false);
+  });
+
+  it('once the first has gone off, the next chain of 2 earns the second, a different one', () => {
+    const g = chainGame(4, ['boom', 'zap']);
+    g.toonsEarned = 1;
+    const ev = dropAndSettle(g);
+    expect(ev.find((e) => e.type === 'toonEarned')).toMatchObject({ kind: 'zap' });
+    expect(findToon(g.board)?.kind).toBe('zap');
+  });
+
+  it('never a third', () => {
+    const g = chainGame(4, ['boom', 'zap']);
+    g.toonsEarned = 2;
+    expect(dropAndSettle(g).some((e) => e.type === 'toonEarned')).toBe(false);
   });
 });
 

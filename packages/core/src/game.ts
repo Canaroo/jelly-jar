@@ -38,7 +38,7 @@ import { stepGravity } from './gravity';
 import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
 import { DropQueue, type DropColors } from './randomizer';
 import { Rng, mixSeed } from './rng';
-import { TOON_ENTRY_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_MIN_LEVEL, TOON_RUN, TOON_RUSH_RUN, findToon, pickToonColumn, toonPower, toonTrigger } from './toon';
+import { TOON_ENTRY_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_MIN_LEVEL, TOON_PER_LEVEL, TOON_RUN, TOON_RUSH_RUN, findToon, pickToonColumn, toonPower, toonTrigger } from './toon';
 import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
 
 export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
@@ -89,8 +89,11 @@ export interface GameOptions {
   rush?: boolean;
   /** Meter carried over from the previous level of the run, 0→1. */
   rushMeter?: number;
-  /** Solo, Level 5+: the Toon Blob this level can earn (null/omitted: none). */
-  toon?: ToonKind | null;
+  /**
+   * Solo, Level 5+: the Toon Blobs this level can earn, in order (null/omitted: none). Up to
+   * TOON_PER_LEVEL; a repeat of the one before it is skipped, so the same blob never comes twice in a row.
+   */
+  toon?: ToonKind | readonly ToonKind[] | null;
 }
 
 /** Frames a new Drop hovers at the top: a little shorter every 2 levels, down to HOVER_MIN_SHARE of the speed's base. */
@@ -135,10 +138,10 @@ export class Game {
   rushMeter = 0;
   /** Frames left in the current Rush (0 = not rushing). */
   rushFrames = 0;
-  /** The Toon Blob this level can earn (null: none here). */
-  readonly toonKind: ToonKind | null;
-  /** Earned this level (only once per level). */
-  toonEarned = false;
+  /** The Toon Blobs this level can earn, in order (empty: none here). */
+  readonly toonKinds: readonly ToonKind[];
+  /** How many this level has earned so far (at most TOON_PER_LEVEL). */
+  toonsEarned = 0;
   /** Bumped on any visual change, so renderers can skip redundant redraws. */
   version = 0;
 
@@ -172,7 +175,11 @@ export class Game {
     this.startJellies = this.jellies;
     this.rushEnabled = !!opts.rush;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
-    this.toonKind = opts.level >= TOON_MIN_LEVEL ? (opts.toon ?? null) : null;
+    const kinds: ToonKind[] = [];
+    for (const k of opts.level >= TOON_MIN_LEVEL ? [opts.toon ?? []].flat() : []) {
+      if (kinds.length < TOON_PER_LEVEL && k !== kinds[kinds.length - 1]) kinds.push(k);
+    }
+    this.toonKinds = kinds;
     this.toonRng = new Rng(mixSeed(opts.seed, 3000 + opts.level));
   }
 
@@ -413,10 +420,12 @@ export class Game {
     const m = findMatches(this.board, this.rushing ? RUSH_RUN : undefined);
     if (m.lines.length > 0) {
       this.chain++;
-      if (this.toonKind && !this.toonEarned && this.chain >= 2) {
-        this.toonEarned = true;
+      // One blob at a time: the next can only be earned once the last has gone off
+      const next = this.toonKinds[this.toonsEarned];
+      if (next && this.chain >= 2 && !this.toonPending && !findToon(this.board)) {
+        this.toonsEarned++;
         this.toonPending = true;
-        this.emit({ type: 'toonEarned', kind: this.toonKind });
+        this.emit({ type: 'toonEarned', kind: next });
       }
       this.cycleLines.push(...m.lines.map((l) => l.color));
       let jellies = 0;
@@ -444,7 +453,7 @@ export class Game {
    * The run, the blob and whatever its power reaches pop together, as one more chain step.
    */
   private fireToon(): boolean {
-    const t = this.toonKind ? findToon(this.board) : null;
+    const t = this.toonKinds.length ? findToon(this.board) : null;
     if (!t) return false;
     const trig = toonTrigger(this.board, t.x, t.y, this.rushing ? TOON_RUSH_RUN : TOON_RUN);
     if (!trig) return false;
@@ -508,17 +517,18 @@ export class Game {
     }
 
     // An earned Toon Blob parachutes in after the chain that earned it, before the next Drop
-    if (this.toonPending && this.toonKind) {
+    const toonKind = this.toonKinds[this.toonsEarned - 1];
+    if (this.toonPending && toonKind) {
       this.toonPending = false;
       const x = pickToonColumn(this.board, this.toonRng);
       if (x !== null) {
         const y = H - 2;
-        this.board.set(x, y, { kind: 'half', color: 0, link: null, toon: this.toonKind });
+        this.board.set(x, y, { kind: 'half', color: 0, link: null, toon: toonKind });
         this.toonDropping = true;
         this.phase = 'settling';
         this.timer = TOON_ENTRY_FRAMES;
         this.version++;
-        this.emit({ type: 'toonIn', kind: this.toonKind, x, y });
+        this.emit({ type: 'toonIn', kind: toonKind, x, y });
         return;
       }
     }

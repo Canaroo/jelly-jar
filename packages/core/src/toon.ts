@@ -11,6 +11,8 @@ import type { Color, Pos, ToonKind } from './types';
 export const TOON_KINDS: readonly ToonKind[] = ['boom', 'zap', 'slick'];
 /** Levels (0-based) from which a Toon Blob can be earned: Level 5 on screen. */
 export const TOON_MIN_LEVEL = 4;
+/** Most Toon Blobs one level can earn; the second is always a different one from the first. */
+export const TOON_PER_LEVEL = 2;
 /** Run length that sets a blob off; during a Sugar Rush runs of 3 already pop, so 2 does it. */
 export const TOON_RUN = 3;
 export const TOON_RUSH_RUN = 2;

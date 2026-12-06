@@ -1,7 +1,7 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -419,13 +419,18 @@ function startLevel(level: number): void {
   audio.unlock();
   settings.level = level;
   run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast };
-  // Level 5+: this level's Toon Blob, from a shuffled bag so you meet all three in turn
-  let toon: ToonKind | null = null;
+  // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all three in turn.
+  // Neither repeats the one before it: the first differs from the last blob earned, the second from the first.
+  let toon: ToonKind[] | null = null;
   if (level >= TOON_MIN_LEVEL) {
-    const bag = run.toonBag?.length ? [...run.toonBag] : toonBag(new Rng((Math.random() * 2 ** 32) >>> 0), run.toonLast);
-    toon = bag.shift()!;
+    let bag = run.toonBag?.length ? [...run.toonBag] : [];
+    toon = [];
+    for (let n = 0; n < TOON_PER_LEVEL; n++) {
+      const avoid = toon[toon.length - 1] ?? run.toonLast;
+      if (!bag.some((k) => k !== avoid)) bag = [...bag, ...toonBag(new Rng((Math.random() * 2 ** 32) >>> 0), avoid)];
+      toon.push(bag.splice(bag.findIndex((k) => k !== avoid), 1)[0]);
+    }
     run.toonBag = bag;
-    run.toonLast = toon;
   }
   saveRun(run);
   roundOnScreen = true;
@@ -638,6 +643,10 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'toonEarned':
         audio.toonEarned();
+        if (mode === 'solo' && run) {
+          run.toonLast = e.kind; // the next level's first blob won't be this one
+          saveRun(run);
+        }
         haptic('clear');
         break;
       case 'toonIn':
