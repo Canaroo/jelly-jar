@@ -1,4 +1,4 @@
-import { MAX_LEVEL, type SpeedSetting } from '@jelly/core';
+import { type SpeedSetting } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import {
@@ -17,7 +17,6 @@ import {
 } from './profile';
 import { toast } from './toast';
 
-const levelLabel = (l: number) => `${l + 1} · ${stageInfo(l).theme.name}`;
 
 const overlay = document.getElementById('overlay')!;
 export const panel = document.getElementById('panel')!;
@@ -138,10 +137,9 @@ function bindToggles(s: Settings, onChange: (s: Settings) => void): void {
 export interface MenuHandlers {
   /** Resume the saved run (only when there is one). */
   onContinue?: () => void;
-  /** Start a fresh run at this level and speed. */
+  /** Start a fresh run (always at Level 1) at this speed. */
   onNewGame: (s: Settings) => void;
   onChange: (s: Settings) => void;
-  onLevelPreview?: (level: number) => void;
   onVersus?: () => void;
 }
 
@@ -189,7 +187,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       const best = bestScore();
       const go = run
         ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${run.banked ? ` · ${run.banked.toLocaleString()} pts` : ''}</span>`
-        : `<span class="b-main">Play</span><span class="b-sub">Level ${s.level + 1} · ${stageInfo(s.level).theme.name} · ${SPEED_NAME[s.speed]}</span>`;
+        : `<span class="b-main">Play</span><span class="b-sub">Level 1 · ${stageInfo(0).theme.name} · ${SPEED_NAME[s.speed]}</span>`;
       show(`
         <div class="home">
           ${TITLE}
@@ -226,24 +224,14 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       show(`
         ${sheetHead('New game')}
         <div class="field">
-          <label for="lvl"><span>Start level</span><span id="lvl-val">${levelLabel(s.level)}</span></label>
-          <input id="lvl" type="range" min="0" max="${Math.max(MAX_LEVEL, s.level)}" value="${s.level}" />
-        </div>
-        <div class="field">
           <label><span>Drop speed</span></label>
           <div class="seg" id="speed">
             ${(['low', 'med', 'hi'] as const).map((v) => `<button data-v="${v}" class="${v === s.speed ? 'on' : ''}">${SPEED_NAME[v]}</button>`).join('')}
           </div>
         </div>
-        ${run ? `<p class="note">Starts a fresh run. Your saved run (Level ${run.level + 1}) will be replaced.</p>` : ''}
+        <p class="note">Every run starts at Level 1 and lasts until the jar overflows.${run ? ` Your saved run (Level ${run.level + 1}) will be replaced.` : ''}</p>
         <button class="btn primary" id="start">Start</button>
       `);
-      const lvl = panel.querySelector<HTMLInputElement>('#lvl')!;
-      lvl.addEventListener('input', () => {
-        s.level = Number(lvl.value);
-        panel.querySelector('#lvl-val')!.textContent = levelLabel(s.level);
-        h.onLevelPreview?.(s.level);
-      });
       panel.querySelectorAll<HTMLButtonElement>('#speed button').forEach((b) =>
         b.addEventListener('click', () => {
           s.speed = b.dataset.v as SpeedSetting;
@@ -323,6 +311,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
 
 export interface RunResult {
   won: boolean;
+  /** The player ended the run from the pause screen (rather than overflowing). */
+  quit?: boolean;
   levelScore: number;
   /** Score of the whole run so far, this level included. */
   total: number;
@@ -337,11 +327,11 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
   const finished = r.rank !== undefined;
   const needName = finished && !loadName();
   show(`
-    <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? 'Jar cleared!' : 'Jar overflowed'}</h1>
+    <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? 'Jar cleared!' : r.quit ? 'Run ended' : 'Jar overflowed'}</h1>
     <div class="result-score"><small>${r.won ? 'Run total' : 'Final score'}</small><b>${r.total.toLocaleString()}</b></div>
-    <p>${r.won ? `This level ${r.levelScore.toLocaleString()}` : r.rank ? (r.rank === 1 ? 'New best on this device!' : `#${r.rank} on your scores`) : 'Run over'}${r.next ? `<br><span class="next-up">Next: ${r.next}</span>` : ''}</p>
+    <p>${r.won ? `This level ${r.levelScore.toLocaleString()}` : `Run over at Level ${r.entry.level + 1}${r.rank ? (r.rank === 1 ? ' · New best on this device!' : ` · #${r.rank} on your scores`) : ''}`}${r.next ? `<br><span class="next-up">Next: ${r.next}</span>` : ''}</p>
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the scores</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    <button class="btn primary" id="primary">${r.won ? 'Next level' : 'Try again'}</button>
+    <button class="btn primary" id="primary">${r.won ? 'Next level' : 'New run from Level 1'}</button>
     <div class="row2">
       <button class="btn" id="menu">Menu</button>
       <button class="btn" id="share">${ICON.share} Share</button>
@@ -370,12 +360,20 @@ export function showPause(settings: Settings, onResume: () => void, onMenu: () =
     <p>&nbsp;</p>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">Resume</button>
-    <button class="btn" id="menu">Quit to menu</button>
+    <button class="btn" id="menu">End run</button>
+    <p class="note">Ending the run saves your score. The next run starts at Level 1.</p>
   `);
   bindToggles(settings, onChange);
   panel.querySelector('#resume')!.addEventListener('click', () => {
     hideOverlay();
     onResume();
   });
-  panel.querySelector('#menu')!.addEventListener('click', onMenu);
+  // two taps, so a stray tap can't end the run
+  const end = panel.querySelector<HTMLButtonElement>('#menu')!;
+  end.addEventListener('click', () => {
+    if (end.dataset.armed) return onMenu();
+    end.dataset.armed = '1';
+    end.classList.add('danger');
+    end.textContent = 'Tap again to end your run';
+  });
 }

@@ -614,6 +614,13 @@ input.text:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3
   .btn, .chip, .seg button { transition: none; }
 }
 
+/* End run, armed: a second tap ends the run */
+.btn.danger {
+  background: rgba(255, 42, 85, 0.16);
+  border-color: var(--red);
+  color: #ff9db0;
+}
+
 .btn.primary {
   background: var(--red);
   border-color: var(--red);

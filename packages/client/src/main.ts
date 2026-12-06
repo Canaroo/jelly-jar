@@ -270,12 +270,21 @@ function setInputEnabled(on: boolean): void {
   buttons.enabled = on && settings.buttons;
 }
 
-/** The solo run in progress (saved on this device, so Continue works after the app is closed). */
-let run: RunSave | null = loadRun();
+/**
+ * The solo run in progress (saved on this device, so Continue works after the app is closed).
+ * Runs are endurance: every run starts at Level 1, and an overflow ends it for good.
+ * (A saved run past Level 1 with nothing banked is a leftover from before 1.12, when an overflow
+ * kept the run at the level it died on: it no longer counts.)
+ */
+let run: RunSave | null = ((r) => (r && r.level > 0 && r.banked <= 0 ? null : r))(loadRun());
+if (!run && settings.level !== 0) {
+  settings.level = 0;
+  saveSettings(settings);
+}
 
 function newRun(s: Settings): void {
-  run = { level: s.level, speed: s.speed, banked: 0 };
-  startLevel(s.level);
+  run = { level: 0, speed: s.speed, banked: 0 };
+  startLevel(0);
 }
 
 function continueRun(): void {
@@ -336,14 +345,13 @@ function toMenu(): void {
       newRun(s);
     },
     onChange: applySettings,
-    onLevelPreview: (l) => applyTheme(l),
     onVersus: enterVersus,
   });
 }
 
 function togglePause(): void {
   if (mode === 'versus') return versusMenu();
-  if (!game || game.phase === 'won' || game.phase === 'lost') return;
+  if (!game || game === abandoned || game.phase === 'won' || game.phase === 'lost') return;
   if (paused) {
     hideOverlay();
     resume();
@@ -355,10 +363,34 @@ function togglePause(): void {
   }
 }
 
-/** Quit to the menu from the pause screen: the level wasn't passed, so it gets the sad sting. */
+/** A solo game ended by quitting: it can never be resumed. */
+let abandoned: Game | null = null;
+
+/**
+ * Put the run on the score board and clear it: the next run starts over at Level 1.
+ * Used for an overflow and for quitting mid-level (so quitting can't dodge an overflow).
+ */
+function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number } {
+  const total = runTotal();
+  const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
+  const rank = addScore(entry);
+  run = null;
+  saveRun(null);
+  settings.level = 0;
+  saveSettings(settings);
+  return { entry, rank, total };
+}
+
+/** End run from the pause screen: the level wasn't passed, so it gets the sad sting, and the run is over. */
 function quitLevel(): void {
-  if (game && game.phase !== 'won' && game.phase !== 'lost') audio.lose();
-  toMenu();
+  const g = game;
+  if (!g || mode !== 'solo' || g.phase === 'won' || g.phase === 'lost') return toMenu();
+  audio.lose();
+  abandoned = g;
+  roundOnScreen = false;
+  audio.stopMusic();
+  const { entry, rank, total } = endRun(g);
+  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank }, () => newRun(settings), toMenu);
 }
 
 function resume(): void {
@@ -487,25 +519,24 @@ function onGameEvents(events: GameEvent[]): void {
           net.send({ t: 'result', outcome: won ? 'cleared' : 'toppedOut' });
           break;
         }
-        const next = won ? Math.min(LAST_LEVEL, g.level + 1) : g.level;
+        const next = won ? Math.min(LAST_LEVEL, g.level + 1) : 0;
         const ni = stageInfo(next);
-        const total = runTotal();
-        const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
+        let total = runTotal();
+        let entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
         let rank: number | undefined;
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           run = { level: next, speed: g.speed, banked: total };
+          saveRun(run);
         } else {
-          // the run ends: onto the score board; Continue restarts this level with a fresh score
-          rank = addScore(entry);
-          run = { level: g.level, speed: g.speed, banked: 0 };
+          // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
+          ({ entry, rank, total } = endRun(g));
         }
-        saveRun(run);
         setTimeout(
           () =>
             showResult(
               { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank },
-              () => startLevel(next),
+              () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
             ),
           1900,
