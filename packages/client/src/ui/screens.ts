@@ -30,19 +30,22 @@ export interface Settings {
   ghost: boolean;
   /** On-screen controller buttons instead of finger-follow gestures. */
   buttons: boolean;
+  /** Finger-follow: holding a finger still makes the Drop fall fast (soft drop). Off by default. */
+  holdDrop: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'haptics' | 'ghost' | 'buttons';
+type Toggle = 'music' | 'sound' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons';
 const TOGGLES: { key: Toggle; label: string }[] = [
   { key: 'music', label: 'Music' },
   { key: 'sound', label: 'Sound' },
   { key: 'haptics', label: 'Haptics' },
   { key: 'ghost', label: 'Ghost' },
+  { key: 'holdDrop', label: 'Hold drop' },
   { key: 'buttons', label: 'Buttons' },
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false, buttons: false };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false, buttons: false, holdDrop: false };
 
 export function loadSettings(): Settings {
   try {
@@ -166,6 +169,7 @@ const SWITCHES: { key: Toggle; label: string; hint: string }[] = [
   { key: 'sound', label: 'Sound effects', hint: '' },
   { key: 'haptics', label: 'Vibration', hint: 'Phones only' },
   { key: 'ghost', label: 'Landing preview', hint: 'Outline where the Drop will land' },
+  { key: 'holdDrop', label: 'Hold to drop faster', hint: 'Keep your finger still on the screen and the Drop speeds down' },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of drag to move' },
 ];
 
@@ -294,7 +298,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         ${sheetHead('How to play')}
         <div class="help">
           <p><b>Goal:</b> line up 4 of a color, across or down, to pop them. Pop every Jelly to clear the jar.</p>
-          <p><b>Touch:</b> drag anywhere to slide the Drop · tap to turn it · hold ⤓ to drop it fast. Or switch on On-screen buttons in Settings.</p>
+          <p><b>Touch:</b> drag anywhere to slide the Drop · tap to turn it · hold ⤓ to drop it fast (or switch on Hold to drop faster in Settings, then just keep your finger still). Or switch on On-screen buttons in Settings.</p>
           <p><b>Keys:</b> ← → move · ↑ or X turn · Z turn back · ↓ faster · Space drop · P pause.</p>
           <p><b>Sugar Rush:</b> popping Jellies and making chains fills the candy meter in the jar's top-left corner. When it's full, tap it (or press R): for 30 seconds, <b>3 in a row pops instead of 4</b>, the Drop falls slower and every pop scores double. Tip: line up some 3s first. They all pop on your next landing during the Rush. The meter carries over to the next level.</p>
           <p><b>Chains:</b> pieces that fall after a pop and make another match score a chain. In a friend match, pops send junk to the others.</p>

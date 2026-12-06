@@ -226,6 +226,8 @@ const touch = new Touch(appEl, () => {
 const buttons = new Buttons(document.getElementById('touchzone')!);
 // a light tick when your finger grips the Drop: you can feel that you're holding it
 touch.onGrip = () => haptic('move');
+touch.holdDrop = () => settings.holdDrop;
+touch.onHold = () => haptic('move');
 
 // floating Drop button (finger-follow mode): press and HOLD; a ring fills, then the piece drops.
 // A brush or an accidental tap never drops anything.

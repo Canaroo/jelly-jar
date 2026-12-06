@@ -47,12 +47,13 @@ Touch has two schemes, picked with the **Buttons** setting (menu or pause screen
 | ← → / A D | touch anywhere to grip the Drop, then drag: it moves exactly as far as your finger | ◀ ▶ (hold to repeat) | move |
 | ↑ / X / W | quick tap anywhere | ▲ or ⟳ | rotate CW |
 | Z / Q | — | ⟲ | rotate CCW |
-| ↓ / S | — (no gesture; up/down finger motion is ignored) | ▼ (hold) | soft drop (10×, keeps lock delay) |
+| ↓ / S | — by default (up/down finger motion is ignored); with **Hold to drop faster** on (Settings, since 1.17, off by default), keep a finger still on the screen ~0.4 s | ▼ (hold) | soft drop (10×, keeps lock delay) |
 | Space | hold ⤓ (jar's top-right corner since 1.16; bottom-right before) ~0.25 s | Drop | hard drop (slams down, locks ~0.33 s later; press again to lock now) |
 | P / Esc | ❚❚ / tap the Level box | ❚❚ / tap the Level box | pause |
 | G | — | — | debug: receive a test garbage attack |
 
 - **Grab-and-drag** ([input/touch.ts](packages/client/src/input/touch.ts), since 1.5): touching anywhere grips the falling Drop where it is (nothing jumps; a light haptic tick and the grab brackets confirm the grip). The Drop then moves exactly as far as the finger, one column per column-width, with a little stickiness at column edges. Vertical finger motion is ignored, so a drag can never speed the piece up or shift it by accident; fast drop is only the ⤓ button (hold ~0.25 s, a ring fills). At a wall the grip slides with the finger, so reversing moves the piece at once, and a new Drop that spawns while you're still touching is gripped where it appears. A quick tap rotates. The jar uses the whole screen.
+- **Hold to drop faster** (since 1.17, a setting, off by default, like Landing preview): in finger-follow mode, a finger held still on the screen for about 0.4 s after gripping the Drop soft-drops it (10× speed) until the finger lifts or slides; a light haptic tick marks the start. A finger still down when that Drop locks can't speed up the next one: lift and hold again. Also a chip on the pause screen. The ⤓ button still works as before.
 - **Buttons** ([input/buttons.ts](packages/client/src/input/buttons.ts)): an on-screen game pad under the jar (the jar shrinks to make room): a cross d-pad on the left (▲ rotates like the ↑ key, ◀ ▶ move and repeat while held, ▼ soft drops while held), and round ⟲ ⟳ rotate buttons with a Drop bar on the right. Gestures are off in this mode. (1.4 fixed the pad not responding: the jar canvas kept its old size and covered it.)
 - Each column step gives a light haptic tick. Ghost (landing preview) stays an opt-in setting.
 

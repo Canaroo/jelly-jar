@@ -2,6 +2,8 @@ import { W, type ActiveDrop, type Cmd } from '@jelly/core';
 
 const TAP_MAX_MOVE = 12; // px of finger wobble still counted as a tap
 const TAP_MAX_MS = 320;
+/** "Hold to drop faster" (a setting): a finger held this still for this long speeds the Drop down. */
+const HOLD_MS = 380;
 /** The Drop moves a column once the finger is this far (in columns) past halfway: no flicker at edges. */
 const HYSTERESIS = 0.2;
 
@@ -18,6 +20,12 @@ interface Track {
   col: number | null;
   moved: boolean;
   lastY: number;
+  /** Hold-to-drop is speeding the Drop down right now. */
+  holding: boolean;
+  /** This touch carried over onto a new Drop: it can't speed that one up (lift and hold again). */
+  noHold: boolean;
+  /** When the grip took hold of the current Drop (the hold is timed from then). */
+  holdFrom: number;
 }
 
 /** Where the jar's columns are on screen: left edge of column 0 and one column's width, in CSS px. */
@@ -31,18 +39,26 @@ export type ColumnGeometry = () => { left: number; width: number };
  * as you like. Up/down finger motion is ignored entirely, so it can never speed the piece up or
  * nudge it sideways by accident.
  *  - quick tap (no slide): rotate clockwise
- *  - fast drop: only the ⤓ button (`drop()`), never a gesture
+ *  - fast drop: the ⤓ button (`drop()`); with the "hold to drop faster" setting on, also a finger
+ *    held still on the screen (soft drop until it lifts or moves)
  * At a wall the grip slides along with the finger, so coming back moves the piece straight away.
  * A new Drop that spawns while the finger is still down is gripped where it appears.
  */
 export class Touch {
   private pending: Cmd[] = [];
   private t: Track | null = null;
-  /** Always false: soft drop is button-only now (kept so callers can OR it in). */
-  readonly soft = false;
+  /** The "hold to drop faster" setting (off by default). */
+  holdDrop: () => boolean = () => false;
   enabled = true;
   /** Called when the grip takes hold of a Drop (for a haptic tick). */
   onGrip?: () => void;
+  /** Called when a held finger starts speeding the Drop down. */
+  onHold?: () => void;
+
+  /** Soft drop this frame: only from a still, held finger with the setting on. */
+  get soft(): boolean {
+    return !!this.t && this.enabled && this.t.holding;
+  }
 
   constructor(
     private el: HTMLElement,
@@ -74,17 +90,33 @@ export class Touch {
     const t = this.t;
     if (!t || !this.enabled) return out;
     if (!active) {
+      // a finger still down from the last Drop doesn't rush the next one
+      if (t.anchorX !== null) {
+        t.noHold = true;
+        t.holding = false;
+      }
       t.anchorX = null; // between Drops: grip the next one where it spawns
       return out;
     }
     // a new Drop appeared (it spawns higher than the last one was): grip it where it is
     if (t.anchorX === null || active.y > t.lastY) {
+      // a finger still down from the last Drop doesn't rush the new one
+      if (t.anchorX !== null) {
+        t.noHold = true;
+        t.holding = false;
+      }
       t.anchorX = t.x;
+      t.holdFrom = performance.now();
       t.anchorCol = active.x;
       t.col = active.x;
       this.onGrip?.();
     }
     t.lastY = active.y;
+    // hold to drop faster: a finger that hasn't slid or wobbled since it touched down
+    if (!t.holding && !t.moved && !t.noHold && this.holdDrop() && performance.now() - t.holdFrom >= HOLD_MS) {
+      t.holding = true;
+      this.onHold?.();
+    }
 
     const { width } = this.columns();
     const wide = active.rot === 0 || active.rot === 2 ? 2 : 1;
@@ -124,6 +156,9 @@ export class Touch {
       col: null,
       moved: false,
       lastY: Infinity,
+      holding: false,
+      noHold: false,
+      holdFrom: 0,
     };
   }
 
@@ -131,7 +166,10 @@ export class Touch {
     const t = this.t;
     if (!t || e.pointerId !== t.id) return;
     t.x = e.clientX; // only sideways motion matters
-    if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) > TAP_MAX_MOVE) t.moved = true;
+    if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) > TAP_MAX_MOVE) {
+      t.moved = true;
+      t.holding = false; // sliding to aim stops the speed-up
+    }
   }
 
   private up(e: PointerEvent): void {
