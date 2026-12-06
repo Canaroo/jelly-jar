@@ -112,6 +112,8 @@ export class JarView extends Container {
   /** Versus only: the opponent's live mini-jar. */
   readonly opp = new OppView();
   private versus = 0;
+  /** Called after every layout, so DOM overlays (level/score, floating buttons) always follow the jar. */
+  onLayout: (() => void) | null = null;
 
   private now = 0;
   private shake = 0;
@@ -247,6 +249,7 @@ export class JarView extends Container {
     // jiggle pivots around the jar's bottom-center
     this.jarLayer.pivot.set(jarW / 2, jarH);
     this.jarLayer.position.set(viewW / 2, jarH);
+    this.onLayout?.();
 
     const g = this.glass.clear();
     g.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.glassTint, alpha: 0.85 });

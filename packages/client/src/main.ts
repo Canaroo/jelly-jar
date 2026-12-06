@@ -55,6 +55,12 @@ const relayout = () => {
   // appearing), resize the canvas now, or the old, taller canvas covers the controller
   app.resize();
   jar.layout(arena.clientWidth, arena.clientHeight, portrait.matches);
+};
+/**
+ * Puts the DOM overlays on the jar. Runs after *every* jar layout (window resize, theme change,
+ * entering or leaving versus, which resizes the stats box), so level/score can't be left behind.
+ */
+const placeOverlays = () => {
   const r = jar.statsRect;
   document.body.classList.toggle('topbar', !!r);
   if (r) {
@@ -62,6 +68,7 @@ const relayout = () => {
     hudEl.style.top = `${arena.offsetTop + jar.y + r.y}px`;
     hudEl.style.width = `${r.w}px`;
     hudEl.style.height = `${r.h}px`;
+    fitHud();
   } else hudEl.removeAttribute('style');
   // floating Drop button: tucked into the jar's bottom-right corner
   const btn = document.getElementById('dropbtn');
@@ -71,14 +78,31 @@ const relayout = () => {
     btn.style.width = btn.style.height = `${size}px`;
     btn.style.left = `${arena.offsetLeft + jar.x + w - size - 8}px`;
     btn.style.top = `${arena.offsetTop + jar.y + h - size - 8}px`;
-    const rb = document.getElementById('rushbtn');
-    if (rb) {
-      rb.style.width = rb.style.height = `${size}px`;
-      rb.style.left = `${arena.offsetLeft + jar.x + 8}px`;
-      rb.style.top = btn.style.top;
-    }
+  }
+  // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
+  const rb = document.getElementById('rushbtn');
+  if (rb) {
+    const rs = Math.round(Math.min(52, Math.max(40, jar.cell * 1.1)));
+    rb.style.width = rb.style.height = `${rs}px`;
+    rb.style.left = `${arena.offsetLeft + jar.x + 6}px`;
+    rb.style.top = `${arena.offsetTop + jar.y + 6}px`;
   }
 };
+/** Shrinks the strip's level/score text until it fits its box (long scores, big phone font settings). */
+function fitHud(): void {
+  if (!document.body.classList.contains('topbar')) return;
+  // room for the numbers: the box minus its left padding and the ❚❚ corner
+  const room = hudEl.clientWidth - 10 - 18;
+  const tooBig = () =>
+    hud.level.scrollWidth > room || hud.score.scrollWidth > room || hudEl.scrollHeight > hudEl.clientHeight + 1;
+  let size = 14;
+  hudEl.style.setProperty('--hud-fs', `${size}px`);
+  while (size > 8 && tooBig()) {
+    size -= 1;
+    hudEl.style.setProperty('--hud-fs', `${size}px`);
+  }
+}
+jar.onLayout = placeOverlays;
 new ResizeObserver(relayout).observe(arena);
 portrait.addEventListener('change', relayout);
 relayout();
@@ -433,7 +457,9 @@ function updateHud(animate = true): void {
   hud.level.textContent = String(game.level + 1);
   const score = runTotal(); // solo: the whole run's score
   if (score !== shown.score) {
+    const grew = score.toLocaleString().length !== hud.score.textContent?.length;
     hud.score.textContent = score.toLocaleString();
+    if (grew) fitHud();
     if (animate) bump(hud.score);
     shown.score = score;
   }
@@ -513,14 +539,19 @@ function onGameEvents(events: GameEvent[]): void {
         audio.rushReady();
         haptic('clear');
         if (!seen('jellyjar.seen.rush')) {
-          // first time: stop and explain it (the cascade carries on after)
+          // first time: stop, let the button light up for a beat, then ease the explainer in
+          // (the cascade carries on after)
           paused = true;
           setInputEnabled(false);
-          audio.suspend();
-          showRushIntro(resume, () => {
-            resume();
-            rushPending = true;
-          }, touchSeen);
+          const shownFor = game;
+          setTimeout(() => {
+            if (game !== shownFor || !paused) return;
+            audio.suspend();
+            showRushIntro(resume, () => {
+              resume();
+              rushPending = true;
+            }, touchSeen);
+          }, 900);
         }
         break;
       case 'rushStart':
@@ -605,7 +636,7 @@ rushBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 function rushFirstFill(g: Game): void {
   if (g.rushEnabled && g.rushMeter > 0 && !g.rushReady && !rushHinted) {
     rushHinted = true;
-    if (!seen('jellyjar.hint.rush')) toast('Your pops are filling the Sugar Rush meter (bottom left). Fill it up!', 5);
+    if (!seen('jellyjar.hint.rush')) toast('Your pops are filling the Sugar Rush meter (top left). Fill it up!', 5);
   }
 }
 let rushHinted = false;

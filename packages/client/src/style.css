@@ -144,6 +144,10 @@ body.buttons #app { grid-template-rows: 12% 68% 20%; }
 body.topbar #hud {
   position: absolute;
   z-index: 2;
+  box-sizing: border-box;
+  overflow: hidden; /* text never spills out of its box onto the strip */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -154,13 +158,15 @@ body.topbar #hud {
 
 body.topbar #hud .stat {
   flex: none;
-  font-size: 14px;
+  max-width: calc(100% - 18px); /* leave the ❚❚ corner clear */
+  white-space: nowrap;
+  font-size: var(--hud-fs, 14px);
   line-height: 1.1;
   pointer-events: none;
 }
 
-body.topbar #hud .label { font-size: 8px; }
-body.topbar #hud .stat:has(#hud-jellies) { display: none; }
+body.topbar #hud .label { font-size: min(8px, calc(var(--hud-fs, 14px) * 0.6)); }
+body.topbar #hud .stat-jellies { display: none; }
 
 body.topbar #pause-btn {
   position: absolute;
@@ -282,7 +288,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   100% { transform: scale(1); box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
 }
 
-/* Sugar Rush meter (solo): the jar's bottom-left corner, opposite the Drop button.
+/* Sugar Rush meter (solo): tucked into the jar's top-left corner, out of the stack's way.
    --meter 0→1: how full (or, during a Rush, how much time is left). */
 #rushbtn {
   position: absolute;
@@ -292,7 +298,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   border: 2px solid rgb(255 122 217 / 0.6);
   background: rgb(10 14 30 / 0.2);
   color: #fff;
-  opacity: 0.6; /* see-through while filling: it sits over the bottom-left cell */
+  opacity: 0.55; /* see-through while filling: it sits over the top-left cell */
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -328,7 +334,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   pointer-events: none;
 }
 #rushbtn .rush-tag {
-  bottom: calc(100% + 6px);
+  top: calc(100% + 5px); /* under the button: there's nothing above it at the jar's top */
   padding: 3px 8px;
   border-radius: 999px;
   background: #ff7ad9;
@@ -341,13 +347,13 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 }
 #rushbtn .rush-time { bottom: 4px; font-size: 11px; opacity: 0; }
 /* full: it glows, bounces and says so */
-#rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 0.9s ease-in-out infinite; }
+#rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 1.8s ease-in-out infinite; }
 #rushbtn.ready .rush-fill { opacity: 0.9; }
 #rushbtn.ready .rush-icon { opacity: 1; }
 #rushbtn.ready .rush-tag { opacity: 1; }
 @keyframes rushready {
   0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgb(255 122 217 / 0.7); }
-  50% { transform: scale(1.1); box-shadow: 0 0 0 10px rgb(255 122 217 / 0); }
+  50% { transform: scale(1.08); box-shadow: 0 0 0 9px rgb(255 122 217 / 0); }
 }
 /* during a Rush: candy stripes, draining with the time left */
 #rushbtn.active { opacity: 1; border-color: #fff; }
@@ -360,7 +366,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   animation: rushstripes 0.6s linear infinite;
 }
 #rushbtn.active .rush-icon { opacity: 0; }
-#rushbtn.active .rush-time { opacity: 1; bottom: 50%; transform: translate(-50%, 50%); font-size: 18px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
+#rushbtn.active .rush-time { opacity: 1; bottom: 50%; transform: translate(-50%, 50%); font-size: 15px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
 @keyframes rushstripes { to { background-position: 0 0, 34px 0; } }
 
 /* "Buttons" setting: an on-screen controller under the jar, laid out like a game pad: a cross d-pad
@@ -1069,7 +1075,21 @@ body.beaten #arena canvas {
 
 /* Sugar Rush explainer (first time the meter fills) */
 .rush-title { color: #ff9fe0; }
-.rush-demo { display: grid; gap: 8px; margin: 6px 0 12px; }
+.rush-demo { display: grid; gap: 8px; margin: 4px 0 12px; }
+.rush-demo .ri-row { justify-content: center; gap: 6px; padding: 10px; }
+.rush-demo .ri-pop { margin-left: 8px; }
+.rush-lead { font-size: 17px; font-weight: 800; line-height: 1.35; margin: 4px 0 12px; }
+.rush-sub { font-size: 14px; line-height: 1.4; margin: 0 0 14px; }
+/* first-time Rush card: the dim fades in slowly, the card floats up, then each line arrives in turn */
+.overlay.soft { animation: rushdim 600ms ease-out both; }
+.overlay.soft .panel { animation: rushcard 700ms cubic-bezier(0.2, 0.8, 0.25, 1) both; }
+.overlay.soft .ri-in { animation: rushline 600ms ease-out both; animation-delay: calc(350ms + var(--d, 0) * 260ms); }
+@keyframes rushdim { from { opacity: 0; } }
+@keyframes rushcard { from { opacity: 0; transform: translateY(24px) scale(0.94); } }
+@keyframes rushline { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .overlay.soft, .overlay.soft .panel, .overlay.soft .ri-in { animation-duration: 0.01s; animation-delay: 0s; }
+}
 .ri-row { display: flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 12px; background: rgb(255 255 255 / 0.05); }
 .ri-row.hot { background: rgb(255 122 217 / 0.16); outline: 1px solid rgb(255 122 217 / 0.5); }
 .ri-lbl { width: 78px; text-align: left; font-size: 13px; opacity: 0.8; }
