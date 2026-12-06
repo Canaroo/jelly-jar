@@ -1,3 +1,4 @@
+import { bindHowTo, howToHtml } from './howto';
 import { type SpeedSetting } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
@@ -330,17 +331,16 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     } else {
       show(`
         ${sheetHead('How to play')}
-        <div class="help">
-          <p><b>Goal:</b> line up 4 of a color, across or down, to pop them. Pop every Jelly to clear the jar.</p>
-          <p><b>Touch:</b> drag anywhere to slide the Drop · tap to turn it · hold ⤓ to drop it fast (or switch on Hold to drop faster in Settings, then just keep your finger still). Or switch on On-screen buttons in Settings.</p>
-          <p><b>Keys:</b> ← → move · ↑ or X turn · Z turn back · ↓ faster · Space drop · P pause.</p>
-          <p><b>Sugar Rush:</b> popping Jellies and making chains fills the candy meter in the jar's top-left corner. When it's full, tap it (or press R): for 30 seconds, <b>3 in a row pops instead of 4</b>, the Drop falls slower and every pop scores double. Tip: line up some 3s first. They all pop on your next landing during the Rush. The meter carries over to the next level.</p>
-          <p><b>Toon Blobs</b> (Level 5 and up): a chain of 2 earns a colorless Toon Blob, which parachutes into the lowest column. It counts as <b>any color</b>: get <b>2 of a color</b> in a straight line with it (it makes the 3rd), or 3 of a color (2 in a Sugar Rush) touching any side of it, and it goes off: <b>Boom-Boom</b> blasts the 3×3 around it, <b>Zap-Zany</b> zaps its whole row and its whole column in a lightning cross, <b>Slick-O</b> magics away up to 4 Jellies of that color. Up to two per level, one at a time: once the first goes off, your next chain earns a different one.</p>
-          <p><b>Music:</b> pick Original or Fever (faster and bouncier) under Music style in Settings, or tap Fever music on the pause screen.</p>
-          <p><b>Chains:</b> pieces that fall after a pop and make another match score a chain. In a friend match, pops send junk to the others.</p>
-        </div>
-        <button class="btn" data-go="home">Got it</button>
+        ${howToHtml(matchMedia('(pointer: coarse)').matches)}
+        <button class="btn" id="cx-done">Skip</button>
       `);
+      // Skip goes back home; on the last panel the button is "Let's play!" and starts the game like Play does
+      bindHowTo(panel, panel.querySelector<HTMLButtonElement>('#cx-done')!, () => render('home'), () => {
+        saveSettings(s);
+        hideOverlay();
+        if (run && h.onContinue) h.onContinue();
+        else h.onNewGame(s);
+      });
     }
     panel.querySelectorAll<HTMLElement>('[data-go]').forEach((el) =>
       el.addEventListener('click', () => {

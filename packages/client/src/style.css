@@ -1322,3 +1322,99 @@ body.beaten #arena canvas {
 .iconbar button { font-family: var(--display); font-weight: 600; }
 .toon-card { background: rgb(255 255 255 / 0.04); border-color: var(--line); box-shadow: var(--spec); }
 #tip { background: rgb(28 23 46 / 0.86); border-color: rgb(255 255 255 / 0.12); }
+
+/* ---------------------------------------------------------------- 1.27 How to play: a swipeable comic strip */
+.comic { margin: 0 -8px 6px; }
+.cx-strip {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  overscroll-behavior-x: contain; outline: none; -webkit-overflow-scrolling: touch;
+}
+.cx-strip::-webkit-scrollbar { display: none; }
+.cx-panel { flex: 0 0 100%; scroll-snap-align: center; margin: 0; padding: 10px 10px 4px; box-sizing: border-box; }
+.cx-frame {
+  --bg: #ffd6e8;
+  position: relative; border: 3px solid #120d22; border-radius: 14px; overflow: hidden;
+  background-color: var(--bg);
+  background-image: radial-gradient(rgb(26 16 48 / 0.14) 1.4px, transparent 1.6px);
+  background-size: 9px 9px;
+  box-shadow: 5px 6px 0 #120d22;
+  transform: rotate(-1deg);
+}
+.cx-panel:nth-child(2) .cx-frame { --bg: #c9f2e3; transform: rotate(1deg); }
+.cx-panel:nth-child(3) .cx-frame { --bg: #cfe3ff; transform: rotate(-0.6deg); }
+.cx-panel:nth-child(4) .cx-frame { --bg: #fff0b8; transform: rotate(0.8deg); }
+.cx-panel:nth-child(5) .cx-frame { --bg: #e5d6ff; transform: rotate(-1deg); }
+.cx-frame svg { display: block; width: 100%; height: auto; overflow: visible; }
+.cx-tag {
+  position: absolute; left: -3px; top: -3px; z-index: 1; padding: 4px 12px 5px 10px;
+  background: #ffbe00; color: #1a1030; border: 3px solid #120d22; border-radius: 12px 0 12px 0;
+  font: 700 15px/1 var(--display); letter-spacing: 0.02em; text-transform: uppercase;
+}
+.cx-bubble {
+  position: absolute; z-index: 1; padding: 6px 11px; background: #fff; color: #1a1030;
+  border: 3px solid #120d22; border-radius: 16px; font: 700 15px/1.1 var(--display); white-space: nowrap;
+  animation: cxbob 1.6s ease-in-out infinite;
+}
+.cx-bubble::after {
+  content: ''; position: absolute; bottom: -11px; width: 14px; height: 14px; background: #fff;
+  border-right: 3px solid #120d22; border-bottom: 3px solid #120d22;
+}
+.cx-bubble.right::after { right: 18px; transform: skewX(-25deg) rotate(45deg) scale(0.8); }
+.cx-bubble.left::after { left: 18px; transform: skewX(25deg) rotate(45deg) scale(0.8); }
+.cx-panel figcaption { margin: 14px 0 0; font: 700 22px/1.15 var(--display); color: #fff; letter-spacing: 0.01em; }
+.cx-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 10px; }
+.cx-dots { display: flex; gap: 8px; }
+.cx-dot { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 0; background: var(--line); cursor: pointer; transition: width 0.2s, background 0.2s; }
+.cx-dot.on { width: 24px; border-radius: 6px; background: #ffbe00; }
+.cx-arrow {
+  width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line); background: var(--candy);
+  color: #fff; font: 700 24px/1 var(--display); cursor: pointer; padding: 0 0 3px;
+}
+.cx-arrow:disabled { opacity: 0.3; cursor: default; }
+.cx-swipe { margin: 8px 0 0 !important; font-size: 12px; color: var(--muted) !important; }
+
+.cx-finger { paint-order: stroke; }
+.cx-sfx { font-family: var(--display); font-weight: 700; stroke: #120d22; stroke-width: 5px; paint-order: stroke; stroke-linejoin: round; }
+.cx-frame svg [class*="cx-"], .cx-confetti rect { transform-box: fill-box; transform-origin: center; }
+
+/* 1 slide: the Drop and the finger sweep back and forth together */
+.cx-slide { animation: cxslide 2.4s ease-in-out infinite; }
+.cx-lines { animation: cxfade 1.2s ease-in-out infinite; }
+@keyframes cxslide { 0%, 100% { transform: translateX(-70px); } 50% { transform: translateX(50px); } }
+/* 2 turn: a tap, then a quarter turn */
+.cx-spin { animation: cxspin 3.2s cubic-bezier(0.5, 1.6, 0.4, 1) infinite; }
+.cx-tap { animation: cxtap 0.8s ease-in-out infinite; }
+.cx-ripple { animation: cxripple 0.8s ease-out infinite; }
+@keyframes cxspin { 0%, 15% { transform: rotate(0); } 25%, 40% { transform: rotate(90deg); } 50%, 65% { transform: rotate(180deg); } 75%, 90% { transform: rotate(270deg); } 100% { transform: rotate(360deg); } }
+@keyframes cxtap { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-8px); } 60% { transform: translateY(2px); } }
+@keyframes cxripple { 0%, 50% { transform: scale(0.4); opacity: 0; } 60% { opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+/* 3 drop: hold the button, the Drop plummets and lands with a THUNK */
+.cx-fall { animation: cxfall 2s cubic-bezier(0.55, 0, 1, 0.6) infinite; }
+.cx-press { animation: cxpress 2s ease-in-out infinite; }
+.cx-hold { animation: cxhold 2s ease-in-out infinite; }
+.cx-thunk { animation: cxthunk 2s ease-out infinite; }
+@keyframes cxfall { 0%, 20% { transform: translateY(0); } 55%, 85% { transform: translateY(118px) scaleY(1); } 60% { transform: translateY(118px) scale(1.15, 0.8); } 100% { transform: translateY(118px); opacity: 0; } }
+@keyframes cxpress { 0%, 12%, 70%, 100% { transform: scale(1); } 18%, 60% { transform: scale(0.88); } }
+@keyframes cxhold { 0%, 12%, 70%, 100% { transform: translateY(0); } 18%, 60% { transform: translateY(-10px); } }
+@keyframes cxthunk { 0%, 54% { opacity: 0; transform: translateY(-14px) scale(0.5); } 60% { opacity: 1; transform: translateY(-14px) scale(1.15); } 85% { opacity: 1; transform: translateY(-14px) scale(1); } 100% { opacity: 0; transform: translateY(-14px); } }
+/* 4 match: the 4th Red slides in, the row pops */
+.cx-land { animation: cxland 2.8s ease-in-out infinite; }
+.cx-row { animation: cxrow 2.8s ease-in-out infinite; }
+.cx-pop { animation: cxpop 2.8s ease-out infinite; }
+@keyframes cxland { 0% { transform: translate(60px, -120px); opacity: 1; } 30%, 45% { transform: translate(0, 0); opacity: 1; } 52%, 92% { transform: translate(0, 0) scale(1.4); opacity: 0; } 100% { transform: translate(60px, -120px); opacity: 0; } }
+@keyframes cxrow { 0%, 45% { transform: scale(1); opacity: 1; } 52%, 76% { transform: scale(1.4); opacity: 0; } 77% { transform: scale(0.6); opacity: 0; } 86%, 100% { opacity: 1; transform: scale(1); } }
+@keyframes cxpop { 0%, 44% { transform: scale(0) rotate(-20deg); opacity: 0; } 52% { transform: scale(1.15) rotate(4deg); opacity: 1; } 72% { transform: scale(1) rotate(0); opacity: 1; } 80%, 100% { transform: scale(0.6); opacity: 0; } }
+/* 5 win: confetti rains, the Jellies hop */
+.cx-confetti rect { animation: cxconfetti 1.8s ease-in infinite; animation-delay: calc(var(--i) * -0.27s); }
+.cx-hop { animation: cxhop 0.9s ease-in-out infinite; }
+.cx-hop.b { animation-delay: -0.45s; }
+.cx-yay { animation: cxyay 1.4s ease-in-out infinite; }
+@keyframes cxconfetti { 0% { transform: translateY(-40px) rotate(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(60px) rotate(300deg); opacity: 0; } }
+@keyframes cxhop { 0%, 100% { transform: translateY(0) scale(1.06, 0.94); } 50% { transform: translateY(-16px) scale(0.96, 1.04); } }
+@keyframes cxyay { 0%, 100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(6deg) scale(1.12); } }
+@keyframes cxbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes cxfade { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .comic * { animation: none !important; }
+}
