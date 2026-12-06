@@ -66,7 +66,7 @@ Rotate twice within 250 ms in a 1-wide gap to swap a vertical Drop's colors.
 - **Hard-drop grace** (since 1.6): a hard drop slams the Drop to the bottom but it waits 20 frames (~0.33 s) before locking, so it can still be turned or nudged. A second hard-drop press while it rests locks it at once.
 - **Level start** (since 1.6): during the stage card the Next box shows the Drop you start with. When the card goes, that Drop hops from the box into the jar (0.42 s), hangs there for 0.5 s, then falls, and the Next box shows the one after it.
 - Lock delay 0.8 s (300 ms before 1.5, 500 ms in 1.5), refreshed only by successful moves/rotations, max 8 refreshes (3 before 1.5, 6 in 1.5), so after sliding a Drop into place there is time to notice it needs turning, and one that lands on a high stack can still be slid along.
-- Gravity speeds up ×1.12 every 10 Drops, reset each level, on top of a per-level factor (see Stages).
+- Gravity speeds up ×1.14 every 10 Drops (×1.12 before 1.15), reset each level, on top of a per-level factor (see Stages).
 - Same seed → identical Jelly layout and Drop sequence (ready for versus fairness).
 
 ## Phase 2: juice (done)
@@ -78,7 +78,7 @@ All event-driven: the core emits `lock`, `clear`, `pop`, `hardDrop`, `speedUp`, 
 - **Feel**: 3-frame squash + spring on lock; 120 ms swell + white flash on matched cells; radial juice droplets; 1.5 s splatter stains on the glass; brief liquid tint in the popped color; hard-drop trails; GDD screen-shake scale (2px/80ms → 6px/180ms); "Double!" / "N Chain!" / "Speed up!" popups; Next-preview bounce; HUD number bump; ambient bubbles that speed up in danger.
 - **Telegraph**: incoming garbage shows as bobbing droplets above the target columns with a faint column guide.
 - **Audio** ([src/audio/audio.ts](packages/client/src/audio/audio.ts)), fully procedural, no asset files: marimba rotation clicks, move ticks, lock thud, hard-drop whoosh, cascade arpeggio C5→D5→E5→G5→A5→C6 with random detune, wet pops, pneumatic garbage chime, win/lose stings.
-  Music is a 4-bar lead + synth-bass loop. Since 1.11 it heats up by steps, 120 to 150 BPM, as the jar fills (row 7 up to the danger rows) or Jellies run low, with shakers from about a third of the way, offbeat sparkles and extra hats from 60%, and an extra kick from 80%. In danger a low pulse throbs on every eighth and the key lifts a semitone. When one Jelly is left it hushes to a heartbeat kick, a tick-tock and a creeping two-note riff. Tempo changes land on bar lines; the danger pulse and suspense groove come in on the next beat. When danger passes there is a soft "phew".
+  Music is a 4-bar lead + synth-bass loop. Since 1.11 it heats up by steps (up to +30 BPM over the stage's resting tempo), as the jar fills (row 7 up to the danger rows) or Jellies run low, with shakers from about a third of the way, offbeat sparkles and extra hats from 60%, and an extra kick from 80%. In danger a low pulse throbs on every eighth and the key lifts a semitone. When one Jelly is left it hushes to a heartbeat kick, a tick-tock and a creeping two-note riff. Tempo changes land on bar lines; the danger pulse and suspense groove come in on the next beat. When danger passes there is a soft "phew".
 - **Haptics** ([src/haptics.ts](packages/client/src/haptics.ts)): named patterns (move, rotate, lock, clear, chain, garbageWarn, garbageLand, win, lose). Android web only until the Capacitor wrapper.
 - **Settings**: Music / Sound / Haptics / Ghost toggles on the menu and pause screens, saved locally.
 - Dev builds expose `__jj()` in the console to inspect or stage the live Game.
@@ -142,7 +142,7 @@ Press **`** (backquote) or open `/?tune` to show the **Juice tuning** panel. Dev
 
 ## Stages
 
-Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. You reach the next level by popping every Jelly. Each level has its own backdrop, jar rim color, music key and (since 1.11) music flavor: the same tune on its own lead instrument with its own rhythm and swing (marimba, bubbly blips, soft pluck, fizzy pop, steel pan, kalimba, music box, soda organ, bells, shimmery chimes), and the stage-opening flourish plays on it, from [src/ui/stages.ts](packages/client/src/ui/stages.ts).
+Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. You reach the next level by popping every Jelly. Each level has its own backdrop, jar rim color, music key and (since 1.11) music flavor: the same tune on its own lead instrument with its own rhythm and swing (marimba, bubbly blips, soft pluck, fizzy pop, steel pan, kalimba, music box, soda organ, bells, shimmery chimes), and the stage-opening flourish plays on it, from [src/ui/stages.ts](packages/client/src/ui/stages.ts). Since 1.15 each stage also has its own chord progression, bass line, drum groove and resting tempo to suit its theme: e.g. Lime Fizz is a fast four-on-the-floor rock progression, Citrus Grove a calypso shuffle, Grape Soda a jazzy organ turnaround, Blueberry Night a slow, minor-leaning half-time groove under a soft pad, Sprinkle Galaxy a dreamy floating one. Levels 11–20 (the second pass through the stages) play 4 BPM faster and add a quiet harmony line over the lead (`STAGE_SOUND` in [audio.ts](packages/client/src/audio/audio.ts)).
 
 | Level | Theme | Backdrop motif | Jellies | Start rows | Speed × |
 |---|---|---|---|---|---|
@@ -159,7 +159,7 @@ Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. Y
 | 11–20 | themes 1–10 again, with a "Lap 2" badge | | 44–80 | 10, then 11 (16–17), 12 (18–19), 13 (20) | 1.35–1.67 |
 | 21+ | keep cycling (Lap 3 …), up to level 99 | | 84 | 13 | rises to the ×2.0 cap at level 30 |
 
-- **Speed** multiplies the player's Low/Med/Hi base gravity: ×(1 + 0.035 × (level − 1)), capped at ×2. The in-level ×1.12 speed-up every 10 Drops still applies on top.
+- **Speed** multiplies the player's Low/Med/Hi base gravity: ×(1 + 0.045 × (level − 1)), capped at ×2 (0.035 before 1.15, so Level 20 is now about ×1.86 instead of ×1.67). The in-level ×1.14 speed-up every 10 Drops still applies on top. Since 1.15 the pause before a new Drop starts falling also shortens by one frame every 2 levels, to at most 25% shorter (Low 0.67 s → 0.5 s by Level 20).
 - **Gradual but obvious:** hues walk round the color wheel one step per level and darken toward level 10, so no two neighbours look alike but nothing jumps.
 - **On a new level:**
   - The new backdrop floods out of the jar as a wobbly jelly blob with a ripple ring (a plain crossfade with reduced motion).

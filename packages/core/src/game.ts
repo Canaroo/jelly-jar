@@ -21,6 +21,7 @@ import {
   W,
   OVERTIME_HOVER_FRAMES,
   SPAWN_HOVER_FRAMES,
+  HOVER_MIN_SHARE,
   RUSH_FRAMES,
   RUSH_GRAVITY,
   RUSH_PER_CHAIN,
@@ -81,6 +82,12 @@ export interface GameOptions {
   rush?: boolean;
   /** Meter carried over from the previous level of the run, 0→1. */
   rushMeter?: number;
+}
+
+/** Frames a new Drop hovers at the top: a little shorter every 2 levels, down to HOVER_MIN_SHARE of the speed's base. */
+export function spawnHoverFrames(speed: SpeedSetting, level: number): number {
+  const base = SPAWN_HOVER_FRAMES[speed];
+  return Math.max(Math.round(base * HOVER_MIN_SHARE), base - Math.floor(Math.max(0, level) / 2));
 }
 
 export function levelSpeedFactor(level: number): number {
@@ -461,7 +468,7 @@ export class Game {
     this.lockTimer = 0;
     this.lockResets = 0;
     this.gravityAcc = 0;
-    this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : SPAWN_HOVER_FRAMES[this.speed];
+    this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : spawnHoverFrames(this.speed, this.level);
     this.lastRotFail = -1000;
     this.version++;
     this.emit({ type: 'spawn' });

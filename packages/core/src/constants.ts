@@ -14,6 +14,8 @@ export const HARD_DROP_GRACE_FRAMES = 20;
 export const MAX_LOCK_RESETS = 8; // moving/rotating while resting restarts that grace, up to 8 times
 /** A new Drop hovers at the top this long before it starts to fall: thinking time that doesn't shrink as the stack grows. */
 export const SPAWN_HOVER_FRAMES = { low: 40, med: 36, hi: 24 } as const; // ≈ 0.67 s / 0.6 s / 0.4 s
+/** Later levels shave the hover a little: 1 frame every 2 levels, never below this share of it (1.15+). */
+export const HOVER_MIN_SHARE = 0.75;
 export const OVERTIME_HOVER_FRAMES = 12; // versus overtime: 0.2 s, so close matches still end
 export const CLEAR_FRAMES = 13; // ~220 ms pop
 export const FALL_FRAMES = 3; // 50 ms per cell = 20 cells/sec cascade fall
@@ -35,7 +37,7 @@ export const RUSH_PER_CHAIN = 0.1;
 export const DANGER_ROW = 13;
 
 export const PIECES_PER_SPEEDUP = 10;
-export const SPEEDUP_FACTOR = 1.12;
+export const SPEEDUP_FACTOR = 1.14; // 1.12 before 1.15
 export const SOFT_DROP_MULT = 10;
 export const MAX_GRAVITY = 60; // rows/sec ceiling for soft drop
 
@@ -45,8 +47,8 @@ export const SPEEDS = {
   hi: { base: 4.0, max: 30, scoreMult: 3 },
 } as const;
 
-/** Base gravity grows a little every level: ×(1 + step·level), capped. Level 20 ≈ ×1.7. */
-export const LEVEL_SPEED_STEP = 0.035;
+/** Base gravity grows a little every level: ×(1 + step·level), capped. Level 20 ≈ ×1.86 (0.035 / ×1.67 before 1.15). */
+export const LEVEL_SPEED_STEP = 0.045;
 export const LEVEL_SPEED_MAX = 2.0;
 
 export const MAX_GARBAGE_PER_DROP = 4;

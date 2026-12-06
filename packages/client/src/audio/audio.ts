@@ -2,9 +2,9 @@
  * Fully procedural audio (Web Audio, zero asset files):
  *  - marimba-style voices for UI/rotation and the cascade arpeggio
  *  - noise-based whooshes, splats and hats
- *  - a 4-bar loop (lead + synth bass) that each stage plays on its own instrument; it speeds up
- *    by steps as the jar heats up (120 → 150 BPM), pulses in danger, and hushes to a heartbeat
- *    when one Jelly is left
+ *  - a 4-bar loop (lead + synth bass): each stage has its own instrument, chords, bass line, drum
+ *    groove and tempo (108–126 BPM), plus a harmony line from level 11; it speeds up by steps as
+ *    the jar heats up (+30 BPM), pulses in danger, and hushes to a heartbeat when one Jelly is left
  */
 
 import { T } from '../tuning';
@@ -14,15 +14,42 @@ const mtof = (m: number) => 440 * 2 ** ((m - 69) / 12);
 // cascade arpeggio from the GDD: C5 D5 E5 G5 A5 C6, then keep climbing the pentatonic
 const CHAIN_NOTES = [72, 74, 76, 79, 81, 84, 86, 88];
 
-// I – vi – IV – V in C
-const CHORDS = [
-  { root: 36, tones: [60, 64, 67, 72] },
-  { root: 33, tones: [57, 60, 64, 69] },
-  { root: 41, tones: [53, 57, 60, 65] },
-  { root: 43, tones: [55, 59, 62, 67] },
+interface Chord {
+  root: number;
+  tones: number[];
+}
+// the chords the stages draw on, in C (each stage plays in its own key on top)
+const CH: Record<'I' | 'ii' | 'iii' | 'IV' | 'V' | 'vi' | 'bVII', Chord> = {
+  I: { root: 36, tones: [60, 64, 67, 72] },
+  ii: { root: 38, tones: [57, 62, 65, 69] },
+  iii: { root: 40, tones: [59, 64, 67, 71] },
+  IV: { root: 41, tones: [53, 57, 60, 65] },
+  V: { root: 43, tones: [55, 59, 62, 67] },
+  vi: { root: 33, tones: [57, 60, 64, 69] },
+  bVII: { root: 34, tones: [58, 62, 65, 70] },
+};
+/** Four-bar chord progressions, one bar each. */
+const PROGS: Chord[][] = [
+  [CH.I, CH.vi, CH.IV, CH.V], // 0 the original, bright pop
+  [CH.I, CH.V, CH.vi, CH.IV], // 1 sing-along
+  [CH.I, CH.IV, CH.I, CH.V], // 2 pastoral, simple
+  [CH.I, CH.bVII, CH.IV, CH.I], // 3 fizzy rock
+  [CH.I, CH.IV, CH.V, CH.IV], // 4 calypso
+  [CH.vi, CH.IV, CH.I, CH.V], // 5 bittersweet
+  [CH.I, CH.vi, CH.ii, CH.V], // 6 sweet doo-wop
+  [CH.ii, CH.V, CH.I, CH.vi], // 7 jazzy turnaround
+  [CH.vi, CH.iii, CH.IV, CH.V], // 8 moody, minor-leaning
+  [CH.IV, CH.V, CH.iii, CH.vi], // 9 dreamy, floating
 ];
-// per-16th bass: semitone offsets from root (null = rest)
-const BASS = [0, null, null, 12, null, null, 0, null, 7, null, 0, null, null, 12, 10, null];
+// per-16th bass lines: semitone offsets from the chord root (null = rest)
+const BASSES: (number | null)[][] = [
+  [0, null, null, 12, null, null, 0, null, 7, null, 0, null, null, 12, 10, null], // 0 the original
+  [0, null, 12, null, 0, null, 12, null, 0, null, 12, null, 0, null, 12, null], // 1 bouncy octaves
+  [0, null, null, null, 7, null, null, null, 12, null, null, null, 7, null, null, null], // 2 walking quarters
+  [0, null, 0, null, 0, null, 0, null, 0, null, 0, null, 7, null, 12, null], // 3 pumping eighths
+  [0, null, null, 0, null, null, 7, null, 0, null, null, 0, null, null, 7, null], // 4 calypso
+  [0, null, null, null, null, null, null, null, 7, null, null, null, null, null, 12, null], // 5 sparse, floaty
+];
 // per-16th lead: index into chord tones (null = rest). One tune, four rhythms; each stage picks one.
 const MELS: (number | null)[][] = [
   [0, null, 2, 1, null, 3, 2, null, 1, null, 2, 3, null, 2, 1, null], // the original
@@ -32,25 +59,37 @@ const MELS: (number | null)[][] = [
 ];
 
 type Voice = 'marimba' | 'bubble' | 'pluck' | 'fizz' | 'steel' | 'kalimba' | 'musicbox' | 'organ' | 'bell' | 'chime';
+/** Drum feel: pop (kick 1 & 3, snap 2 & 4), four (kick every beat), half (half-time), soft (rim clicks, no snap), shuffle. */
+type Beat = 'pop' | 'four' | 'half' | 'soft' | 'shuffle';
 interface StageSound {
   voice: Voice;
   mel: number;
   /** Delay of the off 16ths, as a fraction of a 16th (0 = straight). */
   swing: number;
+  /** Chord progression (PROGS) and bass line (BASSES). */
+  prog: number;
+  bass: number;
+  beat: Beat;
+  /** Resting tempo; heat still pushes it up by steps of 5. */
+  bpm: number;
+  /** A soft held chord under everything (the calmer, dreamier stages). */
+  pad?: boolean;
 }
-/** Same song everywhere; each stage (in THEMES order) plays it on its own instrument with its own lilt. */
+/** Each stage (in THEMES order) has its own instrument, chords, bass line, groove and tempo, matched to its theme. */
 const STAGE_SOUND: StageSound[] = [
-  { voice: 'marimba', mel: 0, swing: 0 }, // Sunny Shelf
-  { voice: 'bubble', mel: 1, swing: 0.1 }, // Bubble Lagoon
-  { voice: 'pluck', mel: 3, swing: 0.15 }, // Mint Meadow
-  { voice: 'fizz', mel: 2, swing: 0 }, // Lime Fizz
-  { voice: 'steel', mel: 2, swing: 0.12 }, // Citrus Grove
-  { voice: 'kalimba', mel: 1, swing: 0 }, // Berry Patch
-  { voice: 'musicbox', mel: 3, swing: 0.18 }, // Cotton Candy
-  { voice: 'organ', mel: 0, swing: 0.1 }, // Grape Soda
-  { voice: 'bell', mel: 3, swing: 0.2 }, // Blueberry Night
-  { voice: 'chime', mel: 1, swing: 0 }, // Sprinkle Galaxy
+  { voice: 'marimba', mel: 0, swing: 0, prog: 0, bass: 0, beat: 'pop', bpm: 120 }, // Sunny Shelf
+  { voice: 'bubble', mel: 1, swing: 0.1, prog: 1, bass: 1, beat: 'pop', bpm: 116 }, // Bubble Lagoon
+  { voice: 'pluck', mel: 3, swing: 0.15, prog: 2, bass: 2, beat: 'soft', bpm: 112 }, // Mint Meadow
+  { voice: 'fizz', mel: 2, swing: 0, prog: 3, bass: 3, beat: 'four', bpm: 126 }, // Lime Fizz
+  { voice: 'steel', mel: 2, swing: 0.12, prog: 4, bass: 4, beat: 'shuffle', bpm: 122 }, // Citrus Grove
+  { voice: 'kalimba', mel: 1, swing: 0, prog: 5, bass: 0, beat: 'pop', bpm: 118 }, // Berry Patch
+  { voice: 'musicbox', mel: 3, swing: 0.18, prog: 6, bass: 5, beat: 'soft', bpm: 114, pad: true }, // Cotton Candy
+  { voice: 'organ', mel: 0, swing: 0.1, prog: 7, bass: 2, beat: 'shuffle', bpm: 120 }, // Grape Soda
+  { voice: 'bell', mel: 3, swing: 0.2, prog: 8, bass: 5, beat: 'half', bpm: 108, pad: true }, // Blueberry Night
+  { voice: 'chime', mel: 1, swing: 0, prog: 9, bass: 1, beat: 'four', bpm: 124, pad: true }, // Sprinkle Galaxy
 ];
+/** Second time round the stages (levels 11–20): a touch faster, with a harmony line over the lead. */
+const LAP_BPM = 4;
 
 /** Per-color voice for squelches (MIDI): Ruby low, Cobalt middle, Amber high. */
 const VOICE = [64, 69, 74];
@@ -80,6 +119,8 @@ export class AudioEngine {
   private danger = false;
   private suspense = false;
   private stageSound: StageSound = STAGE_SOUND[0];
+  /** 1 on the first pass through the stages, 2+ after: adds the harmony line and a little tempo. */
+  private lap = 1;
   private anchorTime = 0; // time of a downbeat at the current tempo, for beatPhase()
 
   /** Must be called from a user gesture (iOS/Chrome autoplay rules). */
@@ -458,9 +499,15 @@ export class AudioEngine {
     this.baseKey = k;
   }
 
-  /** The stage's flavor: its lead instrument, tune pattern and swing (index into STAGE_SOUND). */
-  setStage(index: number): void {
+  /** The stage's flavor (index into STAGE_SOUND): instrument, chords, bass, groove and tempo. `lap` 2+ adds a harmony line. */
+  setStage(index: number, lap = 1): void {
     this.stageSound = STAGE_SOUND[((index % STAGE_SOUND.length) + STAGE_SOUND.length) % STAGE_SOUND.length];
+    this.lap = Math.max(1, lap);
+  }
+
+  /** The stage's resting tempo. */
+  private get baseBpm(): number {
+    return this.stageSound.bpm + (this.lap > 1 ? LAP_BPM : 0);
   }
 
   /** Rising four-note "new stage" flourish, on the stage's own instrument and in its key. */
@@ -472,7 +519,7 @@ export class AudioEngine {
   }
 
   /**
-   * How tense the round is. heat 0→1 speeds the music up by steps (120 → 150 BPM) and brings in
+   * How tense the round is. heat 0→1 speeds the music up by steps (the stage's tempo + up to 30 BPM) and brings in
    * shakers and extra hats; danger adds a low throbbing pulse and lifts the key a semitone;
    * lastOne switches to the suspense groove (heartbeat, tick-tock, creeping riff).
    */
@@ -534,7 +581,7 @@ export class AudioEngine {
     this.step = 0;
     this.nextTime = this.ctx.currentTime + 0.08;
     this.anchorTime = this.nextTime;
-    this.bpm = 120;
+    this.bpm = this.baseBpm;
     this.heat = 0;
     this.danger = false;
     this.suspense = false;
@@ -572,7 +619,7 @@ export class AudioEngine {
       if (s % 16 === 0) {
         // tempo, layers and key change only on bar lines, so the groove never stumbles
         this.heat = this.wantDanger || this.rush ? 1 : this.wantHeat;
-        const bpm = this.suspense && !this.rush ? 128 : 120 + Math.round(this.heat * 6) * 5;
+        const bpm = this.suspense && !this.rush ? this.baseBpm + 8 : this.baseBpm + Math.round(this.heat * 6) * 5;
         const tr = this.baseKey + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
         this.bpm = bpm;
         this.transpose = tr;
@@ -636,7 +683,8 @@ export class AudioEngine {
 
   private playStep(s: number, t0: number): void {
     const bus = this.musicBus;
-    const chord = CHORDS[Math.floor(s / 16)];
+    const st = this.stageSound;
+    const chord = PROGS[st.prog][Math.floor(s / 16)];
     const i = s % 16;
     const tr = this.transpose;
     const sixteenth = 60 / this.bpm / 4;
@@ -657,26 +705,61 @@ export class AudioEngine {
     }
 
     const heat = this.heat;
-    const b = BASS[i];
+    // calm stages: a soft held chord under each bar
+    if (st.pad && i === 0)
+      for (const n of chord.tones.slice(0, 3)) this.osc('triangle', mtof(n - 12 + tr), t, 0.045, (60 / this.bpm) * 3.8, bus, { attack: 0.25 });
+    const b = BASSES[st.bass][i];
     if (b !== null) {
       const f = mtof(chord.root + b + tr);
       this.osc('triangle', f, t, 0.55, 0.22, bus);
       this.osc('square', f, t, 0.05, 0.12, bus);
     }
-    const m = MELS[this.stageSound.mel][i];
-    if (m !== null) this.lead(chord.tones[m] + tr, t, i % 4 === 0 ? 0.55 : 0.35, bus);
+    const m = MELS[st.mel][i];
+    if (m !== null) {
+      this.lead(chord.tones[m] + tr, t, i % 4 === 0 ? 0.55 : 0.35, bus);
+      // later laps: a quieter harmony a chord tone above
+      if (this.lap > 1) this.lead(chord.tones[(m + 1) % 4] + (m === 3 ? 12 : 0) + tr, t, i % 4 === 0 ? 0.22 : 0.14, bus);
+    }
     // heating up: an offbeat sparkle an octave up
     if (heat >= 0.6 && i % 2 === 1) this.lead(chord.tones[(i >> 1) % 4] + 12 + tr, t, 0.16, bus);
     // danger: a low throbbing pulse on every eighth
     if (this.danger && i % 2 === 0) this.osc('sine', mtof(chord.root + tr), t, 0.2, 0.16, bus, { attack: 0.03, freqEnd: mtof(chord.root + tr) * 0.94 });
 
-    if (i === 0 || i === 8) this.osc('sine', 130, t, 0.6, 0.12, bus, { freqEnd: 42 }); // kick
-    if (heat >= 0.8 && (i === 6 || i === 14)) this.osc('sine', 120, t, 0.35, 0.1, bus, { freqEnd: 42 }); // extra kick when it's hot
-    if (i === 4 || i === 12) this.noise(t, 0.08, 0.16, 'bandpass', 1800, bus); // snap
+    this.drums(st.beat, i, t, heat, bus);
     if (i % 4 === 2 || (heat >= 0.6 && i % 2 === 1)) this.noise(t, 0.025, 0.08, 'highpass', 7000, bus); // hat
     if (heat >= 0.35) this.noise(t, 0.03, i % 2 === 0 ? 0.035 : 0.05, 'bandpass', 6000, bus); // shaker
     // Sugar Rush: a twinkly candy arpeggio two octaves up on every 16th
     if (this.rush) this.osc('sine', mtof(chord.tones[i % 4] + 24 + tr), t, 0.05, 0.12, bus);
+  }
+
+  /** Kick and snare for the stage's groove (hats and shakers are shared, in playStep). */
+  private drums(beat: Beat, i: number, t: number, heat: number, bus: AudioNode): void {
+    const kick = (v: number) => this.osc('sine', 130, t, v, 0.12, bus, { freqEnd: 42 });
+    const snap = (v: number) => this.noise(t, 0.08, v, 'bandpass', 1800, bus);
+    const rim = () => this.osc('square', 1900, t, 0.03, 0.02, bus);
+    switch (beat) {
+      case 'four':
+        if (i % 4 === 0) kick(i % 8 === 0 ? 0.6 : 0.45);
+        if (i === 4 || i === 12) snap(0.13);
+        break;
+      case 'half':
+        if (i === 0 || (heat >= 0.6 && i === 10)) kick(0.55);
+        if (i === 8) snap(0.18);
+        break;
+      case 'soft':
+        if (i === 0 || i === 8 || (heat >= 0.8 && i === 14)) kick(0.45);
+        if (i === 4 || i === 12) rim();
+        break;
+      case 'shuffle':
+        if (i === 0 || i === 10 || (heat >= 0.8 && i === 6)) kick(0.55);
+        if (i === 4 || i === 12) snap(0.15);
+        if (i === 7 || i === 15) this.noise(t, 0.03, 0.06, 'bandpass', 3000, bus); // ghost
+        break;
+      default: // pop
+        if (i === 0 || i === 8) kick(0.6);
+        if (heat >= 0.8 && (i === 6 || i === 14)) this.osc('sine', 120, t, 0.35, 0.1, bus, { freqEnd: 42 }); // extra kick when it's hot
+        if (i === 4 || i === 12) snap(0.16);
+    }
   }
 }
 

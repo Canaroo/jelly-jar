@@ -184,7 +184,7 @@ function applyTheme(level: number, animate = true): boolean {
   const info = stageInfo(level);
   jar.setAccent(hexNum(info.theme.accent));
   audio.setKey(info.theme.key);
-  audio.setStage(info.themeIndex);
+  audio.setStage(info.themeIndex, info.lap);
   return showTheme(info.themeIndex, animate);
 }
 applyTheme(settings.level, false);

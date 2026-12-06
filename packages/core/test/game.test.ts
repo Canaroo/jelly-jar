@@ -14,6 +14,7 @@ import {
   type Color,
   type GameEvent,
   levelSpeedFactor,
+  spawnHoverFrames,
   RUSH_FRAMES,
   SPEEDS,
 } from '../src';
@@ -189,8 +190,21 @@ describe('level speed', () => {
     expect(at(0)).toBeCloseTo(2.5);
     expect(at(9)).toBeGreaterThan(at(0));
     expect(at(10)).toBeGreaterThan(at(9));
-    expect(at(9) / at(0)).toBeCloseTo(1.315);
+    expect(at(9) / at(0)).toBeCloseTo(1.405);
     expect(levelSpeedFactor(500)).toBe(2);
+  });
+});
+
+describe('spawn hover by level', () => {
+  it('shrinks by a frame every 2 levels, never below 75%', () => {
+    expect(spawnHoverFrames('low', 0)).toBe(SPAWN_HOVER_FRAMES.low);
+    expect(spawnHoverFrames('low', 1)).toBe(SPAWN_HOVER_FRAMES.low);
+    expect(spawnHoverFrames('low', 6)).toBe(SPAWN_HOVER_FRAMES.low - 3);
+    expect(spawnHoverFrames('low', 19)).toBe(SPAWN_HOVER_FRAMES.low - 9);
+    expect(spawnHoverFrames('hi', 40)).toBe(Math.round(SPAWN_HOVER_FRAMES.hi * 0.75));
+    const g = new Game({ level: 8, speed: 'med', seed: 1, board: boardWith(), scripted: [{ a: R, b: B }] });
+    g.step(); // spawn
+    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.med - 4);
   });
 });
 
