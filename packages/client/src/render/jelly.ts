@@ -16,7 +16,9 @@ export type Mood =
   | 'dizzy' // knocked out (sidebar specimen wiped out)
   | 'oof' // a Drop just landed on its head: eyes squeezed shut
   | 'sad' // watching a popped neighbour's ghost float away
-  | 'relieved'; // danger passed: eyes closed, a little "phew"
+  | 'relieved' // danger passed: eyes closed, a little "phew"
+  | 'terror' // a Toon Blob is about to go off: huge eyes, pinprick pupils, screaming
+  | 'awe'; // it just went off: starry eyes, jaw on the floor
 
 export interface Look {
   x: number;
@@ -112,19 +114,20 @@ export function drawJelly(
   look: Look = NO_LOOK,
   alpha = 1,
 ): void {
-  const base = flash > 0 ? mix(PALETTE[color], 0xffffff, flash) : PALETTE[color];
+  const pale = mood === 'terror' ? mix(PALETTE[color], 0xffffff, 0.22) : PALETTE[color]; // the color drains from its face
+  const base = flash > 0 ? mix(pale, 0xffffff, flash) : pale;
   const dark = mix(base, INK, 0.22);
   const inset = c * 0.07;
 
   // --- silhouette features (behind the body)
   if (color === 0) {
     // Ruby Berry: spiky crown tuft that perks up when excited
-    const perk = mood === 'surprised' || mood === 'panic' ? 0.06 : mood === 'dizzy' ? -0.06 : 0;
+    const perk = mood === 'terror' ? 0.12 + Math.sin(t * 40) * 0.03 : mood === 'surprised' || mood === 'panic' || mood === 'awe' ? 0.06 : mood === 'dizzy' ? -0.06 : 0;
     for (const [x, h] of [[0.36, 0.16], [0.5, 0.22], [0.64, 0.16]] as const)
       g.poly([c * (x - 0.07), c * 0.2, c * (x + (x - 0.5) * 0.3), c * (0.2 - h - perk), c * (x + 0.07), c * 0.2]).fill({ color: base, alpha });
   } else if (color === 1) {
     // Cobalt Splash: droopy ears that flap up when startled
-    const lift = mood === 'surprised' || mood === 'glee' ? 0.5 : mood === 'panic' ? Math.sin(t * 24) * 0.4 : Math.sin(t * 1.3 + seed) * 0.08;
+    const lift = mood === 'terror' ? 0.7 + Math.sin(t * 36) * 0.15 : mood === 'surprised' || mood === 'glee' || mood === 'awe' ? 0.5 : mood === 'panic' ? Math.sin(t * 24) * 0.4 : Math.sin(t * 1.3 + seed) * 0.08;
     for (const side of [-1, 1]) {
       g.ellipse(c * (0.5 + side * 0.38), c * (0.42 - lift * 0.14), c * 0.1, c * 0.2).fill({ color: dark, alpha });
     }
@@ -139,7 +142,7 @@ export function drawJelly(
   g.roundRect(inset, inset + c * 0.08, c - inset * 2, c - inset * 2 - c * 0.08, c * 0.36).fill({ color: base, alpha });
   g.roundRect(inset + c * 0.04, c * 0.64, c - inset * 2 - c * 0.08, c * 0.26, c * 0.13).fill({ color: 0x000000, alpha: 0.13 * alpha });
   g.roundRect(c * 0.2, c * 0.2, c * 0.22, c * 0.09, c * 0.045).fill({ color: 0xffffff, alpha: 0.35 * alpha });
-  if (mood === 'glee' || mood === 'happy' || mood === 'surprised') {
+  if (mood === 'glee' || mood === 'happy' || mood === 'surprised' || mood === 'awe') {
     // rosy cheeks
     g.ellipse(c * 0.22, c * 0.6, c * 0.07, c * 0.04).fill({ color: 0xffffff, alpha: 0.25 * alpha });
     g.ellipse(c * 0.78, c * 0.6, c * 0.07, c * 0.04).fill({ color: 0xffffff, alpha: 0.25 * alpha });
@@ -169,6 +172,30 @@ export function drawJelly(
       case 'surprised':
         eyeWhite(g, ex, ey - c * 0.02, c * 0.12, c * 0.13, look, c * 0.035, c);
         break;
+      case 'terror': {
+        // huge whites, pinprick pupils locked on the blob, brows shot up in fear
+        const rx = c * 0.13;
+        const ry = c * 0.15;
+        eyeWhite(g, ex, ey - c * 0.02, rx, ry, { x: look.x + Math.sin(t * 45 + ex) * 0.1, y: look.y }, c * 0.022, c);
+        const inner = ex < c / 2 ? 1 : -1;
+        g.moveTo(ex - inner * c * 0.09, ey - c * 0.19)
+          .lineTo(ex + inner * c * 0.07, ey - c * 0.25)
+          .stroke({ width: c * 0.035, color: INK, cap: 'round' });
+        break;
+      }
+      case 'awe': {
+        // big shiny eyes with a star in each
+        const rx = c * 0.135;
+        const ry = c * 0.15;
+        const pr = c * 0.075;
+        const sx2 = ex + look.x * (rx - pr) * 0.6;
+        const sy2 = ey - c * 0.02 + look.y * (ry - pr) * 0.6;
+        g.ellipse(ex, ey - c * 0.02, rx, ry).fill({ color: 0xffffff });
+        g.circle(sx2, sy2, pr).fill({ color: INK });
+        star(g, sx2, sy2, c * 0.07 * (1 + Math.sin(t * 9 + ex) * 0.15), 0xffe27a);
+        g.circle(sx2 - pr * 0.45, sy2 - pr * 0.5, pr * 0.22).fill({ color: 0xffffff });
+        break;
+      }
       case 'panic': {
         const jitter = Math.sin(t * 40 + ex) * 0.4;
         eyeWhite(g, ex, ey, c * 0.11, c * 0.11, { x: jitter, y: -0.6 }, c * 0.028, c);
@@ -222,6 +249,18 @@ export function drawJelly(
     case 'surprised':
       g.ellipse(c * 0.5, c * 0.71, c * 0.05, c * 0.065).fill({ color: INK });
       break;
+    case 'terror': {
+      // screaming: a tall wobbling mouth with a row of chattering teeth
+      const open = c * (0.1 + Math.abs(Math.sin(t * 28)) * 0.025);
+      g.ellipse(c * 0.5, c * 0.72, c * 0.085, open).fill({ color: INK });
+      g.roundRect(c * 0.43, c * 0.72 - open + c * 0.01, c * 0.14, c * 0.035, c * 0.01).fill({ color: 0xffffff });
+      break;
+    }
+    case 'awe':
+      // jaw on the floor
+      g.ellipse(c * 0.5, c * 0.76, c * 0.09, c * 0.13).fill({ color: INK });
+      g.ellipse(c * 0.5, c * 0.84, c * 0.06, c * 0.04).fill({ color: TONGUE });
+      break;
     case 'panic':
       g.ellipse(c * 0.5, c * 0.7, c * 0.07, c * 0.08 + Math.abs(Math.sin(t * 20)) * c * 0.025).fill({ color: INK });
       break;
@@ -256,7 +295,7 @@ export function drawJelly(
   }
 
   // --- sweat
-  if (mood === 'worried' || mood === 'panic') {
+  if (mood === 'worried' || mood === 'panic' || mood === 'terror') {
     const sy = c * 0.22 + ((t * 1.6 + seed) % 1) * c * 0.2;
     g.moveTo(c * 0.86, sy - c * 0.1)
       .quadraticCurveTo(c * 0.95, sy, c * 0.86, sy + c * 0.04)

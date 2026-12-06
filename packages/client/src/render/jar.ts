@@ -1,9 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, RUSH_FRAMES, SPAWN_X, VISIBLE_H, W, dropCells, type Color, type Game, type GameEvent, type Pos } from '@jelly/core';
+import { DANGER_ROW, RUSH_FRAMES, SPAWN_X, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
-import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, type Look, type Mood } from './jelly';
+import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
 
 export { PALETTE };
@@ -73,6 +74,13 @@ export interface EventSummary {
 export class JarView extends Container {
   cell = 32;
   private rimColor = 0x9fb4e0;
+  /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
+  private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
+  private toonInAt = -9;
+  private toonLandAt = -9;
+  private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[] } | null = null;
+  /** The blob just went off here: everyone stares in awe as the shockwave rolls through. */
+  private toonAwe: { at: number; x: number; y: number } | null = null;
   private glassTint = GLASS;
   private size = { w: 0, h: 0 };
   /** Portrait phones: Next + Jelly trio sit in a strip above the jar so the jar can use the full width. */
@@ -472,6 +480,24 @@ export class JarView extends Container {
           for (const p of e.cells) {
             const cx = this.px(p.x) + c / 2;
             const cy = this.py(p.y) + c / 2;
+            if (p.toon) {
+              // the blob's grand finale
+              const k = p.toon;
+              const big = k === 'boom' ? 3.2 : 2.2;
+              this.fx.ring(cx, cy, TOON_TINT[k], c * 0.3, c * big * 1.6, c * 0.3, 0.55);
+              this.fx.ring(cx, cy, 0xffffff, c * 0.2, c * big, c * 0.18, 0.4);
+              this.fx.burstConfetti(cx, cy, 28, [TOON_TINT[k], 0xffffff, 0xffd34d, 0xff7ad9], 1.3);
+              // keep the whole word inside the jar, even for a blob in an edge column or the bottom row
+              const word = k === 'boom' ? 'BOOM!' : k === 'zap' ? 'ZAP!' : 'Ta-da!';
+              const half = word.length * c * 0.55 + c * 0.5;
+              const wx = Math.min(Math.max(cx, half), W * c - half);
+              this.fx.wordPopup(word, wx, Math.min(cy - c * 1.2, (VISIBLE_H - 1.5) * c), c * 1.1, [TOON_TINT[k], 0xffffff, 0xffd34d], 1.2, 'toonWord', 0.9);
+              this.jiggle(k === 'boom' ? 0.12 : 0.07);
+              if (k === 'boom') this.kick(9, 14);
+              this.toonVis = null;
+              this.toonAwe = { at: this.now, x: p.x, y: p.y };
+              continue;
+            }
             const col = PALETTE[p.color];
             const boost = 1 + Math.min(this.chainNow - 1, 4) * 0.18;
             this.fx.burst(cx, cy, col, c, Math.round((p.kind === 'jelly' ? 9 : 6) * boost), (p.kind === 'jelly' ? 1.2 : 1) * boost);
@@ -520,6 +546,19 @@ export class JarView extends Container {
           this.jiggle(0.06);
           for (let i = 0; i < 24; i++) this.fx.burst(Math.random() * W * c, Math.random() * VISIBLE_H * c, [0xff7ad9, 0xffffff, 0x7cf0ff][i % 3], c, 3, 1.1);
           break;
+        case 'toonEarned':
+          this.fx.wordPopup('Toon Blob earned!', mid, VISIBLE_H * c * 0.24, c * 0.66, [TOON_TINT[e.kind], 0xffffff], 1.5, 'toon');
+          break;
+        case 'toonIn':
+          this.toonInAt = this.now;
+          this.toonLandAt = -9;
+          this.toonVis = { x: e.x, y: VISIBLE_H - 0.75, kind: e.kind };
+          this.fx.wordPopup(`Here comes ${TOON_NAME[e.kind]}!`, mid, VISIBLE_H * c * 0.34, c * 0.6, [TOON_TINT[e.kind], 0xffffff], 1.6, 'toon');
+          break;
+        case 'toonFire':
+          this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells };
+          this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
+          break;
         case 'rushEnd':
           this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
           break;
@@ -543,6 +582,102 @@ export class JarView extends Container {
       }
     }
     return { wiped };
+  }
+
+  /** The Toon Blob: parachute in, idle, and its big moment (power beam / sparkles) before it pops. */
+  private renderToon(g: Graphics, game: Game, t: number, dt: number, dropCenter: { x: number; y: number } | null): void {
+    const c = this.cell;
+    const at = findToon(game.board);
+    if (!at) {
+      if (game.phase !== 'clearing') this.toonFire = null;
+      this.toonVis = null;
+      return;
+    }
+    if (!this.toonVis || this.toonVis.x !== at.x || this.toonVis.kind !== at.kind) this.toonVis = { x: at.x, y: Math.min(at.y, VISIBLE_H - 0.75), kind: at.kind };
+    const v = this.toonVis;
+    const target = Math.min(at.y, VISIBLE_H - 0.75);
+    const wasFalling = v.y > target + 0.02;
+    v.y = Math.max(target, v.y - dt * 7.5); // a gentle parachute descent, slower than the board's own steps
+    if (wasFalling && v.y <= target + 0.02 && !game.toonDropping) this.toonLandAt = t;
+    const falling = v.y > target + 0.02 || game.toonDropping;
+    const fire = this.toonFire && game.phase === 'clearing' ? Math.min(1, (t - this.toonFire.at) / 0.65) : 0;
+
+    let sx = 1;
+    let sy = 1;
+    let rot = 0;
+    let dy = 0;
+    const la = t - this.toonLandAt;
+    if (la >= 0 && la < 0.35) {
+      const s = Math.exp(-la * 9) * Math.cos(la * 26);
+      sy *= 1 - 0.22 * s;
+      sx *= 1 + 0.16 * s;
+    } else if (!falling && !fire) {
+      const b = Math.sin(t * 6);
+      sy *= 1 + b * 0.03;
+      sx *= 1 - b * 0.02;
+    }
+    if (fire) {
+      if (at.kind === 'boom') {
+        const s = 1 + 0.5 * Math.min(1, fire / 0.8);
+        sx = sy = s * (1 + Math.sin(t * 60) * 0.03 * fire);
+      } else if (at.kind === 'zap') rot = fire * Math.PI * 4;
+      else dy = -Math.sin(Math.min(1, fire) * Math.PI) * c * 0.7;
+    }
+    const px = this.px(at.x);
+    const py = this.py(v.y);
+    let look = { x: 0, y: 0 };
+    if (dropCenter) {
+      const vx = dropCenter.x - at.x;
+      const vy = -(dropCenter.y - v.y);
+      const len = Math.hypot(vx, vy) || 1;
+      look = { x: vx / len, y: vy / len };
+    } else look = { x: Math.sin(t * 0.7) * 0.8, y: Math.cos(t * 0.5) * 0.3 };
+
+    placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
+    if (falling) drawParachute(g, c, t, Math.min(1, (t - this.toonInAt) / 0.3));
+    else if (la >= 0 && la < 0.25) drawParachute(g, c, t, 1 - la / 0.25);
+    drawToon(g, at.kind, c, { t, fire, look });
+    g.resetTransform();
+
+    // power preview of the big moment, in jar space
+    const f = this.toonFire;
+    if (!f || !fire) return;
+    const bx = px + c / 2;
+    const by = this.py(at.y) + c / 2;
+    if (f.kind === 'zap' && fire > 0.25) {
+      const a = Math.min(1, (fire - 0.25) / 0.2);
+      // a lightning cross: its whole row and its whole column
+      for (const horiz of [true, false]) {
+        const pts: number[] = [];
+        const n = horiz ? 14 : 24;
+        for (let i = 0; i <= n; i++) {
+          const u = i / n;
+          const j = (i % 2 ? 1 : -1) * c * 0.18 * Math.sin(t * 50 + i + (horiz ? 0 : 7));
+          if (horiz) pts.push(u * W * c, by + j);
+          else pts.push(bx + j, u * VISIBLE_H * c);
+        }
+        g.poly(pts, false).stroke({ width: c * 0.28, color: 0x7cf0ff, alpha: 0.35 * a });
+        g.poly(pts, false).stroke({ width: c * 0.1, color: 0xffffff, alpha: 0.95 * a });
+        g.poly(pts, false).stroke({ width: c * 0.04, color: 0xffd34d, alpha: a });
+      }
+    } else if (f.kind === 'slick') {
+      // stars and little doves fly to each Jelly it picked
+      const trig = new Set(f.trigger.map((p) => p.y * W + p.x));
+      const targets = f.cells.filter((p) => !trig.has(p.y * W + p.x) && !(p.x === f.x && p.y === f.y));
+      const k = Math.min(1, fire / 0.75);
+      targets.forEach((p, i) => {
+        const tx = this.px(p.x) + c / 2;
+        const ty = this.py(p.y) + c / 2;
+        const e = 1 - (1 - k) ** 3;
+        const x = bx + (tx - bx) * e + Math.sin(k * Math.PI) * c * (i % 2 ? 0.8 : -0.8);
+        const y = by + (ty - by) * e - Math.sin(k * Math.PI) * c * 1.2;
+        star(g, x, y, c * 0.18, i % 2 ? 0xffffff : PALETTE[f.color]);
+        star(g, x, y, c * 0.08, 0xffd34d);
+      });
+    } else if (f.kind === 'boom' && fire > 0.6) {
+      // the blast zone glows just before it goes
+      g.roundRect(this.px(f.x - 1), this.py(f.y + 1), c * 3, c * 3, c * 0.3).fill({ color: 0xff6a3d, alpha: 0.25 * (fire - 0.6) / 0.4 });
+    }
   }
 
   render(game: Game, t: number, dt: number, opts: RenderOpts): void {
@@ -724,6 +859,14 @@ export class JarView extends Container {
     const swell = 1 + T.swell * Math.min(1, cp / 0.55);
     const recentPop = t - this.lastPop.t < 0.9;
 
+    // A Toon Blob's big moment: while it winds up every Jelly cowers in terror, staring at it; once it
+    // goes off, a shockwave rolls out through the stack and they gape at the spot in awe.
+    const tf = this.toonFire;
+    const dread = tf && game.phase === 'clearing' && game.board.get(tf.x, tf.y)?.toon ? Math.min(1, (t - tf.at) / 0.12) : 0;
+    const aweAge = this.toonAwe ? t - this.toonAwe.at : 9;
+    if (aweAge > 2) this.toonAwe = null;
+    const toonSrc = dread > 0 ? tf : aweAge < 1.8 ? this.toonAwe : null;
+
     let appeared = 0;
     const g = this.cells.clear();
     for (let y = 0; y < VISIBLE_H; y++) {
@@ -734,6 +877,7 @@ export class JarView extends Container {
         const px = this.px(x);
         const py = this.py(y);
         const isClearing = clearing.has(key);
+        if (cell.toon) continue; // drawn on its own below
 
         let sx = 1;
         let sy = 1;
@@ -821,6 +965,43 @@ export class JarView extends Container {
           }
         }
 
+        let toonMood: Mood | null = null;
+        let toonLook: Look = { x: 0, y: 0 };
+        if (toonSrc && !lost) {
+          const fy = Math.floor(fxKey / W);
+          const vx = toonSrc.x - fxX;
+          const vy = toonSrc.y - fy;
+          const dist = Math.hypot(vx, vy) || 1;
+          const near = Math.max(0.3, 1 - dist / 10);
+          const ex = toonSrc.x - x;
+          const ey = toonSrc.y - y;
+          const el = Math.hypot(ex, ey) || 1;
+          toonLook = { x: (ex / el) * 0.95, y: (-ey / el) * 0.95 };
+          if (dread > 0) {
+            toonMood = 'terror';
+            const k = near * dread;
+            dx += Math.sin(t * 57 + fxKey * 1.7) * c * 0.035 * k; // shaking like a leaf
+            dy += Math.abs(Math.sin(t * 31 + fxKey)) * c * 0.02 * k;
+            if (!isClearing) {
+              sy *= 1 - 0.14 * k; // shrinking down
+              sx *= 1 + 0.07 * k;
+              rot -= Math.sign(vx || 1) * 0.16 * k; // leaning away from it
+              dx -= Math.sign(vx) * c * 0.07 * k;
+            }
+          } else {
+            toonMood = 'awe';
+            const a = aweAge - dist * 0.04; // the wave reaches the far ones a little later
+            if (a > 0) {
+              const s = Math.exp(-a * 5.5) * Math.sin(a * 24) * (0.45 + near);
+              dx -= (vx / dist) * c * 0.2 * s; // pushed away from the blast, then springs back
+              dy += (vy / dist) * c * 0.2 * s;
+              sy *= 1 - 0.14 * Math.abs(s);
+              sx *= 1 + 0.1 * Math.abs(s);
+            }
+            if (aweAge < 1.5) sy *= 1 + 0.05 * Math.sin(Math.min(1, aweAge / 0.3) * Math.PI * 0.5); // jaw drop
+          }
+        }
+
         if (cell.kind === 'jelly') {
           const startledAt = this.startle.get(key);
           const startleAge = startledAt === undefined ? 9 : t - startledAt;
@@ -881,7 +1062,12 @@ export class JarView extends Container {
             look = { x: Math.sign(dart) * 0.95 * T.eyeTrack, y: (Math.sin(t * 1.7) > 0.6 ? 0.7 : -0.1) * T.eyeTrack };
           }
 
-          if (!isClearing) {
+          if (toonMood) {
+            mood = toonMood;
+            look = toonLook;
+          }
+
+          if (!isClearing && !toonMood) {
             if (mood === 'surprised') {
               // little jump of fright
               const a = Math.max(0, startleAge);
@@ -976,6 +1162,8 @@ export class JarView extends Container {
         g.resetTransform();
       }
     }
+    this.renderToon(g, game, t, dt, dropCenter);
+
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;
       this.onPlip?.(appeared, this.introCount);

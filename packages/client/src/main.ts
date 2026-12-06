@@ -1,5 +1,6 @@
-import { Application } from 'pixi.js';
-import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, VISIBLE_H, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
+import { Application, Graphics, Rectangle } from 'pixi.js';
+import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
@@ -18,7 +19,7 @@ import { showTheme } from './ui/backdrop';
 import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, type Settings } from './ui/screens';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showToonIntro, type Settings } from './ui/screens';
 import { addScore, displayName, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
@@ -229,7 +230,7 @@ function stage(id: string): void {
   if (!s) return;
   audio.unlock();
   hideOverlay();
-  game = new Game({ level: settings.level, speed: settings.speed, seed: 1, board: s.board() });
+  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon });
   game.step(); // resolve → spawn
   game.active = { ...s.active };
   game.version++;
@@ -330,6 +331,44 @@ function controlsHint(): boolean {
   return true;
 }
 
+/** Pictures of the three Toon Blobs for the intro card (drawn once with the game's own renderer). */
+let toonPics: Promise<Record<ToonKind, string>> | null = null;
+function toonPictures(): Promise<Record<ToonKind, string>> {
+  return (toonPics ??= (async () => {
+    const out = {} as Record<ToonKind, string>;
+    const c = 96;
+    for (const k of TOON_KINDS) {
+      const g = new Graphics();
+      drawToon(g, k, c, { t: 0.4, fire: 0, look: { x: 0.35, y: 0.2 } });
+      out[k] = await app.renderer.extract.base64({ target: g, frame: new Rectangle(-c * 0.3, -c * 0.45, c * 1.6, c * 1.6) });
+      g.destroy();
+    }
+    return out;
+  })());
+}
+
+/** First time on Level 5+: stop for a moment and introduce the Toon Blobs. */
+function toonIntro(): void {
+  try {
+    if (localStorage.getItem('jellyjar.seen.toons')) return;
+  } catch {
+    return;
+  }
+  const shownFor = game;
+  void toonPictures().then((img) =>
+    setTimeout(() => {
+      if (game !== shownFor || paused || seen('jellyjar.seen.toons')) return;
+      paused = true;
+      setInputEnabled(false);
+      hideTip();
+      showToonIntro(img, () => {
+        audio.ui();
+        resume();
+      });
+    }, 900),
+  );
+}
+
 /** Once: tell the player there's a second soundtrack and where to switch it. */
 function musicHint(after: number): void {
   if (seen('jellyjar.hint.fever')) return;
@@ -375,11 +414,19 @@ const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score 
 function startLevel(level: number): void {
   audio.unlock();
   settings.level = level;
-  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0 };
+  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast };
+  // Level 5+: this level's Toon Blob, from a shuffled bag so you meet all three in turn
+  let toon: ToonKind | null = null;
+  if (level >= TOON_MIN_LEVEL) {
+    const bag = run.toonBag?.length ? [...run.toonBag] : toonBag(new Rng((Math.random() * 2 ** 32) >>> 0), run.toonLast);
+    toon = bag.shift()!;
+    run.toonBag = bag;
+    run.toonLast = toon;
+  }
   saveRun(run);
   roundOnScreen = true;
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
-  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush });
+  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon });
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   hideOverlay();
   const changed = applyTheme(level);
@@ -394,6 +441,7 @@ function startLevel(level: number): void {
   firstLanding = false;
   setMood(null);
   musicHint(controlsHint() ? 7 : 2.5);
+  if (toon) toonIntro();
   paused = false;
   acc = 0;
   setInputEnabled(true);
@@ -583,6 +631,17 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'speedUp':
         audio.speedUp();
+        break;
+      case 'toonEarned':
+        audio.toonEarned();
+        haptic('clear');
+        break;
+      case 'toonIn':
+        audio.toonIn();
+        break;
+      case 'toonFire':
+        audio.toonFire(e.kind);
+        haptic('chain');
         break;
       case 'rushReady':
         audio.rushReady();

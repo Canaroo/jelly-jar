@@ -10,7 +10,12 @@ export interface Cell {
   color: Color;
   link: Link;
   garbage?: boolean;
+  /** A Toon Blob (kind 'half', always loose): colorless, never part of a match; color is meaningless. */
+  toon?: ToonKind;
 }
+
+/** Boom-Boom (3×3 blast), Zap-Zany (its row and column), Slick-O (up to 4 Jellies of the trigger color). */
+export type ToonKind = 'boom' | 'zap' | 'slick';
 
 export type Rot = 0 | 1 | 2 | 3;
 

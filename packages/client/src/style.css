@@ -1212,6 +1212,16 @@ body.beaten #arena canvas {
   #winburst.play .wb-text { animation-duration: 0.01s; }
 }
 
+/* Toon Blobs explainer (first time on Level 5) */
+.toon-title { color: #d9b8ff; }
+.toon-cards { display: grid; gap: 8px; margin: 0 0 14px; text-align: left; }
+.toon-card { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 8px 12px 8px 8px; border-radius: 16px; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.08); }
+.toon-card b { display: block; font-size: 16px; font-weight: 900; }
+.toon-card span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.toon-pic { width: 64px; height: 64px; animation: toonidle 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.5s); transform-origin: 50% 90%; }
+@keyframes toonidle { 0%, 100% { transform: scale(1, 1) rotate(0); } 25% { transform: scale(1.05, 0.95) rotate(-3deg); } 50% { transform: translateY(-4px) scale(0.97, 1.04); } 75% { transform: scale(1.04, 0.96) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .toon-pic { animation: none; } }
+
 /* Sugar Rush explainer (first time the meter fills) */
 .rush-title { color: #ff9fe0; }
 .rush-demo { display: grid; gap: 8px; margin: 4px 0 12px; }

@@ -1,0 +1,133 @@
+/**
+ * Toon Blobs (solo, Level 5+): a colorless wild card earned once per level by the first chain of 2+.
+ * It parachutes into the shortest non-spawn column and goes off when a straight run of 3 (2 during a
+ * Sugar Rush) of one color touches any side of it. Pure board helpers; Game owns the timing.
+ */
+import type { Board } from './board';
+import { H, SPAWN_X, VISIBLE_H, W } from './constants';
+import type { Rng } from './rng';
+import type { Color, Pos, ToonKind } from './types';
+
+export const TOON_KINDS: readonly ToonKind[] = ['boom', 'zap', 'slick'];
+/** Levels (0-based) from which a Toon Blob can be earned: Level 5 on screen. */
+export const TOON_MIN_LEVEL = 4;
+/** Run length that sets a blob off; during a Sugar Rush runs of 3 already pop, so 2 does it. */
+export const TOON_RUN = 3;
+export const TOON_RUSH_RUN = 2;
+/** Frames the jar holds while the blob appears at the mouth, then per row of its parachute fall. */
+export const TOON_ENTRY_FRAMES = 30;
+export const TOON_FALL_FRAMES = 5;
+/** Frames of the blob's big moment before its cells pop (~0.65 s). */
+export const TOON_FIRE_FRAMES = 39;
+/** Slick-O pops at most this many Jellies of the trigger color. */
+export const SLICK_MAX = 4;
+
+export function findToon(board: Board): (Pos & { kind: ToonKind }) | null {
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const c = board.get(x, y);
+      if (c?.toon) return { x, y, kind: c.toon };
+    }
+  return null;
+}
+
+/** The straight run (horizontal or vertical) of one color through (x, y). */
+function runThrough(board: Board, x: number, y: number, dx: number, dy: number): Pos[] {
+  const c = board.get(x, y);
+  if (!c || c.toon) return [];
+  const same = (px: number, py: number) => {
+    const o = board.get(px, py);
+    return !!o && !o.toon && o.color === c.color;
+  };
+  const cells: Pos[] = [{ x, y }];
+  for (let i = 1; same(x - dx * i, y - dy * i); i++) cells.unshift({ x: x - dx * i, y: y - dy * i });
+  for (let i = 1; same(x + dx * i, y + dy * i); i++) cells.push({ x: x + dx * i, y: y + dy * i });
+  return cells;
+}
+
+/**
+ * Does a run of `need`+ touch the blob at (x, y)? Returns the longest such run (ties: first found,
+ * checking below, left, right, above; horizontal before vertical), or null.
+ */
+export function toonTrigger(board: Board, x: number, y: number, need: number): { color: Color; cells: Pos[] } | null {
+  let best: { color: Color; cells: Pos[] } | null = null;
+  for (const [nx, ny] of [
+    [x, y - 1],
+    [x - 1, y],
+    [x + 1, y],
+    [x, y + 1],
+  ]) {
+    const c = board.get(nx, ny);
+    if (!c || c.toon) continue;
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+    ]) {
+      const run = runThrough(board, nx, ny, dx, dy);
+      if (run.length >= need && (!best || run.length > best.cells.length)) best = { color: c.color, cells: run };
+    }
+  }
+  return best;
+}
+
+/** Cells the blob's power pops (not counting the trigger run or the blob itself). */
+export function toonPower(board: Board, kind: ToonKind, x: number, y: number, color: Color): Pos[] {
+  const out: Pos[] = [];
+  const take = (px: number, py: number) => {
+    const c = board.get(px, py);
+    if (c && !c.toon) out.push({ x: px, y: py });
+  };
+  if (kind === 'boom') {
+    for (let py = y - 1; py <= y + 1; py++) for (let px = x - 1; px <= x + 1; px++) take(px, py);
+  } else if (kind === 'zap') {
+    // a cross: its whole row and its whole column
+    for (let px = 0; px < W; px++) if (px !== x) take(px, y);
+    for (let py = 0; py < H; py++) if (py !== y) take(x, py);
+  } else {
+    // Slick-O: the lowest Jellies of the trigger color, nearest the blob first on a tie
+    const js: Pos[] = [];
+    for (let py = 0; py < H; py++)
+      for (let px = 0; px < W; px++) {
+        const c = board.get(px, py);
+        if (c?.kind === 'jelly' && c.color === color) js.push({ x: px, y: py });
+      }
+    js.sort((a, b) => a.y - b.y || Math.abs(a.x - x) - Math.abs(b.x - x) || a.x - b.x);
+    out.push(...js.slice(0, SLICK_MAX));
+  }
+  return out;
+}
+
+/**
+ * Where a new blob lands: never the two spawn columns (blocking them ends the run), else the shortest
+ * column, ties broken by `rng`. Null if no column has room at the top.
+ */
+export function pickToonColumn(board: Board, rng: Rng): number | null {
+  const heights: { x: number; h: number }[] = [];
+  for (let x = 0; x < W; x++) {
+    if (x === SPAWN_X || x === SPAWN_X + 1) continue;
+    if (!board.isFree(x, H - 2)) continue;
+    let h = 0;
+    for (let y = VISIBLE_H - 1; y >= 0; y--)
+      if (board.get(x, y)) {
+        h = y + 1;
+        break;
+      }
+    if (h >= VISIBLE_H - 2) continue; // nearly full: don't stack it to the brim
+    heights.push({ x, h });
+  }
+  if (!heights.length) return null;
+  const min = Math.min(...heights.map((c) => c.h));
+  const lowest = heights.filter((c) => c.h === min);
+  return lowest[rng.int(lowest.length)].x;
+}
+
+/** Shuffled bag of the three blobs, never starting with `last` (so no back-to-back repeat across refills). */
+export function toonBag(rng: Rng, last?: ToonKind): ToonKind[] {
+  const bag = [...TOON_KINDS];
+  for (let i = bag.length - 1; i > 0; i--) {
+    const j = rng.int(i + 1);
+    [bag[i], bag[j]] = [bag[j], bag[i]];
+  }
+  if (last && bag[0] === last) [bag[0], bag[1]] = [bag[1], bag[0]];
+  return bag;
+}

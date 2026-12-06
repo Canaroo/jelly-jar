@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import {
+  Board,
+  Game,
+  Rng,
+  SPAWN_X,
+  SLICK_MAX,
+  findMatches,
+  findToon,
+  pickToonColumn,
+  toonBag,
+  toonPower,
+  toonTrigger,
+  type Color,
+  type GameEvent,
+  type ToonKind,
+} from '../src';
+
+const R = 0 as Color;
+const B = 1 as Color;
+
+const toonAt = (b: Board, x: number, y: number, kind: ToonKind = 'boom') => b.set(x, y, { kind: 'half', color: 0, link: null, toon: kind });
+const has = (cells: { x: number; y: number }[], x: number, y: number) => cells.some((p) => p.x === x && p.y === y);
+
+function untilFalling(g: Game, max = 3000): GameEvent[] {
+  const all: GameEvent[] = [];
+  for (let i = 0; i < max; i++) {
+    all.push(...g.step());
+    if (g.phase !== 'settling' && g.phase !== 'clearing') break;
+  }
+  return all;
+}
+
+/** Hard-drop the current Drop, wait out its grace, then settle until the next Drop falls. */
+function dropAndSettle(g: Game): GameEvent[] {
+  const all: GameEvent[] = [...g.step({ cmds: ['hard'], soft: false })];
+  for (let i = 0; i < 300 && g.phase === 'falling'; i++) all.push(...g.step());
+  return [...all, ...untilFalling(g)];
+}
+
+describe('toon helpers', () => {
+  it('a toon never joins a match, even between same colors', () => {
+    const b = Board.fromRows(['RR.RR...']);
+    toonAt(b, 2, 0);
+    expect(findMatches(b).lines).toHaveLength(0);
+  });
+
+  it('a straight run of 3 touching any side triggers; 2 does not (unless a Rush)', () => {
+    const b = Board.fromRows(['.RRR....']);
+    toonAt(b, 0, 0);
+    expect(toonTrigger(b, 0, 0, 3)).toMatchObject({ color: R, cells: [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }] });
+    const two = Board.fromRows(['.RR.....']);
+    toonAt(two, 0, 0);
+    expect(toonTrigger(two, 0, 0, 3)).toBeNull();
+    expect(toonTrigger(two, 0, 0, 2)?.cells).toHaveLength(2);
+  });
+
+  it('counts a run passing beside the blob (a vertical run touching its side)', () => {
+    const b = Board.fromRows(['.B......', '.B......', '.B......']);
+    toonAt(b, 0, 1);
+    expect(toonTrigger(b, 0, 1, 3)?.cells).toHaveLength(3);
+  });
+
+  it('Boom-Boom hits its 3×3; Zap-Zany its whole row and column', () => {
+    const b = Board.fromRows(['BBBBBBBB', 'BBBBBBBB', 'BBBBBBBB']);
+    toonAt(b, 3, 1, 'boom');
+    const boom = toonPower(b, 'boom', 3, 1, R);
+    expect(boom).toHaveLength(8);
+    expect(has(boom, 2, 0) && has(boom, 4, 2)).toBe(true);
+    const zap = toonPower(b, 'zap', 3, 1, R);
+    expect(zap).toHaveLength(7 + 2); // the rest of its row, the rest of its column
+    expect(has(zap, 0, 1) && has(zap, 7, 1) && has(zap, 3, 0) && has(zap, 3, 2)).toBe(true);
+    expect(has(zap, 2, 0)).toBe(false); // not the diagonals
+  });
+
+  it('Slick-O takes at most 4 Jellies of the trigger color, lowest first', () => {
+    const b = Board.fromRows(['R.R.R...', 'R.R.R...', 'R.r.R..B']);
+    toonAt(b, 7, 5, 'slick');
+    const hit = toonPower(b, 'slick', 7, 5, R);
+    expect(hit).toHaveLength(SLICK_MAX);
+    expect(hit.every((p) => b.get(p.x, p.y)?.kind === 'jelly' && b.get(p.x, p.y)?.color === R)).toBe(true);
+    expect(hit.filter((p) => p.y === 0)).toHaveLength(2); // both bottom-row Red Jellies (the r is a half)
+  });
+
+  it('lands in the shortest column and never in the spawn columns', () => {
+    const b = Board.fromRows(['B.BB.BBB', 'BBBBBBBB']); // columns 1 and 4 are the low ones
+    for (let s = 0; s < 20; s++) expect(pickToonColumn(b, new Rng(s))).toBe(1);
+    const flat = new Board();
+    for (let s = 0; s < 50; s++) expect([SPAWN_X, SPAWN_X + 1]).not.toContain(pickToonColumn(flat, new Rng(s)));
+  });
+
+  it('the bag holds all three and never repeats across a refill', () => {
+    for (let s = 0; s < 30; s++) {
+      const bag = toonBag(new Rng(s), 'zap');
+      expect([...bag].sort()).toEqual(['boom', 'slick', 'zap']);
+      expect(bag[0]).not.toBe('zap');
+    }
+  });
+});
+
+/**
+ * Hard-drop R R onto the two Yellow Jellies: the row of four Reds pops, then the three blue halves drop
+ * onto the Blue Jelly below them: a second clear, a chain of 2.
+ */
+const CHAIN_ROWS = ['......b.', '......b.', '......b.', '.....RR.', '...YYBBY'];
+
+function chainGame(level: number, toon: ToonKind | null = 'boom') {
+  const g = new Game({ level, speed: 'low', seed: 7, board: Board.fromRows(CHAIN_ROWS), scripted: [{ a: R, b: R }, { a: B, b: R }], toon });
+  g.step();
+  return g;
+}
+
+describe('earning a Toon Blob', () => {
+  it('the first chain of 2 on Level 5+ earns one, which parachutes into a non-spawn column', () => {
+    const g = chainGame(4);
+    const ev = dropAndSettle(g);
+    expect(ev.some((e) => e.type === 'clear' && e.chain === 2)).toBe(true);
+    expect(ev.filter((e) => e.type === 'toonEarned')).toHaveLength(1);
+    const inEv = ev.find((e) => e.type === 'toonIn');
+    expect(inEv).toBeTruthy();
+    const t = findToon(g.board)!;
+    expect(t.kind).toBe('boom');
+    expect([SPAWN_X, SPAWN_X + 1]).not.toContain(t.x);
+    expect(g.board.get(t.x, t.y - 1) || t.y === 0).toBeTruthy(); // it came to rest
+    expect(g.phase).toBe('falling');
+  });
+
+  it('nothing below Level 5, and nothing without a blob for the level', () => {
+    for (const g of [chainGame(3), chainGame(6, null)]) {
+      const ev = dropAndSettle(g);
+      expect(ev.some((e) => e.type === 'toonEarned' || e.type === 'toonIn')).toBe(false);
+      expect(findToon(g.board)).toBeNull();
+    }
+  });
+
+  it('only once per level', () => {
+    const g = chainGame(4);
+    g.toonEarned = true; // as if already earned earlier this level
+    expect(dropAndSettle(g).some((e) => e.type === 'toonIn')).toBe(false);
+  });
+});
+
+describe('setting a Toon Blob off', () => {
+  function fireGame(kind: ToonKind, level = 4) {
+    const b = Board.fromRows(['.Y......', '.RRR...B']);
+    toonAt(b, 0, 0, kind);
+    const g = new Game({ level, speed: 'low', seed: 1, board: b, scripted: [{ a: B, b: B }], toon: kind });
+    return g;
+  }
+
+  it('a run of 3 beside it pops the run, the blob and its power, as one chain step', () => {
+    const g = fireGame('boom');
+    const ev = untilFalling(g);
+    const fire = ev.find((e) => e.type === 'toonFire');
+    expect(fire).toMatchObject({ kind: 'boom', x: 0, y: 0, color: R });
+    expect(findToon(g.board)).toBeNull();
+    for (const [x, y] of [[1, 0], [2, 0], [3, 0], [1, 1]]) expect(g.board.get(x, y)).toBeNull();
+    expect(g.board.get(7, 0)).not.toBeNull(); // out of reach
+    expect(g.score).toBeGreaterThan(0);
+    expect(g.jellies).toBe(1);
+  });
+
+  it('stays put on a level without blobs (and in versus, where none are given)', () => {
+    const g = fireGame('boom', 2);
+    expect(untilFalling(g).some((e) => e.type === 'toonFire')).toBe(false);
+    expect(findToon(g.board)).not.toBeNull();
+  });
+
+  it('Zap-Zany clears its whole row and its whole column at once', () => {
+    const b = Board.fromRows(['B.......', 'Y.......', '.RRR...B']); // top row first
+    toonAt(b, 0, 0, 'zap');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, scripted: [{ a: B, b: B }], toon: 'zap' });
+    const fire = untilFalling(g).find((e) => e.type === 'toonFire');
+    expect(fire).toMatchObject({ kind: 'zap', x: 0, y: 0 });
+    expect(findToon(g.board)).toBeNull();
+    expect(g.board.get(7, 0)).toBeNull(); // far end of its row
+    for (let y = 0; y < 3; y++) expect(g.board.get(0, y)).toBeNull(); // its column
+  });
+});

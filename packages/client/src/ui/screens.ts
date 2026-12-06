@@ -335,6 +335,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           <p><b>Touch:</b> drag anywhere to slide the Drop · tap to turn it · hold ⤓ to drop it fast (or switch on Hold to drop faster in Settings, then just keep your finger still). Or switch on On-screen buttons in Settings.</p>
           <p><b>Keys:</b> ← → move · ↑ or X turn · Z turn back · ↓ faster · Space drop · P pause.</p>
           <p><b>Sugar Rush:</b> popping Jellies and making chains fills the candy meter in the jar's top-left corner. When it's full, tap it (or press R): for 30 seconds, <b>3 in a row pops instead of 4</b>, the Drop falls slower and every pop scores double. Tip: line up some 3s first. They all pop on your next landing during the Rush. The meter carries over to the next level.</p>
+          <p><b>Toon Blobs</b> (Level 5 and up): your first chain of 2 in a level earns one colorless Toon Blob, which parachutes into the lowest column. Line up <b>3 of a color</b> (2 during a Sugar Rush) touching any side of it and it goes off: <b>Boom-Boom</b> blasts the 3×3 around it, <b>Zap-Zany</b> zaps its whole row and its whole column in a lightning cross, <b>Slick-O</b> magics away up to 4 Jellies of that color. One per level; you meet them in turn.</p>
           <p><b>Music:</b> pick Original or Fever (faster and bouncier) under Music style in Settings, or tap Fever music on the pause screen.</p>
           <p><b>Chains:</b> pieces that fall after a pop and make another match score a chain. In a friend match, pops send junk to the others.</p>
         </div>
@@ -421,6 +422,27 @@ export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: 
   panel.querySelector('#rush-later')!.addEventListener('click', () => {
     hideOverlay();
     onGotIt();
+  });
+}
+
+/** First time on Level 5: meet the three Toon Blobs. `img` holds a picture of each. */
+export function showToonIntro(img: Record<'boom' | 'zap' | 'slick', string>, onGo: () => void): void {
+  const card = (k: 'boom' | 'zap' | 'slick', name: string, what: string, i: number) =>
+    `<div class="toon-card ri-in" style="--d:${2 + i}"><img src="${img[k]}" alt="" class="toon-pic" style="--i:${i}" /><div><b>${name}</b><span>${what}</span></div></div>`;
+  show(`
+    <h1 class="toon-title ri-in" style="--d:0">Meet the Toon Blobs!</h1>
+    <p class="rush-lead ri-in" style="--d:1">Land a <b>chain</b> to earn one Toon Blob per level. Line up <b>3 of a color</b> touching any side of it to set it off!</p>
+    <div class="toon-cards">
+      ${card('boom', 'Boom-Boom', 'Blasts everything in the 3×3 around it.', 0)}
+      ${card('zap', 'Zap-Zany', 'Zaps its whole row and its whole column in a lightning cross.', 1)}
+      ${card('slick', 'Slick-O', 'Magics away up to 4 Jellies of the color that set it off, lowest first.', 2)}
+    </div>
+    <div class="ri-in" style="--d:5"><button class="btn primary" id="toon-go">Let's pop!</button></div>
+  `);
+  overlay.classList.add('soft');
+  panel.querySelector('#toon-go')!.addEventListener('click', () => {
+    hideOverlay();
+    onGo();
   });
 }
 

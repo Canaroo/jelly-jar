@@ -24,8 +24,8 @@ export function findMatches(board: Board, minRun = MIN_RUN): MatchResult {
       const c0 = board.get(p0.x, p0.y);
       const pi = i < len ? at(i) : null;
       const ci = pi ? board.get(pi.x, pi.y) : null;
-      if (ci && c0 && ci.color === c0.color) continue;
-      if (c0 && i - start >= minRun) {
+      if (ci && c0 && !ci.toon && !c0.toon && ci.color === c0.color) continue;
+      if (c0 && !c0.toon && i - start >= minRun) {
         const cells: Pos[] = [];
         for (let k = start; k < i; k++) cells.push(at(k));
         lines.push({ color: c0.color, cells });

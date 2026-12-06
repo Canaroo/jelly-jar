@@ -1,4 +1,4 @@
-import { Board, type ActiveDrop, type Color } from '@jelly/core';
+import { Board, type ActiveDrop, type Color, type ToonKind } from '@jelly/core';
 
 /** Hand-built boards for tuning effects without having to play into the situation. */
 export interface Stage {
@@ -7,6 +7,31 @@ export interface Stage {
   active: ActiveDrop;
   /** Hard-drop automatically shortly after staging. */
   autoDrop: boolean;
+  /** Toon Blob test: staged on Level 5 with this blob in play. */
+  toon?: ToonKind;
+}
+
+/** Blob in the corner, two Reds beside it: the Drop's Red makes 3 and sets it off. */
+function toonStage(kind: ToonKind, label: string): Stage {
+  return {
+    label,
+    toon: kind,
+    board: () => {
+      const b = new Board();
+      b.set(0, 0, { kind: 'half', color: 0, link: null, toon: kind });
+      jelly(b, 1, 0, R);
+      jelly(b, 2, 0, R);
+      jelly(b, 0, 1, B);
+      jelly(b, 1, 1, Y);
+      half(b, 1, 2, B);
+      [5, 6, 7].forEach((x, i) => jelly(b, x, 0, ([B, Y, B] as Color[])[i]));
+      [[6, 5], [2, 6], [7, 7], [0, 4]].forEach(([x, y]) => jelly(b, x, y, R));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 3, y: 8, rot: 0, a: R, b: Y },
+    autoDrop: true,
+  };
 }
 
 const R = 0 as Color;
@@ -28,6 +53,24 @@ function keepAlive(b: Board): void {
 }
 
 export const STAGES: Record<string, Stage> = {
+  toonBoom: toonStage('boom', 'Boom-Boom'),
+  toonZap: toonStage('zap', 'Zap-Zany'),
+  toonSlick: toonStage('slick', 'Slick-O'),
+  // a 2-chain on Level 5 earns Zap-Zany, who parachutes in
+  toonEarn: {
+    label: 'Earn a Toon',
+    toon: 'zap',
+    board: () => {
+      const b = new Board();
+      [0, 1, 2].forEach((y) => jelly(b, 0, y, R));
+      [1, 2, 3].forEach((x) => jelly(b, x, 0, Y));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 0, y: 12, rot: 1, a: Y, b: R },
+    autoDrop: true,
+  },
+
   chain2: {
     label: '2-chain',
     board: () => {

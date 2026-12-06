@@ -1,4 +1,4 @@
-import type { SpeedSetting } from '@jelly/core';
+import { TOON_KINDS, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -19,6 +19,9 @@ export interface RunSave {
   banked: number;
   /** Sugar Rush meter carried between levels, 0→1. */
   rush?: number;
+  /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
+  toonBag?: ToonKind[];
+  toonLast?: ToonKind;
 }
 
 export interface ScoreEntry {
@@ -70,6 +73,8 @@ export function loadRun(): RunSave | null {
     speed: r.speed as SpeedSetting,
     banked: typeof r.banked === 'number' ? r.banked : 0,
     rush: typeof r.rush === 'number' ? Math.max(0, Math.min(1, r.rush)) : 0,
+    toonBag: Array.isArray(r.toonBag) ? r.toonBag.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
+    toonLast: TOON_KINDS.includes(r.toonLast as ToonKind) ? r.toonLast : undefined,
   };
 }
 

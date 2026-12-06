@@ -4,6 +4,7 @@ import {
   DANGER_ROW,
   FALL_FRAMES,
   FPS,
+  H,
   INPUT_BUFFER_FRAMES,
   LOCK_DELAY_FRAMES,
   HARD_DROP_GRACE_FRAMES,
@@ -37,7 +38,8 @@ import { stepGravity } from './gravity';
 import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
 import { DropQueue, type DropColors } from './randomizer';
 import { Rng, mixSeed } from './rng';
-import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting } from './types';
+import { TOON_ENTRY_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_MIN_LEVEL, TOON_RUN, TOON_RUSH_RUN, findToon, pickToonColumn, toonPower, toonTrigger } from './toon';
+import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
 
 export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
 
@@ -60,6 +62,10 @@ export type GameEvent =
   | { type: 'rushReady' }
   | { type: 'rushStart' }
   | { type: 'rushEnd' }
+  /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
+  | { type: 'toonEarned'; kind: ToonKind }
+  | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
+  | { type: 'toonFire'; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[] }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -68,6 +74,7 @@ export interface PoppedCell {
   y: number;
   color: Color;
   kind: 'jelly' | 'half';
+  toon?: ToonKind;
 }
 
 export interface GameOptions {
@@ -82,6 +89,8 @@ export interface GameOptions {
   rush?: boolean;
   /** Meter carried over from the previous level of the run, 0→1. */
   rushMeter?: number;
+  /** Solo, Level 5+: the Toon Blob this level can earn (null/omitted: none). */
+  toon?: ToonKind | null;
 }
 
 /** Frames a new Drop hovers at the top: a little shorter every 2 levels, down to HOVER_MIN_SHARE of the speed's base. */
@@ -126,12 +135,21 @@ export class Game {
   rushMeter = 0;
   /** Frames left in the current Rush (0 = not rushing). */
   rushFrames = 0;
+  /** The Toon Blob this level can earn (null: none here). */
+  readonly toonKind: ToonKind | null;
+  /** Earned this level (only once per level). */
+  toonEarned = false;
   /** Bumped on any visual change, so renderers can skip redundant redraws. */
   version = 0;
 
   private queue: DropQueue;
   private garbageRng: Rng;
+  private toonRng: Rng;
+  private toonPending = false;
+  /** The blob is on its way down: it falls slower (parachute). */
+  toonDropping = false;
   private timer = 1;
+  private clearTotal = CLEAR_FRAMES;
   private gravityAcc = 0;
   /** Frames the current Drop still hovers at the top before gravity starts. */
   hoverTimer = 0;
@@ -154,6 +172,8 @@ export class Game {
     this.startJellies = this.jellies;
     this.rushEnabled = !!opts.rush;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
+    this.toonKind = opts.level >= TOON_MIN_LEVEL ? (opts.toon ?? null) : null;
+    this.toonRng = new Rng(mixSeed(opts.seed, 3000 + opts.level));
   }
 
   get rushing(): boolean {
@@ -203,7 +223,7 @@ export class Game {
 
   /** 0→1 across the clear animation (renderer uses it for the swell). */
   get clearProgress(): number {
-    return this.phase === 'clearing' ? 1 - this.timer / CLEAR_FRAMES : 0;
+    return this.phase === 'clearing' ? 1 - this.timer / this.clearTotal : 0;
   }
 
   /** Where the active Drop would land (for the optional ghost). */
@@ -384,14 +404,20 @@ export class Game {
 
   private stepSettle(): void {
     if (stepGravity(this.board)) {
-      this.timer = FALL_FRAMES;
+      this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
       this.version++;
       this.emit({ type: 'fall' });
       return;
     }
+    this.toonDropping = false;
     const m = findMatches(this.board, this.rushing ? RUSH_RUN : undefined);
     if (m.lines.length > 0) {
       this.chain++;
+      if (this.toonKind && !this.toonEarned && this.chain >= 2) {
+        this.toonEarned = true;
+        this.toonPending = true;
+        this.emit({ type: 'toonEarned', kind: this.toonKind });
+      }
       this.cycleLines.push(...m.lines.map((l) => l.color));
       let jellies = 0;
       for (const p of m.cells) {
@@ -404,19 +430,60 @@ export class Game {
       this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
       this.clearingCells = m.cells;
       this.phase = 'clearing';
-      this.timer = CLEAR_FRAMES;
+      this.timer = this.clearTotal = CLEAR_FRAMES;
       this.version++;
       this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies });
       return;
     }
+    if (this.fireToon()) return;
     this.endCycle();
+  }
+
+  /**
+   * After the board has settled with no matches: a run of 3 (2 in a Rush) touching the Toon Blob sets it off.
+   * The run, the blob and whatever its power reaches pop together, as one more chain step.
+   */
+  private fireToon(): boolean {
+    const t = this.toonKind ? findToon(this.board) : null;
+    if (!t) return false;
+    const trig = toonTrigger(this.board, t.x, t.y, this.rushing ? TOON_RUSH_RUN : TOON_RUN);
+    if (!trig) return false;
+    const seen = new Set<number>();
+    const cells: Pos[] = [];
+    for (const p of [{ x: t.x, y: t.y }, ...trig.cells, ...toonPower(this.board, t.kind, t.x, t.y, trig.color)]) {
+      const k = p.y * W + p.x;
+      if (!seen.has(k)) {
+        seen.add(k);
+        cells.push(p);
+      }
+    }
+    this.chain++;
+    this.cycleLines.push(trig.color);
+    let jellies = 0;
+    for (const p of cells) {
+      const c = this.board.get(p.x, p.y);
+      if (!c || c.toon) continue;
+      this.score += 200 * SPEEDS[this.speed].scoreMult * (this.rushing ? RUSH_SCORE_MULT : 1);
+      if (c.kind === 'jelly') {
+        jellies++;
+        this.cycleJellies++;
+      }
+    }
+    this.fillRush(RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
+    this.clearingCells = cells;
+    this.phase = 'clearing';
+    this.timer = this.clearTotal = TOON_FIRE_FRAMES;
+    this.version++;
+    this.emit({ type: 'toonFire', kind: t.kind, x: t.x, y: t.y, color: trig.color, trigger: trig.cells, cells });
+    this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies });
+    return true;
   }
 
   private finishClear(): void {
     const popped: PoppedCell[] = [];
     for (const p of this.clearingCells) {
       const c = this.board.get(p.x, p.y);
-      if (c) popped.push({ x: p.x, y: p.y, color: c.color, kind: c.kind });
+      if (c) popped.push({ x: p.x, y: p.y, color: c.color, kind: c.kind, ...(c.toon ? { toon: c.toon } : {}) });
     }
     this.emit({ type: 'pop', cells: popped });
     this.jellies -= clearCells(this.board, this.clearingCells);
@@ -438,6 +505,22 @@ export class Game {
     if (attack) {
       this.outgoing.push(attack);
       this.emit({ type: 'attack', attack });
+    }
+
+    // An earned Toon Blob parachutes in after the chain that earned it, before the next Drop
+    if (this.toonPending && this.toonKind) {
+      this.toonPending = false;
+      const x = pickToonColumn(this.board, this.toonRng);
+      if (x !== null) {
+        const y = H - 2;
+        this.board.set(x, y, { kind: 'half', color: 0, link: null, toon: this.toonKind });
+        this.toonDropping = true;
+        this.phase = 'settling';
+        this.timer = TOON_ENTRY_FRAMES;
+        this.version++;
+        this.emit({ type: 'toonIn', kind: this.toonKind, x, y });
+        return;
+      }
     }
 
     // Incoming garbage lands after our own cascades, before the next Drop — max one attack per Drop.

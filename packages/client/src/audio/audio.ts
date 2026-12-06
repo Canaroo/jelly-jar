@@ -685,6 +685,61 @@ export class AudioEngine {
     [0, 1, 2].forEach((i) => this.bell(96 + this.baseKey + i * 4, t + 0.12 + i * 0.06, 0.25, this.sfxBus, 0.25));
   }
 
+  /** A Toon Blob was earned: a cheeky "ta-daa" of two horn blasts and a bell. */
+  toonEarned(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const k = this.baseKey;
+    this.lead(79 + k, t, 0.6, this.sfxBus);
+    this.lead(84 + k, t + 0.12, 0.8, this.sfxBus);
+    this.bell(96 + k, t + 0.14, 0.7, this.sfxBus, 0.8);
+  }
+
+  /** The blob's parachute pops open and it drifts in: a cartoon slide-whistle going down. */
+  toonIn(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.noise(t, 0.12, 0.05, 'bandpass', 900, this.sfxBus, 2500); // fwump: canopy opens
+    this.osc('sine', 1800, t + 0.1, 0.08, 0.9, this.sfxBus, { attack: 0.03, freqEnd: 500 });
+    this.osc('sine', 1800 * 1.01, t + 0.1, 0.03, 0.9, this.sfxBus, { attack: 0.03, freqEnd: 505 });
+  }
+
+  /** A Toon Blob goes off. Boom-Boom: fizz, then a big cartoon boom. Zap-Zany: crackle and a twangy zap. Slick-O: magic arpeggio. */
+  toonFire(kind: 'boom' | 'zap' | 'slick'): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const k = this.baseKey;
+    const mv = this.musicOn ? T.musicVolume : 0;
+    const mg = this.musicBus.gain;
+    mg.cancelScheduledValues(t);
+    mg.setTargetAtTime(mv * 0.4, t, 0.03);
+    mg.setTargetAtTime(mv, t + 1.2, 0.3);
+    // the Jellies: a scatter of frightened "eep!"s, then an awed "ooooh" once it goes off
+    for (let i = 0; i < 5; i++) {
+      const f = 900 + i * 140 + Math.random() * 60;
+      this.osc('sine', f, t + 0.04 + i * 0.05, 0.06, 0.08, this.sfxBus, { freqEnd: f * 1.6 });
+    }
+    const oo = t + (kind === 'zap' ? 0.65 : 0.8);
+    [392, 494, 587].forEach((f, i) => this.osc('triangle', f, oo + i * 0.03, 0.05, 0.9, this.sfxBus, { attack: 0.12, freqEnd: f * 0.94 }));
+    if (kind === 'boom') {
+      this.noise(t, 0.6, 0.05, 'highpass', 3000, this.sfxBus, 6000); // fuse fizz
+      const b = t + 0.62;
+      this.osc('sine', 120, b, 0.6, 0.7, this.sfxBus, { freqEnd: 35 });
+      this.osc('triangle', 220, b, 0.25, 0.35, this.sfxBus, { freqEnd: 60 });
+      this.noise(b, 0.8, 0.35, 'lowpass', 1800, this.sfxBus, 200);
+    } else if (kind === 'zap') {
+      for (let i = 0; i < 6; i++) this.noise(t + i * 0.07, 0.05, 0.06, 'bandpass', 4000 + i * 600, this.sfxBus);
+      const z = t + 0.5;
+      this.osc('sawtooth', 1600, z, 0.14, 0.45, this.sfxBus, { freqEnd: 90 });
+      this.osc('square', 800, z, 0.07, 0.3, this.sfxBus, { freqEnd: 120 });
+      this.noise(z, 0.4, 0.1, 'bandpass', 2500, this.sfxBus, 600);
+    } else {
+      [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => this.bell(m + k, t + i * 0.07, 0.6 + i * 0.04, this.sfxBus, 0.6));
+      this.noise(t + 0.45, 0.5, 0.03, 'highpass', 6000, this.sfxBus, 11000);
+      this.bell(100 + k, t + 0.62, 1, this.sfxBus, 1.3);
+    }
+  }
+
   /** Back-compat: "intense" is just high heat. */
   setIntense(on: boolean): void {
     this.setTension(on ? 0.8 : 0, false, false);
