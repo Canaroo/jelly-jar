@@ -9,7 +9,7 @@ const YEL = '#ffbe00';
 const INK = '#1a1030';
 
 /** A Jelly with a face, centred on (x, y). */
-function jelly(x: number, y: number, color: string, face: 'happy' | 'wow' | 'eek' = 'happy', size = 1.35): string {
+export function jelly(x: number, y: number, color: string, face: 'happy' | 'wow' | 'eek' = 'happy', size = 1.35): string {
   const mouth =
     face === 'happy'
       ? `<path d="M${x - 5} ${y + 5} q5 5 10 0" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`
@@ -29,7 +29,7 @@ function jelly(x: number, y: number, color: string, face: 'happy' | 'wow' | 'eek
 }
 
 /** A Drop: two halves side by side, centred on (0, 0) so it can be moved and spun as a group. */
-function drop(a: string, b: string): string {
+export function drop(a: string, b: string): string {
   const half = (x: number, c: string, left: boolean) =>
     `<path d="${left ? `M${x + 36} -16 H${x + 14} a14 14 0 0 0 -14 14 v4 a14 14 0 0 0 14 14 H${x + 36} Z` : `M${x} -16 H${x + 22} a14 14 0 0 1 14 14 v4 a14 14 0 0 1 -14 14 H${x} Z`}" fill="${c}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
   return `${half(-36, a, true)}${half(0, b, false)}

@@ -1418,3 +1418,100 @@ body.beaten #arena canvas {
 @media (prefers-reduced-motion: reduce) {
   .comic * { animation: none !important; }
 }
+
+/* ---------------------------------------------------------------- 1.28 full-screen menus on a candy sky */
+.overlay.menu {
+  background:
+    radial-gradient(120% 70% at 50% 0%, #3a2466 0%, transparent 60%),
+    radial-gradient(90% 60% at 50% 110%, #2a1d52 0%, transparent 70%),
+    #140f26;
+  backdrop-filter: none;
+  overflow: hidden;
+}
+.overlay.menu .panel { position: relative; z-index: 1; }
+.menu-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.overlay:not(.menu) .menu-bg { display: none; }
+.mb-drop {
+  position: absolute; left: var(--x); top: -90px; width: calc(78px * var(--s)); padding: 0; border: 0; background: none;
+  pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  animation: mbfall var(--dur) linear infinite; animation-delay: var(--delay, 0s);
+}
+.mb-drop svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mb-drop.pop svg { animation: mbpop 420ms ease-out forwards; }
+@keyframes mbfall { from { transform: translate(-50%, 0) rotate(0); } to { transform: translate(-50%, calc(100dvh + 180px)) rotate(var(--spin)); } }
+@keyframes mbpop { 0% { transform: scale(1); opacity: 1; } 35% { transform: scale(1.5, 0.7); opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }
+.mb-row {
+  position: absolute; left: 0; right: 0; bottom: calc(-14px + env(safe-area-inset-bottom) * 0); display: flex; justify-content: space-around;
+  padding: 0 4px;
+}
+.mb-jelly { width: 52px; animation: mbbob 1.1s ease-in-out infinite; animation-delay: calc(var(--i) * -0.17s); transform-origin: 50% 100%; }
+.mb-jelly svg { display: block; width: 100%; height: auto; }
+@keyframes mbbob { 0%, 100% { transform: translateY(6px) scale(1.06, 0.94); } 50% { transform: translateY(-4px) scale(0.97, 1.03); } }
+
+/* home: no card, the whole screen */
+.panel.home-panel {
+  width: 100%; max-width: 460px; height: 100dvh; max-height: none; overflow: visible; box-sizing: border-box;
+  background: none; border: 0; box-shadow: none; border-radius: 0;
+  padding: calc(env(safe-area-inset-top) + 14px) 22px calc(env(safe-area-inset-bottom) + 66px);
+  pointer-events: none;
+}
+.home-panel .home { height: 100%; justify-content: space-between; gap: 12px; }
+.home-panel .home > * { pointer-events: auto; }
+.home-panel .me-chip { align-self: center; margin: 0; }
+.home-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; pointer-events: none !important; }
+.home-hero > * { pointer-events: auto; }
+.home-panel .logo svg { max-width: 380px; filter: drop-shadow(0 10px 24px rgb(0 0 0 / 0.45)); }
+.home-panel .tagline { margin: 8px 0 0; font: 700 17px/1.2 var(--display); color: #fff; text-shadow: 0 2px 10px rgb(0 0 0 / 0.5); }
+.home-actions { display: flex; flex-direction: column; gap: 12px; }
+.home-actions .btn { margin: 0; }
+.home-panel .btn.big { padding: 18px 16px; }
+.home-panel .btn.big .b-main { font-size: 30px; }
+.btn.big2 { height: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 11px 16px; border-radius: 18px; }
+.btn.big2 .b-main { font: 700 19px/1.1 var(--display); }
+.btn.big2 .b-sub { font-size: 12px; font-weight: 700; opacity: 0.9; }
+.linkbtn {
+  align-self: center; margin: -4px 0 0; padding: 6px 10px; border: 0; background: none; cursor: pointer;
+  color: #e4dcff; font: 600 14px/1 var(--display); text-decoration: underline; text-underline-offset: 3px;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.7);
+}
+/* the three secondary actions: their own outlined tiles, white labels, icons in the game's colors */
+.home-panel .iconbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0; padding: 0; border-top: 0; background: none; }
+.home-panel .iconbar button {
+  min-width: 0; padding: 10px 4px 9px; border-radius: 16px; gap: 5px;
+  background: rgb(36 28 66 / 0.92); border: 2px solid #5b4a8f; color: #fff; font-size: 13px;
+  box-shadow: var(--spec), 0 3px 0 var(--candy-lip); backdrop-filter: blur(6px); cursor: pointer;
+}
+.home-panel .iconbar button:active { transform: translateY(2px) scale(0.97); box-shadow: var(--spec), 0 1px 0 var(--candy-lip); }
+.home-panel .iconbar svg { width: 26px; height: 26px; stroke-width: 2.3; }
+.home-panel .iconbar button:nth-child(1) svg { color: #ffbe00; }
+.home-panel .iconbar button:nth-child(2) svg { color: #4fb0ff; }
+.home-panel .iconbar button:nth-child(3) svg { color: #ff6f8f; }
+.home-panel .iconbar button:nth-child(1) { border-color: rgb(255 190 0 / 0.55); }
+.home-panel .iconbar button:nth-child(2) { border-color: rgb(79 176 255 / 0.55); }
+.home-panel .iconbar button:nth-child(3) { border-color: rgb(255 111 143 / 0.55); }
+@media (hover: hover) { .home-panel .iconbar button:hover { background: rgb(52 40 92 / 0.95); } }
+.home-panel .version { margin: 0; text-shadow: 0 1px 4px #000; }
+
+/* Get ready: speed and music as big friendly picks */
+.setup { text-align: left; margin: 0 0 14px; }
+.setup h3 { margin: 4px 2px 8px; font: 700 15px/1 var(--display); color: #fff; letter-spacing: 0.02em; }
+.setup h3 .hint { font: 600 12px/1 var(--display); color: var(--muted); margin-left: 6px; }
+.picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.pick {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px 9px;
+  border-radius: 16px; border: 2px solid var(--line); background: var(--candy); color: #fff; cursor: pointer;
+  box-shadow: var(--spec), 0 3px 0 var(--candy-lip); transition: transform 120ms, border-color 120ms, background 120ms;
+}
+.pick .pk-ico { font-size: 28px; line-height: 1; }
+.pick b { font: 700 16px/1.1 var(--display); }
+.pick small { font-size: 11px; color: var(--muted); font-weight: 700; }
+.pick.on { border-color: #ffbe00; background: linear-gradient(180deg, #4a3570, #2f2350); transform: translateY(-2px); box-shadow: var(--spec), 0 5px 0 #8a6400, 0 0 0 3px rgb(255 190 0 / 0.18); }
+.pick.on small { color: #ffd34d; }
+.pick:active { transform: translateY(1px) scale(0.97); }
+.pick.flip .pk-ico { animation: pkwob 500ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes pkwob { 0% { transform: scale(0.6) rotate(-14deg); } 60% { transform: scale(1.25) rotate(6deg); } 100% { transform: scale(1) rotate(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-drop, .mb-jelly, .pick.flip .pk-ico { animation: none !important; }
+  .mb-drop { display: none; }
+}

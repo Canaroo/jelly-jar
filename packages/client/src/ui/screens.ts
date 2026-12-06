@@ -1,4 +1,5 @@
 import { bindHowTo, howToHtml } from './howto';
+import { menuBackdrop } from './menubg';
 import { type SpeedSetting } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
@@ -74,7 +75,8 @@ export function hideOverlay(): void {
 }
 
 export function show(html: string): void {
-  overlay.classList.remove('soft');
+  overlay.classList.remove('soft', 'menu');
+  panel.classList.remove('home-panel');
   panel.innerHTML = html;
   overlay.classList.remove('hidden');
 }
@@ -149,9 +151,14 @@ export interface MenuHandlers {
   onNewGame: (s: Settings) => void;
   onChange: (s: Settings) => void;
   onVersus?: () => void;
+  /** Play a short sample of a music style (null: stop the sample). */
+  onPreview?: (style: 'original' | 'fever' | null) => void;
+  /** A Drop in the menu backdrop was tapped and popped. */
+  onPop?: () => void;
 }
 
 type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
+type Track = 'original' | 'fever' | 'off';
 
 const SPEED_NAME = { low: 'Low', med: 'Med', hi: 'Hi' } as const;
 const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
@@ -164,16 +171,6 @@ const ICON = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
 };
 
-/** True if this one-time flag was already set; sets it. */
-function seenOnce(key: string): boolean {
-  try {
-    if (localStorage.getItem(key)) return true;
-    localStorage.setItem(key, '1');
-  } catch {
-    /* storage blocked */
-  }
-  return false;
-}
 
 function sheetHead(title: string): string {
   return `<div class="sheet-head"><button class="icon-btn" data-go="home" aria-label="Back">${ICON.back}</button><h2>${title}</h2><span></span></div>`;
@@ -201,26 +198,33 @@ async function doShare(e: ScoreEntry): Promise<void> {
 
 export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandlers, start: View = 'home'): void {
   const s = settings;
+  let previewing = false;
   const render = (view: View) => {
+    if (previewing) {
+      h.onPreview?.(null);
+      previewing = false;
+    }
     if (view === 'home') {
       const name = loadName();
       const best = bestScore();
       const go = run
         ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${run.banked ? ` · ${run.banked.toLocaleString()} pts` : ''}</span>`
-        : `<span class="b-main">Play</span><span class="b-sub">Level 1 · ${stageInfo(0).theme.name} · ${SPEED_NAME[s.speed]}</span>`;
+        : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
       show(`
         <div class="home">
-          ${TITLE}
-          <p class="tagline">Match 4 to pop every Jelly.</p>
           <button class="me-chip" data-go="settings">
             <span class="avatar"></span>
             <span class="pname">${name ? `Hi, ${esc(name)}` : 'Add your name'}</span>
             ${best ? `<span class="pbest">Best ${best.toLocaleString()}</span>` : ''}
           </button>
-          <button class="btn primary big" id="go">${go}</button>
-          <div class="row2">
-            <button class="btn" data-go="new">New game</button>
-            ${h.onVersus ? '<button class="btn versus" id="versus">With a friend</button>' : ''}
+          <div class="home-hero">
+            ${TITLE}
+            <p class="tagline">Match 4 to pop every Jelly.</p>
+          </div>
+          <div class="home-actions">
+            <button class="btn primary big" id="go">${go}</button>
+            ${run ? '<button class="linkbtn" data-go="new">Start over at Level 1</button>' : ''}
+            ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Multiplayer</span><span class="b-sub">Host or join a game with friends</span></button>' : ''}
           </div>
           <nav class="iconbar">
             <button data-go="scores">${ICON.trophy}<span>Scores</span></button>
@@ -231,53 +235,72 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
       `);
       panel.querySelector('#go')!.addEventListener('click', () => {
+        if (!(run && h.onContinue)) return render('new'); // a new run always starts by picking speed and music
         saveSettings(s);
         hideOverlay();
-        if (run && h.onContinue) h.onContinue();
-        else h.onNewGame(s);
+        h.onContinue();
       });
       panel.querySelector('#versus')?.addEventListener('click', () => {
         saveSettings(s);
         h.onVersus?.();
       });
     } else if (view === 'new') {
+      // what's chosen here: the current speed, and the music (Original, Fever or Off)
+      let music: Track = !s.music ? 'off' : s.fever ? 'fever' : 'original';
+      const pickBtn = (group: string, v: string, on: boolean, icon: string, label: string, sub: string) =>
+        `<button class="pick${on ? ' on' : ''}" data-g="${group}" data-v="${v}" aria-pressed="${on}"><span class="pk-ico">${icon}</span><b>${label}</b><small>${sub}</small></button>`;
       show(`
-        ${sheetHead('New game')}
-        <div class="field">
-          <label><span>Drop speed</span></label>
-          <div class="seg" id="speed">
-            ${(['low', 'med', 'hi'] as const).map((v) => `<button data-v="${v}" class="${v === s.speed ? 'on' : ''}">${SPEED_NAME[v]}</button>`).join('')}
+        ${sheetHead('Get ready!')}
+        <div class="setup">
+          <h3>Speed</h3>
+          <div class="picks">
+            ${pickBtn('speed', 'low', s.speed === 'low', '🐌', 'Slow', 'Take it easy')}
+            ${pickBtn('speed', 'med', s.speed === 'med', '🐇', 'Medium', 'Just right')}
+            ${pickBtn('speed', 'hi', s.speed === 'hi', '🚀', 'Fast', 'Hold on!')}
+          </div>
+          <h3>Music <span class="hint">tap to hear it</span></h3>
+          <div class="picks">
+            ${pickBtn('music', 'original', music === 'original', '🎵', 'Original', 'Bouncy & chill')}
+            ${pickBtn('music', 'fever', music === 'fever', '🔥', 'Fever', 'Fast & wild')}
+            ${pickBtn('music', 'off', music === 'off', '🔇', 'Off', 'Just sounds')}
           </div>
         </div>
-        <p class="note">Every run starts at Level 1 and lasts until the jar overflows.${run ? ` Your saved run (Level ${run.level + 1}) will be replaced.` : ''}</p>
-        <button class="btn primary" id="start">Start</button>
-        <button class="btn" data-go="home">Back</button>
+        ${run ? `<p class="note">Starts a new run at Level 1. Your saved run (Level ${run.level + 1}) will be replaced.</p>` : ''}
+        <button class="btn primary big" id="start"><span class="b-main">Let's go!</span><span class="b-sub">Level 1 · ${stageInfo(0).theme.name}</span></button>
       `);
-      panel.querySelectorAll<HTMLButtonElement>('#speed button').forEach((b) =>
+      panel.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) =>
         b.addEventListener('click', () => {
-          s.speed = b.dataset.v as SpeedSetting;
-          panel.querySelectorAll('#speed button').forEach((o) => o.classList.toggle('on', o === b));
+          const g = b.dataset.g!;
+          panel.querySelectorAll<HTMLButtonElement>(`.pick[data-g="${g}"]`).forEach((o) => {
+            o.classList.toggle('on', o === b);
+            o.setAttribute('aria-pressed', String(o === b));
+          });
+          if (g === 'speed') s.speed = b.dataset.v as SpeedSetting;
+          else {
+            music = b.dataset.v as Track;
+            h.onPreview?.(music === 'off' ? null : music);
+            previewing = music !== 'off';
+          }
+          b.classList.remove('flip');
+          void b.offsetWidth;
+          b.classList.add('flip');
         }),
       );
       panel.querySelector('#start')!.addEventListener('click', () => {
+        s.music = music !== 'off';
+        if (music !== 'off') s.fever = music === 'fever';
+        if (previewing) h.onPreview?.(null);
+        previewing = false;
         saveSettings(s);
         hideOverlay();
         h.onNewGame(s);
       });
     } else if (view === 'settings') {
-      const newStyle = !seenOnce('jellyjar.seen.mstyle');
       show(`
         ${sheetHead('Settings')}
         <div class="field">
           <label for="pname"><span>Your name</span><span class="hint">Shown on your scores</span></label>
           <input id="pname" class="text" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="Player" value="${esc(loadName())}" />
-        </div>
-        <div class="field">
-          <label><span>Music style ${newStyle ? '<em class="new-pill">New</em>' : ''}</span><span class="hint">Fever is faster and bouncier</span></label>
-          <div class="seg seg2" id="mstyle">
-            <button data-v="original" class="${s.fever ? '' : 'on'}" aria-pressed="${!s.fever}">Original</button>
-            <button data-v="fever" class="${s.fever ? 'on' : ''}" aria-pressed="${s.fever}">Fever</button>
-          </div>
         </div>
         <div class="switches">
           ${SWITCHES.map(
@@ -286,17 +309,6 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         <button class="btn primary" data-go="home">Done</button>
       `);
-      panel.querySelectorAll<HTMLButtonElement>('#mstyle button').forEach((b) =>
-        b.addEventListener('click', () => {
-          s.fever = b.dataset.v === 'fever';
-          panel.querySelectorAll<HTMLButtonElement>('#mstyle button').forEach((o) => {
-            o.classList.toggle('on', o === b);
-            o.setAttribute('aria-pressed', String(o === b));
-          });
-          saveSettings(s);
-          h.onChange(s);
-        }),
-      );
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));
       input.addEventListener('change', () => (input.value = cleanName(input.value)));
@@ -342,6 +354,11 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         else h.onNewGame(s);
       });
     }
+    // every menu view sits on the full-screen candy backdrop; home has no card at all
+    overlay.classList.add('menu');
+    const bg = menuBackdrop(h.onPop);
+    if (bg.parentElement !== overlay) overlay.prepend(bg);
+    panel.classList.toggle('home-panel', view === 'home');
     panel.querySelectorAll<HTMLElement>('[data-go]').forEach((el) =>
       el.addEventListener('click', () => {
         if (el.id !== 'go') render(el.dataset.go as View);

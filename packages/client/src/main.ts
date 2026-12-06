@@ -483,7 +483,29 @@ function toMenu(): void {
     },
     onChange: applySettings,
     onVersus: enterVersus,
+    onPreview: previewMusic,
+    onPop: () => {
+      audio.unlock();
+      audio.pop(1);
+      haptic('lock');
+    },
   });
+}
+
+let previewTimer: number | undefined;
+/** The Get ready card's music sample: the chosen style plays for a few seconds, then stops (null stops it now). */
+function previewMusic(style: 'original' | 'fever' | null): void {
+  window.clearTimeout(previewTimer);
+  audio.stopMusic();
+  audio.setMusicOn(settings.music);
+  audio.setStyle(settings.fever ? 'fever' : 'original');
+  if (!style) return;
+  audio.unlock();
+  audio.resume();
+  audio.setMusicOn(true); // a sample plays even if music is switched off, so you can hear what you'd get
+  audio.setStyle(style);
+  audio.startMusic();
+  previewTimer = window.setTimeout(() => previewMusic(null), 8000);
 }
 
 function togglePause(): void {
