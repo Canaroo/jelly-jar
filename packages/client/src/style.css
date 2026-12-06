@@ -679,6 +679,8 @@ body.buttons #touchzone { display: flex; }
 .row2 { display: flex; gap: 8px; margin-top: 10px; }
 .row2 .btn { margin-top: 0; flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .row2 .btn svg { width: 18px; height: 18px; }
+/* line icons inside buttons take the button's text color (never the default black fill) */
+.btn svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
 .iconbar { display: flex; justify-content: space-around; margin: 18px -8px 0; padding-top: 14px; border-top: 1px solid var(--line); }
 .iconbar button {
