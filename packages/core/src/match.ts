@@ -8,13 +8,13 @@ export interface MatchLine {
 }
 
 export interface MatchResult {
-  /** Each horizontal or vertical run of 4+ counts as one line. An L or T shape is two lines. */
+  /** Each horizontal or vertical run of 4+ (3+ during a Sugar Rush) counts as one line. An L or T shape is two lines. */
   lines: MatchLine[];
   /** Union of all matched cells, deduplicated (shared corners appear once). */
   cells: Pos[];
 }
 
-export function findMatches(board: Board): MatchResult {
+export function findMatches(board: Board, minRun = MIN_RUN): MatchResult {
   const lines: MatchLine[] = [];
 
   const scan = (len: number, at: (i: number) => Pos) => {
@@ -25,7 +25,7 @@ export function findMatches(board: Board): MatchResult {
       const pi = i < len ? at(i) : null;
       const ci = pi ? board.get(pi.x, pi.y) : null;
       if (ci && c0 && ci.color === c0.color) continue;
-      if (c0 && i - start >= MIN_RUN) {
+      if (c0 && i - start >= minRun) {
         const cells: Pos[] = [];
         for (let k = start; k < i; k++) cells.push(at(k));
         lines.push({ color: c0.color, cells });

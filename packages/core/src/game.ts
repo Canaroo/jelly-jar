@@ -21,6 +21,13 @@ import {
   W,
   OVERTIME_HOVER_FRAMES,
   SPAWN_HOVER_FRAMES,
+  RUSH_FRAMES,
+  RUSH_GRAVITY,
+  RUSH_PER_CHAIN,
+  RUSH_PER_JELLY,
+  RUSH_PER_LINE,
+  RUSH_RUN,
+  RUSH_SCORE_MULT,
 } from './constants';
 import { buildAttack, placeGarbage } from './garbage';
 import { generateLevel } from './levelgen';
@@ -48,6 +55,10 @@ export type GameEvent =
   | { type: 'attack'; attack: Attack }
   | { type: 'garbageIn'; cells: Pos[] }
   | { type: 'speedUp'; step: number }
+  /** Sugar Rush: the meter just filled. */
+  | { type: 'rushReady' }
+  | { type: 'rushStart' }
+  | { type: 'rushEnd' }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -66,6 +77,10 @@ export interface GameOptions {
   board?: Board;
   /** Drops served before the seeded sequence (tests, tutorials). */
   scripted?: DropColors[];
+  /** Sugar Rush on (solo). Off by default, and in versus. */
+  rush?: boolean;
+  /** Meter carried over from the previous level of the run, 0→1. */
+  rushMeter?: number;
 }
 
 export function levelSpeedFactor(level: number): number {
@@ -98,6 +113,12 @@ export class Game {
   outgoing: Attack[] = [];
   /** Versus overtime: gravity is lifted to at least Hi speed so stalemates end. */
   overtime = false;
+  /** Sugar Rush is part of this game (solo only). */
+  readonly rushEnabled: boolean;
+  /** Sugar Rush meter, 0→1; full means a Rush is ready to use. */
+  rushMeter = 0;
+  /** Frames left in the current Rush (0 = not rushing). */
+  rushFrames = 0;
   /** Bumped on any visual change, so renderers can skip redundant redraws. */
   version = 0;
 
@@ -124,6 +145,31 @@ export class Game {
     this.garbageRng = new Rng(mixSeed(opts.seed, 2000 + opts.level));
     this.jellies = this.board.countJellies();
     this.startJellies = this.jellies;
+    this.rushEnabled = !!opts.rush;
+    this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
+  }
+
+  get rushing(): boolean {
+    return this.rushFrames > 0;
+  }
+
+  get rushReady(): boolean {
+    return this.rushEnabled && this.rushMeter >= 1 && !this.rushing;
+  }
+
+  /** Spend a full meter: for RUSH_FRAMES, 3 in a row pops, gravity eases off and pops score double. */
+  private startRush(): void {
+    if (!this.rushReady || this.phase === 'won' || this.phase === 'lost') return;
+    this.rushMeter = 0;
+    this.rushFrames = RUSH_FRAMES;
+    this.version++;
+    this.emit({ type: 'rushStart' });
+  }
+
+  private fillRush(amount: number): void {
+    if (!this.rushEnabled || this.rushing || this.rushMeter >= 1) return;
+    this.rushMeter = Math.min(1, this.rushMeter + amount);
+    if (this.rushMeter >= 1) this.emit({ type: 'rushReady' });
   }
 
   get nextDrop(): DropColors {
@@ -139,7 +185,7 @@ export class Game {
     const s = SPEEDS[this.speed];
     const base = this.overtime ? Math.max(s.base, SPEEDS.hi.base) : s.base;
     const max = this.overtime ? Math.max(s.max, SPEEDS.hi.max) : s.max;
-    return Math.min(max, base * this.levelSpeed * SPEEDUP_FACTOR ** this.speedStep);
+    return Math.min(max, base * this.levelSpeed * SPEEDUP_FACTOR ** this.speedStep) * (this.rushing ? RUSH_GRAVITY : 1);
   }
 
   get dangerous(): boolean {
@@ -177,6 +223,14 @@ export class Game {
   step(input: FrameInput = { cmds: [], soft: false }): GameEvent[] {
     this.events = [];
     this.frame++;
+    if (input.cmds.includes('rush')) {
+      this.startRush();
+      input = { ...input, cmds: input.cmds.filter((c) => c !== 'rush') };
+    }
+    if (this.rushFrames > 0 && this.phase !== 'won' && this.phase !== 'lost' && --this.rushFrames === 0) {
+      this.version++;
+      this.emit({ type: 'rushEnd' });
+    }
     switch (this.phase) {
       case 'falling':
         this.stepFalling(input);
@@ -271,6 +325,8 @@ export class Game {
         this.lastRotFail = this.frame;
         return false;
       }
+      case 'rush':
+        return false; // handled in step()
       case 'hard': {
         const t = hardDropTarget(this.board, d);
         if (t.y === d.y) {
@@ -326,7 +382,7 @@ export class Game {
       this.emit({ type: 'fall' });
       return;
     }
-    const m = findMatches(this.board);
+    const m = findMatches(this.board, this.rushing ? RUSH_RUN : undefined);
     if (m.lines.length > 0) {
       this.chain++;
       this.cycleLines.push(...m.lines.map((l) => l.color));
@@ -335,9 +391,10 @@ export class Game {
         if (this.board.get(p.x, p.y)?.kind === 'jelly') {
           jellies++;
           this.cycleJellies++;
-          this.score += 100 * SPEEDS[this.speed].scoreMult * 2 ** (Math.min(this.cycleJellies, 6) - 1);
+          this.score += 100 * SPEEDS[this.speed].scoreMult * 2 ** (Math.min(this.cycleJellies, 6) - 1) * (this.rushing ? RUSH_SCORE_MULT : 1);
         }
       }
+      this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
       this.clearingCells = m.cells;
       this.phase = 'clearing';
       this.timer = CLEAR_FRAMES;
@@ -415,7 +472,7 @@ export class Game {
   }
 
   private bufferCmds(cmds: Cmd[]): void {
-    for (const cmd of cmds) if (cmd !== 'hard') this.buffered.push({ cmd, frame: this.frame });
+    for (const cmd of cmds) if (cmd !== 'hard' && cmd !== 'rush') this.buffered.push({ cmd, frame: this.frame });
     if (this.buffered.length > 4) this.buffered.splice(0, this.buffered.length - 4);
   }
 

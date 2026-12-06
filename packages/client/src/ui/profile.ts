@@ -17,6 +17,8 @@ export interface RunSave {
   level: number;
   speed: SpeedSetting;
   banked: number;
+  /** Sugar Rush meter carried between levels, 0→1. */
+  rush?: number;
 }
 
 export interface ScoreEntry {
@@ -64,7 +66,12 @@ export const displayName = (name: string) => cleanName(name) || 'Player';
 export function loadRun(): RunSave | null {
   const r = read<Partial<RunSave> | null>(RUN_KEY, null);
   if (!r || typeof r.level !== 'number' || !['low', 'med', 'hi'].includes(r.speed as string)) return null;
-  return { level: r.level, speed: r.speed as SpeedSetting, banked: typeof r.banked === 'number' ? r.banked : 0 };
+  return {
+    level: r.level,
+    speed: r.speed as SpeedSetting,
+    banked: typeof r.banked === 'number' ? r.banked : 0,
+    rush: typeof r.rush === 'number' ? Math.max(0, Math.min(1, r.rush)) : 0,
+  };
 }
 
 export function saveRun(run: RunSave | null): void {

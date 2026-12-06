@@ -14,6 +14,8 @@ import {
   type Color,
   type GameEvent,
   levelSpeedFactor,
+  RUSH_FRAMES,
+  SPEEDS,
 } from '../src';
 
 const R = 0 as Color;
@@ -352,5 +354,66 @@ describe('input', () => {
       return JSON.stringify([g.board.cells, g.score, g.phase, g.frame]);
     };
     expect(play()).toEqual(play());
+  });
+});
+
+describe('Sugar Rush', () => {
+  function rushGame(rows: string[], meter: number, rush = true) {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(rows), scripted: [{ a: R, b: B }, { a: Y, b: Y }], rush, rushMeter: meter });
+    g.step();
+    return g;
+  }
+
+  it('is off unless asked for: the rush command does nothing and the meter stays empty', () => {
+    const g = rushGame(['RR......'], 1, false);
+    expect(g.rushMeter).toBe(0);
+    run(g, 1, ['rush']);
+    expect(g.rushing).toBe(false);
+  });
+
+  it('needs a full meter', () => {
+    const g = rushGame(['RR......'], 0.5);
+    run(g, 1, ['rush']);
+    expect(g.rushing).toBe(false);
+    expect(g.rushMeter).toBe(0.5);
+  });
+
+  it('3 in a row does not pop normally', () => {
+    const g = rushGame(['RR......'], 0);
+    run(g, 1, ['left']);
+    run(g, 1, ['hard', 'hard']);
+    const ev = untilFalling(g);
+    expect(ev.some((e) => e.type === 'pop')).toBe(false);
+  });
+
+  it('during a Rush, 3 in a row pops, scores double, and the meter is spent', () => {
+    const g = rushGame(['RR......'], 1);
+    const start = run(g, 1, ['rush']);
+    expect(start.some((e) => e.type === 'rushStart')).toBe(true);
+    expect(g.rushing).toBe(true);
+    expect(g.rushMeter).toBe(0);
+    run(g, 1, ['left']);
+    run(g, 1, ['hard', 'hard']);
+    const pop = untilFalling(g).find((e) => e.type === 'pop') as { cells: unknown[] } | undefined;
+    expect(pop?.cells).toHaveLength(3);
+    // two Jellies pop: 100 then 200 (× the speed's multiplier), doubled by the Rush
+    expect(g.score).toBe((100 + 200) * SPEEDS.low.scoreMult * 2);
+  });
+
+  it('ends after 30 seconds', () => {
+    expect(RUSH_FRAMES).toBe(30 * 60);
+    const g = rushGame([], 1);
+    run(g, 1, ['rush']);
+    const ev = run(g, RUSH_FRAMES + 5);
+    expect(ev.some((e) => e.type === 'rushEnd')).toBe(true);
+    expect(g.rushing).toBe(false);
+  });
+
+  it('pops fill the meter, and it says when it is full', () => {
+    const g = rushGame(['RRR.....'], 0.95);
+    run(g, 1, ['hard', 'hard']);
+    const ev = untilFalling(g);
+    expect(g.rushMeter).toBe(1);
+    expect(ev.some((e) => e.type === 'rushReady')).toBe(true);
   });
 });

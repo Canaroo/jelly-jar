@@ -74,6 +74,8 @@ export class AudioEngine {
   private wantHeat = 0;
   private wantDanger = false;
   private wantLast = false;
+  private wantRush = false;
+  private rush = false;
   private heat = 0;
   private danger = false;
   private suspense = false;
@@ -480,6 +482,40 @@ export class AudioEngine {
     this.wantLast = lastOne;
   }
 
+  /** Sugar Rush: the music jumps up two semitones on the next beat and plays at full heat. */
+  setRush(on: boolean): void {
+    this.wantRush = on;
+  }
+
+  /** The Rush meter just filled: a sparkly rising glissando and a candy "ding". */
+  rushReady(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    [79, 83, 86, 91].forEach((m, i) => this.osc('sine', mtof(m + this.baseKey), t + i * 0.045, 0.12, 0.25, this.sfxBus));
+    this.marimba(96 + this.baseKey, t + 0.2, 0.7, this.sfxBus);
+    this.osc('triangle', mtof(103 + this.baseKey), t + 0.2, 0.05, 0.5, this.sfxBus);
+  }
+
+  /** Sugar Rush starts: a fizzy upward whoosh into a bright major chord. */
+  rushStart(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.noise(t, 0.35, 0.12, 'bandpass', 500, this.sfxBus, 7000);
+    this.osc('triangle', 300, t, 0.14, 0.35, this.sfxBus, { attack: 0.02, freqEnd: 1600 });
+    const k = this.baseKey + 2;
+    [72, 76, 79, 84].forEach((m) => this.lead(m + k, t + 0.3, 0.5, this.sfxBus));
+    this.osc('sine', mtof(96 + k), t + 0.34, 0.08, 0.6, this.sfxBus);
+  }
+
+  /** Sugar Rush over: a short sugary slide back down. */
+  rushEnd(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.osc('triangle', 1200, t, 0.1, 0.4, this.sfxBus, { freqEnd: 300 });
+    this.marimba(76 + this.baseKey, t + 0.12, 0.45, this.sfxBus);
+    this.marimba(72 + this.baseKey, t + 0.24, 0.45, this.sfxBus);
+  }
+
   /** Back-compat: "intense" is just high heat. */
   setIntense(on: boolean): void {
     this.setTension(on ? 0.8 : 0, false, false);
@@ -502,6 +538,7 @@ export class AudioEngine {
     this.heat = 0;
     this.danger = false;
     this.suspense = false;
+    this.rush = false;
     this.transpose = this.baseKey;
     this.timer = window.setInterval(() => this.schedule(), 25);
   }
@@ -527,12 +564,16 @@ export class AudioEngine {
         // the suspense groove and danger pulse can come in on any beat
         this.suspense = this.wantLast;
         this.danger = this.wantDanger;
+        if (this.rush !== this.wantRush) {
+          this.rush = this.wantRush;
+          this.transpose = this.baseKey + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
+        }
       }
       if (s % 16 === 0) {
         // tempo, layers and key change only on bar lines, so the groove never stumbles
-        this.heat = this.wantDanger ? 1 : this.wantHeat;
-        const bpm = this.suspense ? 128 : 120 + Math.round(this.heat * 6) * 5;
-        const tr = this.baseKey + (this.wantDanger ? 1 : 0);
+        this.heat = this.wantDanger || this.rush ? 1 : this.wantHeat;
+        const bpm = this.suspense && !this.rush ? 128 : 120 + Math.round(this.heat * 6) * 5;
+        const tr = this.baseKey + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
         this.bpm = bpm;
         this.transpose = tr;
         this.anchorTime = this.nextTime;
@@ -601,7 +642,7 @@ export class AudioEngine {
     const sixteenth = 60 / this.bpm / 4;
     const t = t0 + (i % 2 === 1 ? this.stageSound.swing * sixteenth : 0);
 
-    if (this.suspense) {
+    if (this.suspense && !this.rush) {
       // one Jelly left: hush down to a heartbeat, a tick-tock and a creeping two-note riff
       if (i === 0 || i === 8) this.osc('sine', 110, t, 0.55, 0.16, bus, { freqEnd: 40 }); // lub
       if (i === 3 || i === 11) this.osc('sine', 95, t, 0.32, 0.12, bus, { freqEnd: 38 }); // dub
@@ -634,6 +675,8 @@ export class AudioEngine {
     if (i === 4 || i === 12) this.noise(t, 0.08, 0.16, 'bandpass', 1800, bus); // snap
     if (i % 4 === 2 || (heat >= 0.6 && i % 2 === 1)) this.noise(t, 0.025, 0.08, 'highpass', 7000, bus); // hat
     if (heat >= 0.35) this.noise(t, 0.03, i % 2 === 0 ? 0.035 : 0.05, 'bandpass', 6000, bus); // shaker
+    // Sugar Rush: a twinkly candy arpeggio two octaves up on every 16th
+    if (this.rush) this.osc('sine', mtof(chord.tones[i % 4] + 24 + tr), t, 0.05, 0.12, bus);
   }
 }
 

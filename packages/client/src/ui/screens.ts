@@ -295,6 +295,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           <p><b>Goal:</b> line up 4 of a color, across or down, to pop them. Pop every Jelly to clear the jar.</p>
           <p><b>Touch:</b> drag anywhere to slide the Drop · tap to turn it · hold ⤓ to drop it fast. Or switch on On-screen buttons in Settings.</p>
           <p><b>Keys:</b> ← → move · ↑ or X turn · Z turn back · ↓ faster · Space drop · P pause.</p>
+          <p><b>Sugar Rush:</b> popping Jellies and making chains fills the candy meter in the jar's bottom-left corner. When it's full, tap it (or press R): for 30 seconds, <b>3 in a row pops instead of 4</b>, the Drop falls slower and every pop scores double. Tip: line up some 3s first. They all pop on your next landing during the Rush. The meter carries over to the next level.</p>
           <p><b>Chains:</b> pieces that fall after a pop and make another match score a chain. In a friend match, pops send junk to the others.</p>
         </div>
         <button class="btn" data-go="home">Got it</button>
@@ -353,6 +354,34 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
 }
 
 export { addScore };
+
+/** Shown the first time the Sugar Rush meter fills: what it is and how to use it. The game is paused meanwhile. */
+export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: boolean): void {
+  const j = (c: string) => `<span class="ri-j" style="--c:${c}"></span>`;
+  show(`
+    <h1 class="rush-title">Sugar Rush!</h1>
+    <div class="rush-demo">
+      <div class="ri-row"><span class="ri-lbl">Normally</span>${j('#ff2a55').repeat(4)}<span class="ri-pop">pop</span></div>
+      <div class="ri-row hot"><span class="ri-lbl">In a Rush</span>${j('#ff2a55').repeat(3)}<span class="ri-pop">pop!</span></div>
+    </div>
+    <ul class="rush-list">
+      <li>Your candy meter is full. It's the pink button in the jar's <b>bottom-left corner</b>.</li>
+      <li>${touch ? 'Tap it' : 'Click it or press <b>R</b>'} to start a <b>30-second Sugar Rush</b>.</li>
+      <li>During a Rush, <b>3 in a row pops</b>, the Drop falls slower, and points are <b>doubled</b>.</li>
+      <li>Tip: line up 3s first. They all pop on your next landing in the Rush.</li>
+    </ul>
+    <button class="btn primary" id="rush-now">Rush now!</button>
+    <button class="btn" id="rush-later">Save it for later</button>
+  `);
+  panel.querySelector('#rush-now')!.addEventListener('click', () => {
+    hideOverlay();
+    onUseNow();
+  });
+  panel.querySelector('#rush-later')!.addEventListener('click', () => {
+    hideOverlay();
+    onGotIt();
+  });
+}
 
 export function showPause(settings: Settings, onResume: () => void, onMenu: () => void, onChange: (s: Settings) => void): void {
   show(`

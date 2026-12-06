@@ -38,6 +38,8 @@
       </div>
       <!-- finger-follow mode: hard drop, shown only while a Drop is falling -->
       <button id="dropbtn" class="hidden" aria-label="Drop">⤓</button>
+      <!-- Sugar Rush (solo): fills as you pop; tap when full (or press R) for 30 s of 3-in-a-row pops -->
+      <button id="rushbtn" class="hidden" aria-label="Sugar Rush meter" title="Sugar Rush (R)"><span class="rush-fill"></span><svg class="rush-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M10 16a6 6 0 1 0 12 0a6 6 0 1 0-12 0Z"/><path d="M10 16 4 11v10Z M22 16l6-5v10Z"/><path class="swirl" d="M13 13c3-2 7 0 6 3s-5 3-6 1"/></svg><span class="rush-tag">RUSH!</span><span class="rush-time"></span></button>
       <!-- "Buttons" setting: an on-screen controller under the jar (hidden otherwise, so the jar gets the room) -->
       <footer id="touchzone">
         <!-- cross d-pad: ▲ rotates (like the ↑ key), ◀ ▶ move (hold to repeat), ▼ soft drop (hold) -->

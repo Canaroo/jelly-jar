@@ -282,6 +282,87 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   100% { transform: scale(1); box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
 }
 
+/* Sugar Rush meter (solo): the jar's bottom-left corner, opposite the Drop button.
+   --meter 0→1: how full (or, during a Rush, how much time is left). */
+#rushbtn {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgb(255 122 217 / 0.6);
+  background: rgb(10 14 30 / 0.2);
+  color: #fff;
+  opacity: 0.6; /* see-through while filling: it sits over the bottom-left cell */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  backdrop-filter: blur(2px);
+  transition: opacity 160ms, transform 120ms, border-color 160ms;
+}
+#rushbtn.hidden { opacity: 0; pointer-events: none; transform: scale(0.8); }
+#rushbtn .rush-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: linear-gradient(to top, #ff7ad9 calc(var(--meter, 0) * 100%), transparent 0);
+  opacity: 0.75;
+  transition: background 200ms;
+}
+#rushbtn .rush-icon {
+  position: relative;
+  width: 62%;
+  height: 62%;
+  fill: #fff;
+  stroke: none;
+  opacity: 0.55;
+}
+#rushbtn .rush-icon .swirl { fill: none; stroke: #ff7ad9; stroke-width: 2; stroke-linecap: round; }
+#rushbtn .rush-tag,
+#rushbtn .rush-time {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-weight: 900;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#rushbtn .rush-tag {
+  bottom: calc(100% + 6px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ff7ad9;
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.25);
+  opacity: 0;
+  transition: opacity 160ms;
+}
+#rushbtn .rush-time { bottom: 4px; font-size: 11px; opacity: 0; }
+/* full: it glows, bounces and says so */
+#rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 0.9s ease-in-out infinite; }
+#rushbtn.ready .rush-fill { opacity: 0.9; }
+#rushbtn.ready .rush-icon { opacity: 1; }
+#rushbtn.ready .rush-tag { opacity: 1; }
+@keyframes rushready {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgb(255 122 217 / 0.7); }
+  50% { transform: scale(1.1); box-shadow: 0 0 0 10px rgb(255 122 217 / 0); }
+}
+/* during a Rush: candy stripes, draining with the time left */
+#rushbtn.active { opacity: 1; border-color: #fff; }
+#rushbtn.active .rush-fill {
+  opacity: 1;
+  background:
+    linear-gradient(to top, transparent calc(var(--meter, 0) * 100%), rgb(10 14 30 / 0.55) 0),
+    repeating-linear-gradient(45deg, #ff7ad9 0 6px, #fff 6px 12px);
+  background-size: 100% 100%, 34px 34px;
+  animation: rushstripes 0.6s linear infinite;
+}
+#rushbtn.active .rush-icon { opacity: 0; }
+#rushbtn.active .rush-time { opacity: 1; bottom: 50%; transform: translate(-50%, 50%); font-size: 18px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
+@keyframes rushstripes { to { background-position: 0 0, 34px 0; } }
+
 /* "Buttons" setting: an on-screen controller under the jar, laid out like a game pad: a cross d-pad
    on the left, rotate buttons and Drop on the right. Off (the default), the row is gone and the jar
    takes the room; gestures work anywhere on screen. */
@@ -985,3 +1066,14 @@ body.beaten #arena canvas {
   #winburst.play .wb-rays,
   #winburst.play .wb-text { animation-duration: 0.01s; }
 }
+
+/* Sugar Rush explainer (first time the meter fills) */
+.rush-title { color: #ff9fe0; }
+.rush-demo { display: grid; gap: 8px; margin: 6px 0 12px; }
+.ri-row { display: flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 12px; background: rgb(255 255 255 / 0.05); }
+.ri-row.hot { background: rgb(255 122 217 / 0.16); outline: 1px solid rgb(255 122 217 / 0.5); }
+.ri-lbl { width: 78px; text-align: left; font-size: 13px; opacity: 0.8; }
+.ri-j { width: 22px; height: 20px; border-radius: 9px 9px 8px 8px; background: var(--c); box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.15); }
+.ri-pop { margin-left: auto; font-weight: 900; font-size: 13px; color: #ffbe00; }
+.ri-row.hot .ri-pop { color: #ff9fe0; }
+.rush-list { text-align: left; margin: 0 0 10px; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; line-height: 1.35; }

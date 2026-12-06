@@ -30,7 +30,7 @@ export interface Pos {
 
 export type SpeedSetting = 'low' | 'med' | 'hi';
 
-export type Cmd = 'left' | 'right' | 'cw' | 'ccw' | 'hard';
+export type Cmd = 'left' | 'right' | 'cw' | 'ccw' | 'hard' | 'rush';
 
 export interface FrameInput {
   cmds: Cmd[];

@@ -1,5 +1,5 @@
 import { Application } from 'pixi.js';
-import { DANGER_ROW, FPS, Game, Rng, VISIBLE_H, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
+import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, VISIBLE_H, W, dropCells, type Cmd, type Color, type GameEvent } from '@jelly/core';
 import { encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
@@ -18,7 +18,7 @@ import { showTheme } from './ui/backdrop';
 import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, type Settings } from './ui/screens';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, type Settings } from './ui/screens';
 import { addScore, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
@@ -71,6 +71,12 @@ const relayout = () => {
     btn.style.width = btn.style.height = `${size}px`;
     btn.style.left = `${arena.offsetLeft + jar.x + w - size - 8}px`;
     btn.style.top = `${arena.offsetTop + jar.y + h - size - 8}px`;
+    const rb = document.getElementById('rushbtn');
+    if (rb) {
+      rb.style.width = rb.style.height = `${size}px`;
+      rb.style.left = `${arena.offsetLeft + jar.x + 8}px`;
+      rb.style.top = btn.style.top;
+    }
   }
 };
 new ResizeObserver(relayout).observe(arena);
@@ -298,11 +304,11 @@ const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score 
 function startLevel(level: number): void {
   audio.unlock();
   settings.level = level;
-  run = { banked: run?.banked ?? 0, level, speed: settings.speed };
+  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0 };
   saveRun(run);
   roundOnScreen = true;
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
-  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0 });
+  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush });
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   hideOverlay();
   const changed = applyTheme(level);
@@ -503,6 +509,27 @@ function onGameEvents(events: GameEvent[]): void {
       case 'speedUp':
         audio.speedUp();
         break;
+      case 'rushReady':
+        audio.rushReady();
+        haptic('clear');
+        if (!seen('jellyjar.seen.rush')) {
+          // first time: stop and explain it (the cascade carries on after)
+          paused = true;
+          setInputEnabled(false);
+          audio.suspend();
+          showRushIntro(resume, () => {
+            resume();
+            rushPending = true;
+          }, touchSeen);
+        }
+        break;
+      case 'rushStart':
+        audio.rushStart();
+        haptic('chain');
+        break;
+      case 'rushEnd':
+        audio.rushEnd();
+        break;
       case 'won':
       case 'lost': {
         const won = e.type === 'won';
@@ -526,7 +553,7 @@ function onGameEvents(events: GameEvent[]): void {
         let rank: number | undefined;
         if (won) {
           // bank the level and save, so Continue picks up at the next level
-          run = { level: next, speed: g.speed, banked: total };
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
@@ -545,6 +572,60 @@ function onGameEvents(events: GameEvent[]): void {
       }
     }
   }
+}
+
+// ------------------------------------------------------------------ Sugar Rush
+
+/** A Rush was asked for (button tap); sent with the next simulation frame. */
+let rushPending = false;
+const rushBtn = document.getElementById('rushbtn')!;
+const rushTime = rushBtn.querySelector<HTMLElement>('.rush-time')!;
+
+/** One-time flags (hints, explainers) kept on this device. */
+function seen(key: string): boolean {
+  try {
+    if (localStorage.getItem(key)) return true;
+    localStorage.setItem(key, '1');
+  } catch {
+    /* storage blocked: show it every time rather than never */
+  }
+  return false;
+}
+
+rushBtn.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (!game || paused || rushBtn.classList.contains('hidden')) return;
+  if (game.rushReady) rushPending = true;
+  else if (!game.rushing) toast('Pop Jellies and make chains to fill the Sugar Rush meter', 3);
+});
+rushBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/** The first time the meter starts filling, point it out. */
+function rushFirstFill(g: Game): void {
+  if (g.rushEnabled && g.rushMeter > 0 && !g.rushReady && !rushHinted) {
+    rushHinted = true;
+    if (!seen('jellyjar.hint.rush')) toast('Your pops are filling the Sugar Rush meter (bottom left). Fill it up!', 5);
+  }
+}
+let rushHinted = false;
+
+let rushShown = '';
+function updateRushButton(inIntro: boolean): void {
+  const g = game;
+  const live = !!g && mode === 'solo' && g.rushEnabled && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
+  const state = !live ? 'hidden' : g!.rushing ? 'active' : g!.rushReady ? 'ready' : 'filling';
+  if (state !== rushShown) {
+    rushShown = state;
+    rushBtn.classList.toggle('hidden', state === 'hidden');
+    rushBtn.classList.toggle('ready', state === 'ready');
+    rushBtn.classList.toggle('active', state === 'active');
+    rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : 'Sugar Rush meter');
+  }
+  if (!live) return;
+  const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : g!.rushMeter;
+  rushBtn.style.setProperty('--meter', meter.toFixed(3));
+  if (g!.rushing) rushTime.textContent = String(Math.ceil(g!.rushFrames / FPS));
 }
 
 app.ticker.add((ticker) => {
@@ -579,10 +660,14 @@ app.ticker.add((ticker) => {
     while (acc >= STEP_MS && game && !paused) {
       acc -= STEP_MS;
       const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(game.active)];
+      if (rushPending) cmds.push('rush');
+      rushPending = false;
       injected = [];
       onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft }));
     }
     const danger = game.dangerous;
+    audio.setRush(game.rushing);
+    rushFirstFill(game);
     audio.setTension(tensionOf(game), danger, game.jellies === 1 && game.phase !== 'won' && game.phase !== 'lost');
     if (danger && !wasDanger) audio.giggle();
     if (!danger && wasDanger && game.phase !== 'lost') audio.phew();
@@ -592,6 +677,7 @@ app.ticker.add((ticker) => {
 
   if (mode === 'versus' && game && room?.phase === 'playing') sendSnapshot(game);
   updateDropButton(inIntro);
+  updateRushButton(inIntro);
 
   // keep rendering after win/lose so the celebration / grins play out
   if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing });

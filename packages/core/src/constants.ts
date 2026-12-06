@@ -21,6 +21,17 @@ export const QUICK_TURN_FRAMES = 15; // 250 ms double-tap window for the 180° s
 export const INPUT_BUFFER_FRAMES = 8; // ~133 ms: inputs pressed during clears/spawn carry into the next Drop
 
 export const MIN_RUN = 4;
+
+// Sugar Rush (solo): chains and pops fill a meter; spending it makes 3 in a row pop for a few seconds.
+export const RUSH_RUN = 3;
+export const RUSH_FRAMES = 30 * 60; // 30 s
+/** Gravity during a Rush, as a fraction of normal: a little slow-motion. */
+export const RUSH_GRAVITY = 0.6;
+export const RUSH_SCORE_MULT = 2;
+/** Meter gained per line cleared, per Jelly popped, and per chain step past the first. */
+export const RUSH_PER_LINE = 0.05;
+export const RUSH_PER_JELLY = 0.05;
+export const RUSH_PER_CHAIN = 0.1;
 export const DANGER_ROW = 13;
 
 export const PIECES_PER_SPEEDUP = 10;

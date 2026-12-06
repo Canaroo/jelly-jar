@@ -14,6 +14,7 @@ const MAP: Record<string, Cmd | 'soft'> = {
   KeyZ: 'ccw',
   KeyQ: 'ccw',
   Space: 'hard',
+  KeyR: 'rush',
   ArrowDown: 'soft',
   KeyS: 'soft',
 };

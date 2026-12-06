@@ -152,6 +152,8 @@ export class JarView extends Container {
   private oof = new Map<number, number>();
   private wasDangerR = false;
   private reliefAt = -9;
+  private rushSparkAt = 0;
+  private rushWarned = false;
   private spotG = new Graphics();
   /** Glow behind the last Jelly of the level. */
   private glowG = new Graphics();
@@ -347,6 +349,20 @@ export class JarView extends Container {
     this.jigAt = this.now;
   }
 
+  /** A point at fraction f (0→1) round the jar's outer rim, clockwise from the top-left. */
+  private rimPoint(f: number, jarW: number, jarH: number): { x: number; y: number } {
+    const w = jarW + 18;
+    const h = jarH + 18;
+    let d = f * 2 * (w + h);
+    if (d < w) return { x: -9 + d, y: -9 };
+    d -= w;
+    if (d < h) return { x: -9 + w, y: -9 + d };
+    d -= h;
+    if (d < w) return { x: -9 + w - d, y: -9 + h };
+    d -= w;
+    return { x: -9, y: -9 + h - d };
+  }
+
   private px(x: number): number {
     return x * this.cell;
   }
@@ -491,6 +507,19 @@ export class JarView extends Container {
           this.rippleFrom(e.cells, new Set(), 0.07);
           this.jiggle(0.045);
           break;
+        case 'rushReady':
+          this.fx.wordPopup('Sugar Rush ready!', mid, VISIBLE_H * c * 0.22, c * 0.66, [0xff7ad9, 0xffffff], 1.5, 'rush');
+          break;
+        case 'rushStart':
+          this.fx.wordPopup('SUGAR RUSH!', mid, VISIBLE_H * c * 0.36, c * 1.0, [0xff7ad9, 0xffffff, 0x7cf0ff], 1.5, 'announce', 0.8);
+          this.fx.wordPopup('3 in a row pops!', mid, VISIBLE_H * c * 0.47, c * 0.6, [0xffffff, 0xff9fe0], 1.9, 'rush');
+          this.fx.flash(0xffd6f2, 0.18, 0.3);
+          this.jiggle(0.06);
+          for (let i = 0; i < 24; i++) this.fx.burst(Math.random() * W * c, Math.random() * VISIBLE_H * c, [0xff7ad9, 0xffffff, 0x7cf0ff][i % 3], c, 3, 1.1);
+          break;
+        case 'rushEnd':
+          this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
+          break;
         case 'speedUp':
           this.fx.wordPopup('Speed up!', mid, VISIBLE_H * c * 0.35, c * 0.75, [0x8fd3ff, 0xffffff]);
           break;
@@ -541,6 +570,7 @@ export class JarView extends Container {
       tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.tintColor, alpha: T.tintAlpha * Math.max(0, this.tintLife / 0.8) });
     }
     const danger = game.dangerous;
+    if (game.rushing) tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: 0xff7ad9, alpha: 0.07 + 0.03 * Math.sin(t * 6) });
     if (danger) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 10);
       tg.roundRect(-6, -6, jarW + 12, c * 4, 18).fill({ color: DANGER, alpha: 0.06 + 0.06 * pulse });
@@ -792,6 +822,7 @@ export class JarView extends Container {
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';
           else if (heat > 0.7 && Math.sin(t * 0.7 + key * 1.7) > 0.2) mood = 'worried';
+          else if (game.rushing) mood = 'worried'; // Sugar Rush: 3 in a row is enough to pop them now
 
           // where to look: the falling Drop, a fresh pop, or idly around
           let look: Look;
@@ -1085,6 +1116,33 @@ export class JarView extends Container {
       color: danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor,
       alpha: danger ? 0.95 : 0.5,
     });
+    // Sugar Rush: a candy-striped rim that spins, a pink glow and sparkles; in the last 3 s it flickers
+    // and says so, so the end never comes as a surprise
+    if (!game.rushing) this.rushWarned = false;
+    if (game.rushing) {
+      const left = game.rushFrames / 60;
+      if (left <= 3 && !this.rushWarned) {
+        this.rushWarned = true;
+        this.fx.wordPopup('Rush ending!', jarW / 2, jarH * 0.3, c * 0.6, [0xff9fe0, 0xffffff], 1.2, 'rush');
+      }
+      const blink = left < 3 ? 0.55 + 0.45 * Math.sin(t * 18) : 1;
+      const per = 2 * (jarW + jarH + 24);
+      const seg = c * 0.55;
+      const n = Math.floor(per / seg);
+      const off = ((t * c * 2.2) % (seg * 2)) / per;
+      for (let i = 0; i < n; i += 2) {
+        const a0 = this.rimPoint((i / n + off) % 1, jarW, jarH);
+        const a1 = this.rimPoint(((i + 1) / n + off) % 1, jarW, jarH);
+        fx.moveTo(a0.x, a0.y).lineTo(a1.x, a1.y);
+      }
+      fx.roundRect(-9, -9, jarW + 18, jarH + 18, 21).stroke({ width: 6, color: 0xff7ad9, alpha: 0.85 * blink });
+      fx.stroke({ width: 6, color: 0xffffff, alpha: 0.9 * blink, cap: 'round' });
+      fx.roundRect(-16, -16, jarW + 32, jarH + 32, 26).stroke({ width: 10, color: 0xff7ad9, alpha: 0.18 * blink });
+      if (t - this.rushSparkAt > 0.12) {
+        this.rushSparkAt = t;
+        this.fx.burst(Math.random() * jarW, Math.random() * jarH, Math.random() < 0.5 ? 0xff9fe0 : 0xffffff, c, 2, 0.6);
+      }
+    }
     // chain fever: the rim runs rainbow for a moment, longer and brighter for bigger chains
     const ga = t - this.chainGlowAt;
     const glowLen = 0.6 + this.chainGlowLevel * 0.3;
