@@ -1668,3 +1668,14 @@ body.beaten #arena canvas {
 .home-panel .iconbar,
 .home-panel .version { position: relative; z-index: 3; }
 
+
+/* World leaderboard (Scores → World) */
+.tabs { margin-bottom: 10px; }
+.board-period, .board-speed { margin-bottom: 8px; }
+.board-speed button, .board-period button { height: 38px; font-size: 14px; }
+.board-list { min-height: 120px; }
+.scores.world li { grid-template-columns: 30px 1fr auto; }
+.scores li.me { background: #ffbe0014; border-radius: 10px; }
+.scores .you { font-style: normal; font-size: 10px; font-weight: 900; color: #0b1020; background: var(--yellow); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+.world-note { color: var(--muted); font-weight: 800; font-size: 13px; margin: 4px 0 10px; }
+.world-note.top { color: var(--yellow); }

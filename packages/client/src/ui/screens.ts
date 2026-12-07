@@ -18,6 +18,7 @@ import {
   type ScoreEntry,
 } from './profile';
 import { toast } from './toast';
+import { flushPosts, leaderboardOn, placeOf, renamePost, topScores, type Period, type WorldRow } from '../net/leaderboard';
 
 
 const overlay = document.getElementById('overlay')!;
@@ -38,9 +39,11 @@ export interface Settings {
   holdDrop: boolean;
   /** Music style: false = Original (default), true = Fever. */
   fever: boolean;
+  /** Post finished runs to the world leaderboard (when the game has one). */
+  worldScores: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever';
+type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever' | 'worldScores';
 const TOGGLES: { key: Toggle; label: string }[] = [
   { key: 'music', label: 'Music' },
   { key: 'fever', label: 'Fever music' },
@@ -53,7 +56,7 @@ const TOGGLES: { key: Toggle; label: string }[] = [
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false, worldScores: true };
 
 export function loadSettings(): Settings {
   try {
@@ -176,6 +179,7 @@ const SWITCHES: { key: Toggle; label: string; hint: string }[] = [
   { key: 'ghost', label: 'Landing preview', hint: 'Outline where the Drop will land' },
   { key: 'holdDrop', label: 'Hold to drop faster', hint: 'Keep your finger still on the screen and the Drop speeds down' },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of drag to move' },
+  ...(leaderboardOn() ? [{ key: 'worldScores' as Toggle, label: 'World scores', hint: 'Post your finished runs, with your name, to the online leaderboard' }] : []),
 ];
 
 function scoreRow(e: ScoreEntry, i: number): string {
@@ -187,6 +191,39 @@ async function doShare(e: ScoreEntry): Promise<void> {
   const r = await shareScore(e);
   if (r === 'copied') toast('Score copied: paste it anywhere to share', 3);
   else if (r === 'failed') toast("Couldn't share from here", 2.5);
+}
+
+let scoresTab: 'world' | 'mine' = 'world';
+const board: { period: Period; speed: SpeedSetting | null } = { period: 'week', speed: null };
+
+function worldRow(r: WorldRow, i: number): string {
+  return `<li class="${r.mine ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="who"><b>${esc(r.name)}${r.mine ? ' <i class="you">you</i>' : ''}</b><small>Level ${r.level + 1}</small></span><span class="pts">${r.score.toLocaleString()}</span></li>`;
+}
+
+/** The World tab: this week / all time, one board per speed (opens on the speed you play). */
+function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
+  board.speed ??= mySpeed;
+  const speed = board.speed;
+  pane.innerHTML = `
+    <div class="seg seg2 board-period">${(['week', 'all'] as const).map((p) => `<button data-period="${p}" class="${board.period === p ? 'on' : ''}">${p === 'week' ? 'This week' : 'All time'}</button>`).join('')}</div>
+    <div class="seg board-speed">${(['low', 'med', 'hi'] as const).map((sp) => `<button data-speed="${sp}" class="${speed === sp ? 'on' : ''}">${SPEED_NAME[sp]}</button>`).join('')}</div>
+    <div class="board-list"><p class="note">Loading…</p></div>`;
+  pane.querySelectorAll<HTMLButtonElement>('[data-period]').forEach((b) => b.addEventListener('click', () => ((board.period = b.dataset.period as Period), worldPane(pane, mySpeed))));
+  pane.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => b.addEventListener('click', () => ((board.speed = b.dataset.speed as SpeedSetting), worldPane(pane, mySpeed))));
+  const listEl = pane.querySelector<HTMLElement>('.board-list')!;
+  const want = `${board.period}/${speed}`;
+  void flushPosts()
+    .catch(() => [])
+    .then(() => topScores(speed, board.period))
+    .then((rows) => {
+      if (!listEl.isConnected || want !== `${board.period}/${board.speed}`) return;
+      listEl.innerHTML = rows.length
+        ? `<ol class="scores world">${rows.map(worldRow).join('')}</ol><p class="note">${board.period === 'week' ? 'Top 50 this week (resets Monday).' : 'Top 50 of all time.'} ${SPEED_NAME[speed]} speed.</p>`
+        : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week' : ''} yet. Finish a run to be the first!</p>`;
+    })
+    .catch(() => {
+      if (listEl.isConnected) listEl.innerHTML = '<p class="note empty">Couldn\u2019t reach the world scores. Check your connection and try again.</p>';
+    });
 }
 
 export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandlers, start: View = 'home'): void {
@@ -334,18 +371,40 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       );
     } else if (view === 'scores') {
       const list = loadScores();
-      show(`
-        ${sheetHead('Your scores')}
-        ${
-          list.length
-            ? `<ol class="scores">${list.map(scoreRow).join('')}</ol><p class="note">Saved on this device. Tap ${ICON.share} to send a score to a friend.</p>`
-            : '<p class="note empty">No scores yet. Finish a run and it lands here.</p>'
-        }
-        <button class="btn" data-go="home">Back</button>
-      `);
-      panel.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) =>
-        b.addEventListener('click', () => void doShare(list[Number(b.dataset.share)])),
-      );
+      const local = list.length
+        ? `<ol class="scores">${list.map(scoreRow).join('')}</ol><p class="note">Saved on this device. Tap ${ICON.share} to send a score to a friend.</p>`
+        : '<p class="note empty">No scores yet. Finish a run and it lands here.</p>';
+      if (!leaderboardOn()) {
+        show(`
+          ${sheetHead('Your scores')}
+          ${local}
+          <button class="btn" data-go="home">Back</button>
+        `);
+        panel.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void doShare(list[Number(b.dataset.share)])));
+      } else {
+        show(`
+          ${sheetHead('Scores')}
+          <div class="seg seg2 tabs"><button data-tab="world" class="${scoresTab === 'world' ? 'on' : ''}">World</button><button data-tab="mine" class="${scoresTab === 'mine' ? 'on' : ''}">This phone</button></div>
+          <div id="board-pane"></div>
+          <button class="btn" data-go="home">Back</button>
+        `);
+        const pane = panel.querySelector<HTMLElement>('#board-pane')!;
+        const tabs = panel.querySelectorAll<HTMLButtonElement>('[data-tab]');
+        const showTab = () => {
+          tabs.forEach((b) => b.classList.toggle('on', b.dataset.tab === scoresTab));
+          if (scoresTab === 'mine') {
+            pane.innerHTML = local;
+            pane.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void doShare(list[Number(b.dataset.share)])));
+          } else worldPane(pane, s.speed);
+        };
+        tabs.forEach((b) =>
+          b.addEventListener('click', () => {
+            scoresTab = b.dataset.tab as 'world' | 'mine';
+            showTab();
+          }),
+        );
+        showTab();
+      }
     } else {
       show(`
         ${sheetHead('How to play')}
@@ -386,6 +445,8 @@ export interface RunResult {
   entry: ScoreEntry;
   /** Finished runs only: the entry's rank on the score board (0 if it missed the top 10). */
   rank?: number;
+  /** Finished runs going on the world leaderboard: the post's id. */
+  postId?: string | null;
 }
 
 export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void): void {
@@ -396,6 +457,7 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
     <div class="result-score"><small>${r.won ? 'Run total' : 'Final score'}</small><b>${r.total.toLocaleString()}</b></div>
     <p>${r.won ? `This level ${r.levelScore.toLocaleString()}` : `Run over at Level ${r.entry.level + 1}${r.rank ? (r.rank === 1 ? ' · New best on this device!' : ` · #${r.rank} on your scores`) : ''}`}${r.next ? `<br><span class="next-up">Next: ${r.next}</span>` : ''}</p>
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the scores</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
+    ${r.postId ? `<p class="world-note" id="world-note">${needName ? 'It goes on the world scores when you leave this screen.' : 'Posting to the world scores…'}</p>` : ''}
     <button class="btn primary" id="primary">${r.won ? 'Next level' : 'New run from Level 1'}</button>
     <div class="row2">
       <button class="btn" id="menu">Menu</button>
@@ -408,12 +470,38 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
     saveName(nameInput.value);
     entry.name = cleanName(nameInput.value);
     if (finished) renameScore(entry.date, nameInput.value);
+    if (r.postId) renamePost(r.postId, entry.name);
   });
+  // world scores: with a name already, post now and say where it landed; otherwise when the name's been typed
+  const postId = r.postId;
+  if (postId && !needName) {
+    const note = panel.querySelector<HTMLElement>('#world-note')!;
+    void flushPosts()
+      .then((ids) => (ids.includes(postId) ? placeOf(postId, entry.speed) : null))
+      .then((p) => {
+        if (!note.isConnected) return;
+        const sp = SPEED_NAME[entry.speed];
+        note.textContent = !p
+          ? 'Not posted yet: it\u2019ll try again later.'
+          : p.week
+            ? `#${p.week} in the world this week on ${sp}${p.all ? ` · #${p.all} all time` : ''}!`
+            : `Posted to the world scores (${sp}).`;
+        note.classList.toggle('top', !!p?.week);
+      })
+      .catch(() => note.isConnected && (note.textContent = 'Not posted yet: it\u2019ll try again later.'));
+  }
+  const leave = () => {
+    if (postId && needName) void flushPosts();
+  };
   panel.querySelector('#primary')!.addEventListener('click', () => {
+    leave();
     hideOverlay();
     onPrimary();
   });
-  panel.querySelector('#menu')!.addEventListener('click', onMenu);
+  panel.querySelector('#menu')!.addEventListener('click', () => {
+    leave();
+    onMenu();
+  });
   panel.querySelector('#share')!.addEventListener('click', () => void doShare({ ...entry, name: loadName() || entry.name }));
 }
 

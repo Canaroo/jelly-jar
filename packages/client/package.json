@@ -20,6 +20,7 @@
     "@fontsource/fredoka": "5.3.1",
     "@jelly/core": "0.1.0",
     "@jelly/protocol": "0.1.0",
+    "firebase": "13.4.0",
     "pixi.js": "8.23.0",
     "qrcode-generator": "1.5.2"
   },

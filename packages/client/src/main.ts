@@ -8,6 +8,7 @@ import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
+import { flushPosts, queuePost } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -588,15 +589,16 @@ let abandoned: Game | null = null;
  * Put the run on the score board and clear it: the next run starts over at Level 1.
  * Used for an overflow and for quitting mid-level (so quitting can't dodge an overflow).
  */
-function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number } {
+function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number; postId: string | null } {
   const total = runTotal();
   const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
   const rank = addScore(entry);
+  const postId = settings.worldScores ? queuePost(entry) : null; // the world leaderboard, if the game has one
   run = null;
   saveRun(null);
   settings.level = 0;
   saveSettings(settings);
-  return { entry, rank, total };
+  return { entry, rank, total, postId };
 }
 
 /** End run from the pause screen: the level wasn't passed, so it gets the sad sting, and the run is over. */
@@ -607,8 +609,8 @@ function quitLevel(): void {
   abandoned = g;
   roundOnScreen = false;
   audio.stopMusic();
-  const { entry, rank, total } = endRun(g);
-  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank }, () => newRun(settings), toMenu);
+  const { entry, rank, total, postId } = endRun(g);
+  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu);
 }
 
 /** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
@@ -631,6 +633,9 @@ document.addEventListener('visibilitychange', () => {
   // the phone may close the app while it's in the background: keep the level so Continue can pick it up
   if (document.hidden && roundOnScreen) saveMidLevel();
 });
+// world scores that couldn't go up when the run ended (offline) go now, or when the phone's back online
+void flushPosts();
+window.addEventListener('online', () => void flushPosts());
 window.addEventListener('pagehide', () => {
   if (roundOnScreen) saveMidLevel();
 });
@@ -793,18 +798,19 @@ function onGameEvents(events: GameEvent[]): void {
         let total = runTotal();
         let entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
         let rank: number | undefined;
+        let postId: string | null = null;
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
-          ({ entry, rank, total } = endRun(g));
+          ({ entry, rank, total, postId } = endRun(g));
         }
         setTimeout(
           () =>
             showResult(
-              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank },
+              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId },
               () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
             ),
