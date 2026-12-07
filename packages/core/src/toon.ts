@@ -8,7 +8,7 @@ import { H, SPAWN_X, VISIBLE_H, W } from './constants';
 import type { Rng } from './rng';
 import type { Color, Pos, ToonKind } from './types';
 
-export const TOON_KINDS: readonly ToonKind[] = ['boom', 'zap', 'slick'];
+export const TOON_KINDS: readonly ToonKind[] = ['boom', 'zap', 'slick', 'squish', 'tick', 'copy'];
 /** Levels (0-based) from which a Toon Blob can be earned: Level 5 on screen. */
 export const TOON_MIN_LEVEL = 4;
 /** Most Toon Blobs one level can earn; the second is always a different one from the first. */
@@ -29,6 +29,16 @@ export const TOON_LINE = 2;
 export const SLICK_MAX = 6;
 /** Boom-Boom's blast: every cell within this many steps (a diamond: the 3×3 plus two more each straight way). */
 export const BOOM_REACH = 2;
+/** Copy-Cat repaints this far around it (1: its 3×3) and pops at most this many cells besides the trigger run. */
+export const COPY_REACH = 1;
+export const COPY_MAX = 14;
+/** Dizzy-Tick: Sugar Rush meter it adds (no Rush running), or frames it adds to a running Rush (up to a full Rush). */
+export const TICK_RUSH_METER = 0.5;
+export const TICK_RUSH_FRAMES = 8 * 60;
+/** Dizzy-Tick: this many Drops after it hover at the top until dropped, each for at most TICK_HOVER_FRAMES (6 s). */
+export const TICK_HOVER_DROPS = 3;
+export const TICK_HOVER_FRAMES = 6 * 60;
+
 /** A blob lands in any safe column at most this many rows taller than the lowest one. */
 export const TOON_LAND_SLACK = 3;
 
@@ -119,6 +129,38 @@ export function toonPower(board: Board, kind: ToonKind, x: number, y: number, co
     // a cross: its whole row and its whole column
     for (let px = 0; px < W; px++) if (px !== x) take(px, y);
     for (let py = 0; py < H; py++) if (py !== y) take(x, py);
+  } else if (kind === 'copy') {
+    // Copy-Cat: after copyCatRepaint, the trigger-color cluster joined to its 3×3, nearest first, capped
+    const seen = new Set<number>([y * W + x]);
+    let front: Pos[] = [];
+    for (let py = y - COPY_REACH; py <= y + COPY_REACH; py++)
+      for (let px = x - COPY_REACH; px <= x + COPY_REACH; px++) {
+        const c = board.get(px, py);
+        if (c && !c.toon && c.color === color && !seen.has(py * W + px)) {
+          seen.add(py * W + px);
+          front.push({ x: px, y: py });
+        }
+      }
+    while (front.length && out.length < COPY_MAX) {
+      front.sort((a, b) => Math.abs(a.x - x) + Math.abs(a.y - y) - (Math.abs(b.x - x) + Math.abs(b.y - y)) || a.y - b.y || a.x - b.x);
+      const next: Pos[] = [];
+      for (const p of front) {
+        if (out.length >= COPY_MAX) break;
+        out.push(p);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = p.x + dx;
+          const ny = p.y + dy;
+          const c = board.get(nx, ny);
+          if (c && !c.toon && c.color === color && !seen.has(ny * W + nx)) {
+            seen.add(ny * W + nx);
+            next.push({ x: nx, y: ny });
+          }
+        }
+      }
+      front = next;
+    }
+  } else if (kind === 'squish' || kind === 'tick') {
+    // no cells of their own: Squish-O works after the pop (unlinkAll), Dizzy-Tick on time (Game)
   } else {
     // Ka-Poof: the lowest Jellies of the trigger color, nearest the blob first on a tie
     const js: Pos[] = [];
@@ -131,6 +173,33 @@ export function toonPower(board: Board, kind: ToonKind, x: number, y: number, co
     out.push(...js.slice(0, SLICK_MAX));
   }
   return out;
+}
+
+/** Copy-Cat: every occupied cell in its 3×3 (Jellies and Drop halves alike) takes the trigger color. Returns the cells that changed, with the color each had. */
+export function copyCatRepaint(board: Board, x: number, y: number, color: Color): (Pos & { was: Color })[] {
+  const out: (Pos & { was: Color })[] = [];
+  for (let py = y - COPY_REACH; py <= y + COPY_REACH; py++)
+    for (let px = x - COPY_REACH; px <= x + COPY_REACH; px++) {
+      const c = board.get(px, py);
+      if (!c || c.toon || c.color === color) continue;
+      out.push({ x: px, y: py, was: c.color });
+      c.color = color;
+    }
+  return out;
+}
+
+/** Squish-O: break every Drop pair in the jar, so each half falls on its own into the gaps. Returns how many pairs broke. */
+export function unlinkAll(board: Board): number {
+  let n = 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const c = board.get(x, y);
+      if (c?.link) {
+        if (c.link === 'R' || c.link === 'U') n++;
+        c.link = null;
+      }
+    }
+  return n;
 }
 
 /**
@@ -158,7 +227,7 @@ export function pickToonColumn(board: Board, rng: Rng): number | null {
   return lowest[rng.int(lowest.length)].x;
 }
 
-/** Shuffled bag of the three blobs, never starting with `last` (so no back-to-back repeat across refills). */
+/** Shuffled bag of all the blobs, never starting with `last` (so no back-to-back repeat across refills). */
 export function toonBag(rng: Rng, last?: ToonKind): ToonKind[] {
   const bag = [...TOON_KINDS];
   for (let i = bag.length - 1; i > 0; i--) {

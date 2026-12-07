@@ -38,7 +38,26 @@ import { stepGravity } from './gravity';
 import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
 import { DropQueue, type DropColors } from './randomizer';
 import { Rng, mixSeed } from './rng';
-import { TOON_AFTER_FRAMES, TOON_ENTRY_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_MIN_LEVEL, TOON_PER_LEVEL, TOON_RUN, TOON_RUSH_RUN, findToon, pickToonColumn, toonPower, toonTrigger } from './toon';
+import {
+  TICK_HOVER_DROPS,
+  TICK_HOVER_FRAMES,
+  TICK_RUSH_FRAMES,
+  TICK_RUSH_METER,
+  TOON_AFTER_FRAMES,
+  TOON_ENTRY_FRAMES,
+  TOON_FALL_FRAMES,
+  TOON_FIRE_FRAMES,
+  TOON_MIN_LEVEL,
+  TOON_PER_LEVEL,
+  TOON_RUN,
+  TOON_RUSH_RUN,
+  copyCatRepaint,
+  findToon,
+  pickToonColumn,
+  toonPower,
+  toonTrigger,
+  unlinkAll,
+} from './toon';
 import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
 
 export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
@@ -65,7 +84,12 @@ export type GameEvent =
   /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
   | { type: 'toonEarned'; kind: ToonKind }
   | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
-  | { type: 'toonFire'; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[] }
+  /** `repainted`: cells Copy-Cat turned to the trigger color just now (empty for the others). */
+  | { type: 'toonFire'; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] }
+  /** Squish-O's slam: every Drop pair in the jar came apart (`pairs` of them), so loose halves fall into the gaps. */
+  | { type: 'squished'; pairs: number }
+  /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
+  | { type: 'tickBoost'; meter: number; seconds: number }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -142,6 +166,10 @@ export class Game {
   readonly toonKinds: readonly ToonKind[];
   /** How many this level has earned so far (at most TOON_PER_LEVEL). */
   toonsEarned = 0;
+  /** Dizzy-Tick: Drops still to hover until dropped, counting the current one if it is one of them. */
+  tickHover = 0;
+  /** The current Drop is a Dizzy-Tick hover Drop. */
+  tickDrop = false;
   /** Bumped on any visual change, so renderers can skip redundant redraws. */
   version = 0;
 
@@ -149,8 +177,8 @@ export class Game {
   private garbageRng: Rng;
   private toonRng: Rng;
   private toonPending = false;
-  /** The clear in progress is a Toon Blob's blast (the board holds a moment afterwards). */
-  private toonBlast = false;
+  /** The clear in progress is this Toon Blob's blast (the board holds a moment afterwards). */
+  private toonBlast: ToonKind | null = null;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
   private timer = 1;
@@ -395,6 +423,10 @@ export class Game {
     const halves = lockDrop(this.board, this.active!);
     this.active = null;
     this.piecesLocked++;
+    if (this.tickDrop) {
+      this.tickDrop = false;
+      this.tickHover = Math.max(0, this.tickHover - 1);
+    }
     this.emit({ type: 'lock', cells: halves.map(({ x, y }) => ({ x, y })) });
     if (this.piecesLocked % PIECES_PER_SPEEDUP === 0) {
       this.speedStep++;
@@ -462,6 +494,7 @@ export class Game {
     if (!trig) return false;
     const seen = new Set<number>();
     const cells: Pos[] = [];
+    const repainted = t.kind === 'copy' ? copyCatRepaint(this.board, t.x, t.y, trig.color) : [];
     for (const p of [{ x: t.x, y: t.y }, ...trig.cells, ...toonPower(this.board, t.kind, t.x, t.y, trig.color)]) {
       const k = p.y * W + p.x;
       if (!seen.has(k)) {
@@ -485,11 +518,31 @@ export class Game {
     this.clearingCells = cells;
     this.phase = 'clearing';
     this.timer = this.clearTotal = TOON_FIRE_FRAMES;
-    this.toonBlast = true;
+    this.toonBlast = t.kind;
     this.version++;
-    this.emit({ type: 'toonFire', kind: t.kind, x: t.x, y: t.y, color: trig.color, trigger: trig.cells, cells });
+    this.emit({ type: 'toonFire', kind: t.kind, x: t.x, y: t.y, color: trig.color, trigger: trig.cells, cells, repainted });
+    if (t.kind === 'tick') this.tickBoost();
     this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies });
     return true;
+  }
+
+  /** Dizzy-Tick: a Sugar Rush boost (meter, or more time on a running Rush), and the next Drops hover until dropped. */
+  private tickBoost(): void {
+    this.tickHover = TICK_HOVER_DROPS;
+    let meter = 0;
+    let seconds = 0;
+    if (this.rushEnabled) {
+      if (this.rushing) {
+        const was = this.rushFrames;
+        this.rushFrames = Math.min(RUSH_FRAMES, this.rushFrames + TICK_RUSH_FRAMES);
+        seconds = (this.rushFrames - was) / FPS;
+      } else {
+        const was = this.rushMeter;
+        this.fillRush(TICK_RUSH_METER);
+        meter = this.rushMeter - was;
+      }
+    }
+    this.emit({ type: 'tickBoost', meter, seconds });
   }
 
   private finishClear(): void {
@@ -506,9 +559,10 @@ export class Game {
       this.emit({ type: 'won' });
       return;
     }
+    if (this.toonBlast === 'squish') this.emit({ type: 'squished', pairs: unlinkAll(this.board) });
     this.phase = 'settling';
     this.timer = this.toonBlast ? TOON_AFTER_FRAMES : FALL_FRAMES;
-    this.toonBlast = false;
+    this.toonBlast = null;
   }
 
   private endCycle(): void {
@@ -567,6 +621,9 @@ export class Game {
     this.lockResets = 0;
     this.gravityAcc = 0;
     this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : spawnHoverFrames(this.speed, this.level);
+    // Dizzy-Tick: this Drop waits at the top until you drop it (soft or hard), up to a safety cap
+    this.tickDrop = this.tickHover > 0;
+    if (this.tickDrop) this.hoverTimer = TICK_HOVER_FRAMES;
     this.lastRotFail = -1000;
     this.version++;
     this.emit({ type: 'spawn' });

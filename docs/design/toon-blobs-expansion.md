@@ -1,6 +1,6 @@
 # Toon Blobs expansion: three new blobs (design spec)
 
-Status: **signed off with the defaults in §7 (D1–D3), and the D4 rename is done.** No code for the new blobs yet. Catchphrases are settled (§8); the first three blobs already use theirs in the game.
+Status: **built.** All six blobs, their one-liners and the "Toons of Interest" lineup are in the game (defaults D1–D3 as written; D4 and D5 resolved). The "Toon Blob earned!" popup was dropped: the arrival bubble announces the blob.
 
 This spec turns the feature brief (Squish-O, Dizzy-Tick, Copy-Cat) into rules that fit the engine as it is today. Where the brief and the shipped code disagree, the code wins, because the brief also says *the mechanics remain unchanged*. Every disagreement is listed in [§6](#6-where-the-brief-and-the-code-disagree) so you can overrule any of them.
 
@@ -240,6 +240,6 @@ Tone: deadpan and cheeky, for teens and adults. Each blob's lines come from its 
 
 **Power hints hidden in the lines:** "short fuse" (it's a bomb), "Reach for the sky!" (the vertical half of the cross), "Pick a color, any color!" (one color vanishes), "suck it in" (everything compacts), "Hold everything!" and "Time flies. You don't." (the Drops hover), "Nice color. Mine now." (neighbors get repainted).
 
-**Status.** Boom-Boom, Zap-Zany and Ka-Poof use these lines in the game now (`render/bubble.ts` `TOON_LINES` and `TOON_ARRIVAL`). The three new blobs' lines go in when they are built.
+**Status.** All six use these lines in the game (`render/bubble.ts` `TOON_LINES` and `TOON_ARRIVAL`).
 
 **Copy-Cat's `*mimes loudly*`** is shown in italics in the bubble: a mime's best line is silence.

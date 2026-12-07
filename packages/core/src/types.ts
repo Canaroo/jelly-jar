@@ -14,8 +14,12 @@ export interface Cell {
   toon?: ToonKind;
 }
 
-/** Boom-Boom (diamond blast, 2 steps out), Zap-Zany (its row and column), Ka-Poof (up to 6 Jellies of the trigger color). */
-export type ToonKind = 'boom' | 'zap' | 'slick';
+/**
+ * Boom-Boom (diamond blast, 2 steps out), Zap-Zany (its row and column), Ka-Poof (up to 6 Jellies of the trigger color),
+ * Squish-O (unlinks every Drop pair so loose pieces fall into the gaps), Dizzy-Tick (Sugar Rush boost and 3 hovering
+ * Drops), Copy-Cat (repaints its 3×3 in the trigger color and pops the joined cluster).
+ */
+export type ToonKind = 'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy';
 
 export type Rot = 0 | 1 | 2 | 3;
 

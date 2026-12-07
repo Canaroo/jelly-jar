@@ -105,9 +105,14 @@ export class JarView extends Container {
   private readonly bubble = new SpeechBubble();
   private bubbleAt = { x: 0, y: 0, h: 0 };
   private toonLandAt = -9;
-  private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[] } | null = null;
-  /** The blob just went off here: everyone stares in awe as the shockwave rolls through. */
-  private toonAwe: { at: number; x: number; y: number } | null = null;
+  private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
+  /** The blob just went off here: everyone stares in awe as the shockwave rolls through (or, per blob, its own aftermath). */
+  private toonAwe: { at: number; x: number; y: number; kind: ToonKind } | null = null;
+  /** Dizzy-Tick: the pocket-watch pill above the jar mouth (×3, ×2, ×1 hovering Drops left). */
+  private readonly tickPill = new Container();
+  private readonly tickPillBg = new Graphics();
+  private readonly tickPillText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 14, fill: INK } });
+  private tickPillShown = -1;
   private glassTint = GLASS;
   private size = { w: 0, h: 0 };
   /** Portrait phones: Next + Jelly trio sit in a strip above the jar so the jar can use the full width. */
@@ -212,7 +217,10 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.bubble);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
+    this.tickPillText.anchor.set(0, 0.5);
+    this.tickPill.addChild(this.tickPillBg, this.tickPillText);
+    this.tickPill.visible = false;
   }
 
   /** Per-stage accent: rim color and a hint of it in the glass. */
@@ -376,6 +384,11 @@ export class JarView extends Container {
       }
   }
 
+  /** Run `fn` `seconds` from now (render time). */
+  private later(seconds: number, fn: () => void): void {
+    this.scheduled.push({ at: this.now + seconds, fn });
+  }
+
   kick(magnitude: number, frames: number): void {
     magnitude *= reducedMotion?.matches ? 0 : T.shake;
     if (magnitude <= 0) return;
@@ -516,21 +529,32 @@ export class JarView extends Container {
             if (p.toon) {
               // the blob's grand finale
               const k = p.toon;
-              const big = k === 'boom' ? 3.2 : 2.2;
+              const big = k === 'boom' || k === 'squish' ? 3.2 : 2.2;
               this.fx.ring(cx, cy, TOON_TINT[k], c * 0.3, c * big * 1.6, c * 0.3, 0.55);
               this.fx.ring(cx, cy, 0xffffff, c * 0.2, c * big, c * 0.18, 0.4);
               this.fx.burstConfetti(cx, cy, 28, [TOON_TINT[k], 0xffffff, 0xffd34d, 0xff7ad9], 1.3);
               // keep the whole word inside the jar, even for a blob in an edge column or the bottom row
-              const word = k === 'boom' ? 'BOOM!' : k === 'zap' ? 'ZAP!' : 'Ta-da!';
+              const word = { boom: 'BOOM!', zap: 'ZAP!', slick: 'POOF!', squish: 'SQUISH!', tick: 'BRRRING!', copy: 'SPLAT!' }[k];
               const half = word.length * c * 0.55 + c * 0.5;
               const wx = Math.min(Math.max(cx, half), W * c - half);
               this.fx.wordPopup(word, wx, Math.min(cy - c * 1.2, (VISIBLE_H - 1.5) * c), c * 1.1, [TOON_TINT[k], 0xffffff, 0xffd34d], 1.2, 'toonWord', 0.9);
-              this.jiggle(k === 'boom' ? 0.14 : 0.09);
-              this.kick(k === 'boom' ? 12 : 7, k === 'boom' ? 16 : 9);
+              const heavy = k === 'boom' || k === 'squish';
+              this.jiggle(heavy ? 0.14 : 0.09);
+              this.kick(heavy ? 12 : 7, heavy ? 16 : 9);
+              if (k === 'squish') {
+                // ten tons land: a dust ring along the floor of the jar
+                for (let i = 0; i < 18; i++) this.fx.burst(((i + 0.5) / 18) * W * c, VISIBLE_H * c - c * 0.2, 0xd8d0c0, c, 2, 0.8);
+                this.fx.ring(cx, VISIBLE_H * c, 0xffffff, c * 0.5, W * c, c * 0.15, 0.5);
+              } else if (k === 'tick') {
+                // a golden-cyan time ripple washes over the jar
+                for (let i = 0; i < 3; i++) this.later(i * 0.12, () => this.fx.ring(cx, cy, i % 2 ? 0xffd34d : 0x9ff3e0, c * 0.4, c * 12, c * 0.18, 0.9));
+              } else if (k === 'copy') {
+                this.fx.burstConfetti(cx, cy, 24, [PALETTE[this.toonFire?.color ?? 0], 0xffffff], 1.2);
+              }
               this.fx.flash(0xffffff, 0.35, 0.25);
               this.fx.ring(cx, cy, 0xffd34d, c * 0.5, c * big * 2.4, c * 0.12, 0.8);
               this.toonVis = null;
-              this.toonAwe = { at: this.now, x: p.x, y: p.y };
+              this.toonAwe = { at: this.now, x: p.x, y: p.y, kind: k };
               continue;
             }
             const col = PALETTE[p.color];
@@ -581,9 +605,6 @@ export class JarView extends Container {
           this.jiggle(0.06);
           for (let i = 0; i < 24; i++) this.fx.burst(Math.random() * W * c, Math.random() * VISIBLE_H * c, [0xff7ad9, 0xffffff, 0x7cf0ff][i % 3], c, 3, 1.1);
           break;
-        case 'toonEarned':
-          this.fx.wordPopup('Toon Blob earned!', mid, VISIBLE_H * c * 0.24, c * 0.66, [TOON_TINT[e.kind], 0xffffff], 1.5, 'toon');
-          break;
         case 'toonIn':
           this.toonInAt = this.now;
           this.toonLandAt = -9;
@@ -592,10 +613,17 @@ export class JarView extends Container {
           this.bubble.say(TOON_ARRIVAL[e.kind], 1.9);
           break;
         case 'toonFire':
-          this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells };
+          this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells, repainted: e.repainted };
           this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
           // its catchphrase, in a bubble by its head: up for the build-up, gone before the bang
           this.bubble.say(pickLine(e.kind), Math.min(1.3, FIRE_S - 0.3));
+          break;
+        case 'tickBoost':
+          // shown once the alarm goes off, so it doesn't step on the catchphrase
+          if (e.meter > 0 || e.seconds > 0) {
+            const word = e.seconds > 0 ? `Rush +${Math.round(e.seconds)} s!` : 'Rush boost!';
+            this.later(FIRE_S + 0.25, () => this.fx.wordPopup(word, mid, VISIBLE_H * c * 0.22, c * 0.6, [0xff7ad9, 0xffffff, 0x9ff3e0], 1.4, 'rush'));
+          }
           break;
         case 'rushEnd':
           this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
@@ -679,6 +707,7 @@ export class JarView extends Container {
       const b = Math.sin(t * 6);
       sy *= 1 + b * 0.03;
       sx *= 1 - b * 0.02;
+      if (at.kind === 'tick') rot = Math.sin(t * 3.2) * 0.12; // tick... tock, like a metronome
     }
     if (crouch) {
       sy *= 1 - 0.25 * crouch; // "uh-oh!": it ducks, then springs up into its act
@@ -689,7 +718,20 @@ export class JarView extends Container {
         const s = 1 + 0.5 * Math.min(1, fire / 0.8);
         sx = sy = s * (1 + Math.sin(t * 60) * 0.03 * fire);
       } else if (at.kind === 'zap') rot = fire * Math.PI * 4;
-      else dy = -Math.sin(Math.min(1, fire) * Math.PI) * c * 0.7;
+      else if (at.kind === 'squish') {
+        // the bellows pull it up and up, wobbling with the strain, ready to come down like an anvil
+        const u = Math.min(1, fire / 0.9);
+        sy = 1 + 1.4 * (1 - (1 - u) ** 2);
+        sx = 1 - 0.15 * u + Math.sin(t * 45) * 0.03 * u;
+      } else if (at.kind === 'tick') {
+        // rattling itself silly
+        rot = Math.sin(t * 55) * 0.18 * Math.min(1, fire * 2);
+        sx = sy = 1 + 0.25 * Math.min(1, fire * 1.5);
+      } else if (at.kind === 'copy') {
+        // a mime's bow, then a hop with its gloves up
+        dy = -Math.max(0, Math.sin(Math.min(1, (fire - 0.3) / 0.7) * Math.PI)) * c * 0.45;
+        if (fire < 0.3) rot = -Math.sin((fire / 0.3) * Math.PI) * 0.35;
+      } else dy = -Math.sin(Math.min(1, fire) * Math.PI) * c * 0.7;
     }
     const px = this.px(at.x);
     const py = this.py(v.y);
@@ -705,7 +747,7 @@ export class JarView extends Container {
     placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
     if (falling) drawParachute(g, c, t, Math.min(1, (t - this.toonInAt) / 0.3));
     else if (la >= 0 && la < 0.25) drawParachute(g, c, t, 1 - la / 0.25);
-    drawToon(g, at.kind, c, { t, fire, look });
+    drawToon(g, at.kind, c, { t, fire, look, accent: at.kind === 'copy' ? this.copyAccent(game, at.x, at.y) : undefined });
     g.resetTransform();
     this.bubbleAt = { x: px + c / 2, y: py + dy + c - c * sy * 1.1, h: c * sy };
 
@@ -744,10 +786,87 @@ export class JarView extends Container {
         star(g, x, y, c * 0.18, i % 2 ? 0xffffff : PALETTE[f.color]);
         star(g, x, y, c * 0.08, 0xffd34d);
       });
+    } else if (f.kind === 'squish') {
+      // its shadow spreads over the jar as it rises, darker and wider
+      const u = Math.min(1, fire / 0.9);
+      g.ellipse(bx, by + c * 0.45, c * (0.6 + 2.6 * u), c * (0.15 + 0.2 * u)).fill({ color: 0x000000, alpha: 0.12 + 0.2 * u });
+    } else if (f.kind === 'tick' && fire > 0.2) {
+      // the alarm's sound waves ring out from it
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 2.2 + i / 3) % 1;
+        g.circle(bx, by, c * (0.6 + u * 3.2)).stroke({ width: c * 0.08, color: i % 2 ? 0xffd34d : 0x9ff3e0, alpha: 0.5 * (1 - u) * Math.min(1, (fire - 0.2) * 3) });
+      }
+    } else if (f.kind === 'copy') {
+      // paint-splat beams, one neighbour at a time
+      f.repainted.forEach((p, i) => {
+        const at0 = this.splatAt(i);
+        const age = showAge - at0;
+        if (age < -0.12 || age > 0.25) return;
+        const tx = this.px(p.x) + c / 2;
+        const ty = this.py(p.y) + c / 2;
+        const k = Math.max(0, Math.min(1, (age + 0.12) / 0.12));
+        g.moveTo(bx, by).lineTo(bx + (tx - bx) * k, by + (ty - by) * k).stroke({ width: c * 0.12 * (1 - Math.max(0, age) / 0.25), color: PALETTE[f.color], alpha: 0.9, cap: 'round' });
+        if (age >= 0) {
+          const r = c * (0.35 + 0.25 * Math.min(1, age / 0.08));
+          for (let j = 0; j < 6; j++) {
+            const a = j * 1.05 + i;
+            g.circle(tx + Math.cos(a) * r * 0.9, ty + Math.sin(a) * r * 0.9, c * 0.07).fill({ color: PALETTE[f.color], alpha: 1 - age / 0.25 });
+          }
+        }
+      });
     } else if (f.kind === 'boom' && fire > 0.6) {
       // the blast zone glows just before it goes
       g.roundRect(this.px(f.x - 1), this.py(f.y + 1), c * 3, c * 3, c * 0.3).fill({ color: 0xff6a3d, alpha: 0.25 * (fire - 0.6) / 0.4 });
     }
+  }
+
+  /** Copy-Cat: when the paint beam reaches its i-th repainted neighbour (seconds into the show). */
+  private splatAt(i: number): number {
+    return CROUCH_S + 0.15 + i * 0.11;
+  }
+
+  /** Copy-Cat's eyes and beret take on the most common color around it. */
+  private copyAccent(game: Game, x: number, y: number): number | undefined {
+    const n = [0, 0, 0];
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const cell = game.board.get(x + dx, y + dy);
+        if (cell && !cell.toon) n[cell.color]++;
+      }
+    const best = n.indexOf(Math.max(...n));
+    return n[best] ? PALETTE[best as Color] : undefined;
+  }
+
+  /** Dizzy-Tick's pocket-watch pill: how many Drops still hover until dropped. */
+  private renderTickPill(game: Game, t: number): void {
+    const n = game.phase === 'won' || game.phase === 'lost' ? 0 : game.tickHover;
+    this.tickPill.visible = n > 0;
+    if (!n) {
+      this.tickPillShown = -1;
+      return;
+    }
+    const c = this.cell;
+    const fs = Math.max(12, Math.round(c * 0.38));
+    if (n !== this.tickPillShown || this.tickPillText.style.fontSize !== fs) {
+      this.tickPillShown = n;
+      this.tickPillText.style.fontSize = fs;
+      this.tickPillText.text = `×${n}`;
+      const g = this.tickPillBg.clear();
+      const r = fs * 0.55;
+      const w = r * 2 + fs * 0.35 + this.tickPillText.width + fs * 0.6;
+      const h = fs * 1.5;
+      g.roundRect(0, -h / 2, w, h, h / 2).fill({ color: 0xffffff }).stroke({ width: Math.max(2, fs * 0.14), color: INK });
+      // a little pocket watch
+      const wx = fs * 0.35 + r;
+      g.circle(wx, 0, r).fill({ color: 0xfff2c0 }).stroke({ width: Math.max(1.5, fs * 0.1), color: INK });
+      g.rect(wx - r * 0.2, -r * 1.35, r * 0.4, r * 0.35).fill({ color: 0xe0b54a });
+      g.moveTo(wx, 0).lineTo(wx, -r * 0.6).moveTo(wx, 0).lineTo(wx + r * 0.45, 0).stroke({ width: Math.max(1.5, fs * 0.09), color: INK, cap: 'round' });
+      this.tickPillText.position.set(wx + r + fs * 0.3, 0);
+    }
+    // ticks: a tiny tock every second
+    const tock = Math.max(0, 1 - ((t % 1) / 0.12));
+    this.tickPill.scale.set(1 + tock * 0.06);
+    this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
   }
 
   render(game: Game, t: number, dt: number, opts: RenderOpts): void {
@@ -936,6 +1055,12 @@ export class JarView extends Container {
     const aweAge = this.toonAwe ? t - this.toonAwe.at : 9;
     if (aweAge > 2.6) this.toonAwe = null;
     const toonSrc = dread > 0 ? tf : aweAge < 2.4 ? this.toonAwe : null;
+    const showAge = tf && dread > 0 ? t - tf.at : -1;
+    const dreadKind = dread > 0 && tf ? tf.kind : null;
+    const aweKind = this.toonAwe?.kind ?? null;
+    // Copy-Cat: a repainted cell keeps its old color until the paint beam lands on it
+    const repaint = new Map<number, { was: Color; at: number }>();
+    if (tf && dreadKind === 'copy') tf.repainted.forEach((p, i) => repaint.set(p.y * W + p.x, { was: p.was, at: this.splatAt(i) }));
 
     let appeared = 0;
     const g = this.cells.clear();
@@ -1047,7 +1172,31 @@ export class JarView extends Container {
           const ey = toonSrc.y - y;
           const el = Math.hypot(ex, ey) || 1;
           toonLook = { x: (ex / el) * 0.95, y: (-ey / el) * 0.95 };
-          if (dread > 0) {
+          const rp = repaint.get(key);
+          if (dread > 0 && dreadKind === 'squish') {
+            // bracing for impact: eyes squeezed shut, cheeks puffed, sinking down, peeking up at the shadow
+            toonMood = 'oof';
+            const k = near * dread;
+            toonLook = { x: toonLook.x * 0.3, y: -0.95 };
+            dx += Math.sin(t * 40 + fxKey * 1.3) * c * 0.02 * k;
+            if (!isClearing) {
+              sy *= 1 - 0.18 * k;
+              sx *= 1 + 0.12 * k;
+            }
+          } else if (dread > 0 && dreadKind === 'tick') {
+            // the ringing gets into their heads: spiral eyes, wobbling in time with the bells
+            toonMood = 'dizzy';
+            const k = near * dread;
+            rot += Math.sin(t * 9 + fxKey * 0.9) * 0.14 * k;
+            dx += Math.sin(t * 9 + fxKey * 0.9) * c * 0.04 * k;
+          } else if (dread > 0 && dreadKind === 'copy' && rp && showAge >= rp.at) {
+            // a slow double-take: it looks down at itself, at Copy-Cat, then at itself again
+            toonMood = 'surprised';
+            const a = showAge - rp.at;
+            if (a < 0.28 || a > 0.6) toonLook = { x: 0, y: 0.95 };
+            const hop = a < 0.2 ? Math.sin((a / 0.2) * Math.PI) : a > 0.6 && a < 0.8 ? Math.sin(((a - 0.6) / 0.2) * Math.PI) : 0;
+            dy -= hop * c * 0.12;
+          } else if (dread > 0) {
             toonMood = 'terror';
             const k = near * dread;
             dx += Math.sin(t * 57 + fxKey * 1.7) * c * 0.035 * k; // shaking like a leaf
@@ -1058,8 +1207,29 @@ export class JarView extends Container {
               rot -= Math.sign(vx || 1) * 0.16 * k; // leaning away from it
               dx -= Math.sign(vx) * c * 0.07 * k;
             }
+          } else if (aweKind === 'squish') {
+            // squashed flat as pancakes by the slam, then a wobbly spring back, seeing stars
+            toonMood = 'dizzy';
+            const a = aweAge - dist * 0.02;
+            if (a > 0) {
+              const p = a < 0.1 ? a / 0.1 : Math.exp(-(a - 0.1) * 3.5) * Math.cos((a - 0.1) * 13);
+              sy *= 1 - 0.45 * p;
+              sx *= 1 + 0.32 * p;
+            }
+          } else if (aweKind === 'tick') {
+            // time slows: they float a little off their cells, frozen mid-gasp; then it snaps back and they get sleepy
+            if (aweAge < 0.95) {
+              toonMood = 'awe';
+              dy -= Math.sin(Math.min(1, aweAge / 0.5) * Math.PI * 0.5) * c * 0.1 * (aweAge > 0.85 ? (0.95 - aweAge) / 0.1 : 1);
+            } else {
+              toonMood = 'relieved';
+              toonLook = { x: 0, y: 0 };
+              sy *= 1 - 0.04 * Math.sin((aweAge - 0.95) * 3);
+            }
           } else {
-            toonMood = 'awe';
+            const relief = aweKind === 'copy' && aweAge > 0.9; // Copy-Cat's gone: check their own colors, quietly relieved
+            toonMood = relief ? 'relieved' : 'awe';
+            if (relief) toonLook = { x: 0, y: 0.9 };
             const a = aweAge - dist * 0.04; // the wave reaches the far ones a little later
             if (a > 0) {
               const s = Math.exp(-a * 5.5) * Math.sin(a * 24) * (0.45 + near);
@@ -1068,7 +1238,7 @@ export class JarView extends Container {
               sy *= 1 - 0.14 * Math.abs(s);
               sx *= 1 + 0.1 * Math.abs(s);
             }
-            if (aweAge < 2.2) sy *= 1 + 0.05 * Math.sin(Math.min(1, aweAge / 0.3) * Math.PI * 0.5); // jaw drop
+            if (aweAge < 2.2 && !relief) sy *= 1 + 0.05 * Math.sin(Math.min(1, aweAge / 0.3) * Math.PI * 0.5); // jaw drop
           }
         }
 
@@ -1212,10 +1382,12 @@ export class JarView extends Container {
             }
           }
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
-          drawJelly(g, cell.color, c, t, isClearing ? flash : 0, mood, key, look);
+          const rpc = repaint.get(key);
+          drawJelly(g, rpc && showAge < rpc.at ? rpc.was : cell.color, c, t, isClearing ? flash : 0, mood, key, look);
         } else {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, pair ? pair.ax : 0.5, pair ? pair.ay : ay);
-          drawHalf(g, cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage);
+          const rpc = repaint.get(key);
+          drawHalf(g, rpc && showAge < rpc.at ? rpc.was : cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage);
           // C: a shine sweeps across as it sets
           const sh = this.shine.get(key);
           if (sh !== undefined && !isClearing) {
@@ -1237,6 +1409,7 @@ export class JarView extends Container {
     this.renderToon(g, game, t, dt, dropCenter);
     const b = this.bubbleAt;
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c);
+    this.renderTickPill(game, t);
 
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;

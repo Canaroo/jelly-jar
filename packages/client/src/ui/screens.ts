@@ -1,6 +1,6 @@
 import { bindHowTo, howToHtml } from './howto';
 import { boingLetter, menuBackdrop } from './menubg';
-import { type SpeedSetting } from '@jelly/core';
+import { type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import {
@@ -445,21 +445,48 @@ export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: 
   });
 }
 
-/** First time on Level 5: meet the three Toon Blobs. `img` holds a picture of each. */
-export function showToonIntro(img: Record<'boom' | 'zap' | 'slick', string>, onGo: () => void): void {
-  const card = (k: 'boom' | 'zap' | 'slick', name: string, what: string, i: number) =>
-    `<div class="toon-card ri-in" style="--d:${2 + i}"><img src="${img[k]}" alt="" class="toon-pic" style="--i:${i}" /><div><b>${name}</b><span>${what}</span></div></div>`;
+/** The lineup: each blob, its placard hint (a tease, never instructions) and its pose while it waits. */
+const SUSPECTS: { k: ToonKind; name: string; hint: string }[] = [
+  { k: 'boom', name: 'Boom-Boom', hint: 'Anger issues. Big ones.' },
+  { k: 'zap', name: 'Zap-Zany', hint: 'Wanted in four directions.' },
+  { k: 'slick', name: 'Ka-Poof', hint: 'Now you see \u2019em\u2026' },
+  { k: 'squish', name: 'Squish-O', hint: 'No respect for personal space.' },
+  { k: 'tick', name: 'Dizzy-Tick', hint: 'Always late. Somehow makes you early.' },
+  { k: 'copy', name: 'Copy-Cat', hint: 'Identity theft is not a joke. It\u2019s a hobby.' },
+];
+
+/**
+ * First time on Level 5: "Toons of Interest", a police lineup of all six blobs against a height chart. Each holds a
+ * numbered placard and strikes its own pose; tapping one steps it forward under a flash bulb and reads its hint.
+ * It teases rather than explains: players find out what each one does by setting it off.
+ */
+export function showToonIntro(img: Record<ToonKind, string>, onGo: () => void, onSnap?: () => void): void {
+  const suspect = ({ k, name }: (typeof SUSPECTS)[number], i: number) =>
+    `<button class="suspect ri-in s-${k}" data-i="${i}" style="--d:${1.4 + i * 0.45}" aria-label="${i + 1}: ${name}">
+      <img src="${img[k]}" alt="" class="suspect-pic" />
+      <span class="placard">${i + 1}</span>
+    </button>`;
   show(`
-    <h1 class="toon-title ri-in" style="--d:0">Meet the Toon Blobs!</h1>
-    <p class="rush-lead ri-in" style="--d:1">Make a <b>chain</b> and a zany helper parachutes in. It counts as <b>any color</b>, so line up <b>2 Jellies</b> with it to set it off!</p>
-    <div class="toon-cards">
-      ${card('boom', 'Boom-Boom', 'Blows up a big chunk of the jar.', 0)}
-      ${card('zap', 'Zap-Zany', 'Zaps its whole row and column.', 1)}
-      ${card('slick', 'Ka-Poof', 'Makes a bunch of one color vanish!', 2)}
-    </div>
-    <div class="ri-in" style="--d:5"><button class="btn primary" id="toon-go">Got it, let's play!</button></div>
+    <h1 class="toon-title ri-in" style="--d:0">Toons of Interest</h1>
+    <p class="rush-lead ri-in" style="--d:1">These six were last seen near your jar. Chains attract them.<br />Whatever you do, <b>don\u2019t line up 2 Jellies with them.</b></p>
+    <div class="lineup">${SUSPECTS.map(suspect).join('')}</div>
+    <div class="lineup-cap" aria-live="polite"><b>Tap a suspect.</b><span>&nbsp;</span></div>
+    <div class="ri-in" style="--d:5"><button class="btn primary" id="toon-go">I didn\u2019t see nothin\u2019.</button></div>
   `);
   overlay.classList.add('soft');
+  const lineup = panel.querySelector<HTMLElement>('.lineup')!;
+  const cap = panel.querySelector<HTMLElement>('.lineup-cap')!;
+  lineup.addEventListener('click', (ev) => {
+    const btn = (ev.target as HTMLElement).closest<HTMLElement>('.suspect');
+    if (!btn) return;
+    const s = SUSPECTS[Number(btn.dataset.i)];
+    for (const o of lineup.querySelectorAll('.suspect')) o.classList.toggle('picked', o === btn);
+    cap.innerHTML = `<b>No. ${Number(btn.dataset.i) + 1}: ${s.name}</b><span>\u201c${s.hint}\u201d</span>`;
+    lineup.classList.remove('flash');
+    void lineup.offsetWidth; // restart the flash
+    lineup.classList.add('flash');
+    onSnap?.();
+  });
   panel.querySelector('#toon-go')!.addEventListener('click', () => {
     hideOverlay();
     onGo();

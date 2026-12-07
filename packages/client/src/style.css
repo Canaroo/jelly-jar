@@ -1215,15 +1215,55 @@ body.beaten #arena canvas {
   #winburst.play .wb-text { animation-duration: 0.01s; }
 }
 
-/* Toon Blobs explainer (first time on Level 5) */
+/* Toon Blobs lineup, "Toons of Interest" (first time on Level 5) */
 .toon-title { color: #d9b8ff; }
-.toon-cards { display: grid; gap: 8px; margin: 0 0 14px; text-align: left; }
-.toon-card { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 8px 12px 8px 8px; border-radius: 16px; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.08); }
-.toon-card b { display: block; font-size: 16px; font-weight: 900; }
-.toon-card span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); }
-.toon-pic { width: 64px; height: 64px; animation: toonidle 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.5s); transform-origin: 50% 90%; }
-@keyframes toonidle { 0%, 100% { transform: scale(1, 1) rotate(0); } 25% { transform: scale(1.05, 0.95) rotate(-3deg); } 50% { transform: translateY(-4px) scale(0.97, 1.04); } 75% { transform: scale(1.04, 0.96) rotate(3deg); } }
-@media (prefers-reduced-motion: reduce) { .toon-pic { animation: none; } }
+.lineup {
+  position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 4px; margin: 4px 0 8px; padding: 10px 6px 6px;
+  border-radius: 14px; overflow: hidden;
+  /* a height chart: a line every jelly-unit, a heavier one every third */
+  background:
+    repeating-linear-gradient(180deg, transparent 0 13px, rgb(255 255 255 / 0.09) 13px 14px),
+    repeating-linear-gradient(180deg, transparent 0 41px, rgb(255 255 255 / 0.16) 41px 43px),
+    linear-gradient(180deg, #3a3354, #2a2340);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.06), inset 0 -18px 24px rgb(0 0 0 / 0.25);
+}
+/* the flash bulb */
+.lineup::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.lineup.flash::after { animation: bulb 0.35s ease-out; }
+@keyframes bulb { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+.suspect {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0 0; border: 0; background: none;
+  color: inherit; font: inherit; cursor: pointer; transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1); -webkit-tap-highlight-color: transparent;
+}
+.overlay.soft .suspect.ri-in { animation-name: suspectin; animation-duration: 420ms; animation-fill-mode: backwards; }
+@keyframes suspectin { 0% { opacity: 0; transform: translateX(-60px); } 70% { opacity: 1; transform: translateX(4px); } 100% { opacity: 1; transform: none; } }
+.suspect.picked { transform: translateY(-3px) scale(1.12); z-index: 1; }
+.suspect-pic { width: 84px; height: 84px; margin: -6px 0 -8px; transform-origin: 50% 90%; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.3)); }
+.placard {
+  min-width: 34px; padding: 1px 8px; border-radius: 4px; background: #f4f1e8; color: #1c172e; border: 2px solid #0b1020;
+  font: 700 13px/1.2 var(--display, system-ui); letter-spacing: 0.08em;
+}
+/* their poses while they wait */
+.s-boom .suspect-pic { animation: glare 2.4s ease-in-out infinite; }
+.s-zap .suspect-pic { animation: tiphat 2.2s ease-in-out infinite; }
+.s-slick .placard { animation: vanish 2.6s steps(1) infinite; }
+.s-squish .suspect-pic { animation: flex 1.8s ease-in-out infinite; }
+.s-tick .suspect-pic { animation: wander 3s ease-in-out infinite; }
+.s-copy .suspect-pic { animation: mimic 2.4s ease-in-out infinite; }
+.suspect.picked .suspect-pic { animation-duration: 0.7s; }
+@keyframes glare { 0%, 70%, 100% { transform: none; } 80% { transform: scale(1.06) translateY(-2px); } }
+@keyframes tiphat { 0%, 60%, 100% { transform: none; } 75% { transform: rotate(-10deg) translateY(-3px); } }
+@keyframes vanish { 0%, 55% { opacity: 1; } 56%, 85% { opacity: 0; } }
+@keyframes flex { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(1.12, 0.9); } 55% { transform: scale(1.12, 0.88) translateY(1px); } }
+@keyframes wander { 0%, 30%, 100% { transform: none; } 45% { transform: translateX(14px) rotate(8deg); } 55% { transform: translateX(14px) rotate(-6deg); } 70% { transform: translateX(-3px); } }
+@keyframes mimic { 0%, 45%, 100% { transform: none; } 50%, 90% { transform: scaleX(-1); } }
+.lineup-cap { min-height: 46px; margin: 0 0 10px; }
+.lineup-cap b { display: block; font-size: 15px; font-weight: 900; color: #fff; }
+.lineup-cap span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); font-style: italic; }
+@media (prefers-reduced-motion: reduce) {
+  .suspect-pic, .placard { animation: none !important; }
+  .lineup.flash::after { animation-duration: 0.01s; }
+}
 
 /* Sugar Rush explainer (first time the meter fills) */
 .rush-title { color: #ff9fe0; }
@@ -1272,7 +1312,7 @@ body.beaten #arena canvas {
   box-shadow: var(--spec), 0 18px 44px rgb(6 3 16 / 0.6);
 }
 
-.panel h1, .panel h2, .sheet-head h2, .toon-card b, #stagecard .num, #stagecard .name {
+.panel h1, .panel h2, .sheet-head h2, .lineup-cap b, #stagecard .num, #stagecard .name {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: 0;
@@ -1321,7 +1361,6 @@ body.beaten #arena canvas {
 .me-chip { background: #15112a; border-color: var(--line); box-shadow: var(--spec); }
 .iconbar { border-top-color: var(--line); }
 .iconbar button { font-family: var(--display); font-weight: 600; }
-.toon-card { background: rgb(255 255 255 / 0.04); border-color: var(--line); box-shadow: var(--spec); }
 #tip { background: rgb(28 23 46 / 0.86); border-color: rgb(255 255 255 / 0.12); }
 
 /* ---------------------------------------------------------------- 1.27 How to play: a swipeable comic strip */

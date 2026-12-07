@@ -353,7 +353,7 @@ function controlsHint(): boolean {
   return true;
 }
 
-/** Pictures of the three Toon Blobs for the intro card (drawn once with the game's own renderer). */
+/** Pictures of the Toon Blobs for the lineup (drawn once with the game's own renderer). */
 let toonPics: Promise<Record<ToonKind, string>> | null = null;
 function toonPictures(): Promise<Record<ToonKind, string>> {
   return (toonPics ??= (async () => {
@@ -369,24 +369,31 @@ function toonPictures(): Promise<Record<ToonKind, string>> {
   })());
 }
 
-/** First time on Level 5+: stop for a moment and introduce the Toon Blobs. */
+/** The six-blob lineup has its own key, so players who met the first three on the old card see it once too. */
+const TOON_LINEUP_SEEN = 'jellyjar.seen.toons6';
+
+/** First time on Level 5+: stop for a moment and line up the Toon Blobs. */
 function toonIntro(): void {
   try {
-    if (localStorage.getItem('jellyjar.seen.toons')) return;
+    if (localStorage.getItem(TOON_LINEUP_SEEN)) return;
   } catch {
     return;
   }
   const shownFor = game;
   void toonPictures().then((img) =>
     setTimeout(() => {
-      if (game !== shownFor || paused || seen('jellyjar.seen.toons')) return;
+      if (game !== shownFor || paused || seen(TOON_LINEUP_SEEN)) return;
       paused = true;
       setInputEnabled(false);
       hideTip();
-      showToonIntro(img, () => {
-        audio.ui();
-        resume();
-      });
+      showToonIntro(
+        img,
+        () => {
+          audio.ui();
+          resume();
+        },
+        () => audio.snap(),
+      );
     }, 900),
   );
 }
@@ -437,7 +444,7 @@ function startLevel(level: number): void {
   audio.unlock();
   settings.level = level;
   run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast };
-  // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all three in turn.
+  // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all six in turn.
   // Neither repeats the one before it: the first differs from the last blob earned, the second from the first.
   let toon: ToonKind[] | null = null;
   if (level >= TOON_MIN_LEVEL) {

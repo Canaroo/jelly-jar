@@ -669,6 +669,15 @@ export class AudioEngine {
     this.marimba(84, this.now, 0.4, this.sfxBus);
   }
 
+  /** A mugshot: the shutter's ka-chik and the flash bulb's whine. */
+  snap(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.noise(t, 0.03, 0.12, 'highpass', 3000, this.sfxBus);
+    this.noise(t + 0.06, 0.04, 0.1, 'bandpass', 1800, this.sfxBus);
+    this.osc('sine', 2400, t + 0.02, 0.02, 0.4, this.sfxBus, { freqEnd: 5200 });
+  }
+
   // ------------------------------------------------------------------ music
 
   /** Music key for the stage, in semitones; danger still adds +1 on top. */
@@ -810,8 +819,12 @@ export class AudioEngine {
     this.osc('sine', 1800 * 1.01, t + 0.1, 0.03, 0.9, this.sfxBus, { attack: 0.03, freqEnd: 505 });
   }
 
-  /** A Toon Blob goes off. Boom-Boom: fizz, then a big cartoon boom. Zap-Zany: crackle and a twangy zap. Ka-Poof: magic arpeggio. */
-  toonFire(kind: 'boom' | 'zap' | 'slick'): void {
+  /**
+   * A Toon Blob goes off. Boom-Boom: fizz, then a big cartoon boom. Zap-Zany: crackle and a twangy zap. Ka-Poof: magic
+   * arpeggio. Squish-O: an accordion wheeze that climbs, then a ten-ton thud and a boing. Dizzy-Tick: an alarm bell that
+   * won't stop, a slow-motion slur, then a rubber-band snap back. Copy-Cat: splat, splat, splat, then a rising ripple of pops.
+   */
+  toonFire(kind: 'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy'): void {
     if (!this.ok()) return;
     const t = this.now;
     const k = this.baseKey;
@@ -835,7 +848,9 @@ export class AudioEngine {
     }
     this.osc('sine', 300, t + 0.35, 0.05, bang - t - 0.35, this.sfxBus, { attack: 0.5, freqEnd: 900 }); // rising swell
     const oo = bang + 0.18;
-    [392, 494, 587].forEach((f, i) => this.voice(oo + i * 0.05, 1.2, f, f * 0.9, 'oo', 'oh', 0.06));
+    if (kind === 'tick') [330, 392, 440].forEach((f, i) => this.voice(oo + 0.9 + i * 0.08, 1.1, f, f * 0.7, 'ah', 'oo', 0.045)); // a big sleepy yawn
+    else if (kind === 'squish') [440, 520].forEach((f, i) => this.voice(oo + 0.3 + i * 0.12, 0.35, f, f * 0.75, 'oh', 'oo', 0.05)); // "ow"
+    else [392, 494, 587].forEach((f, i) => this.voice(oo + i * 0.05, 1.2, f, f * 0.9, 'oo', 'oh', 0.06));
     if (kind === 'boom') {
       this.noise(t + d, 0.6, 0.05, 'highpass', 3000, this.sfxBus, 6000); // fuse fizz
       const b = t + 0.62 + d;
@@ -848,6 +863,26 @@ export class AudioEngine {
       this.osc('sawtooth', 1600, z, 0.14, 0.45, this.sfxBus, { freqEnd: 90 });
       this.osc('square', 800, z, 0.07, 0.3, this.sfxBus, { freqEnd: 120 });
       this.noise(z, 0.4, 0.1, 'bandpass', 2500, this.sfxBus, 600);
+    } else if (kind === 'squish') {
+      // the bellows pull open (a wheezy chord climbing), then it drops like an anvil
+      for (const f of [220, 277, 330]) this.osc('sawtooth', f * 0.5, t + 0.3, 0.025, bang - t - 0.35, this.sfxBus, { attack: 0.4, freqEnd: f });
+      this.noise(t + 0.3, bang - t - 0.35, 0.04, 'bandpass', 600, this.sfxBus, 1800);
+      this.osc('sine', 1400, bang - 0.22, 0.05, 0.2, this.sfxBus, { freqEnd: 300 }); // the whistle of the fall
+      this.osc('sine', 75, bang, 0.8, 0.6, this.sfxBus, { freqEnd: 28 });
+      this.noise(bang, 0.5, 0.4, 'lowpass', 900, this.sfxBus, 120);
+      this.osc('triangle', 180, bang + 0.12, 0.18, 0.45, this.sfxBus, { freqEnd: 420 }); // boing
+    } else if (kind === 'tick') {
+      // the alarm: two bells hammered back and forth, faster and faster
+      for (let s = t + 0.3, i = 0; s < bang - 0.02; s += Math.max(0.035, 0.09 - (s - t) * 0.04), i++) this.bell((i % 2 ? 98 : 101) + k, s, 0.22, this.sfxBus, 0.25);
+      this.bell(98 + k, bang, 0.9, this.sfxBus, 1.6);
+      this.bell(101 + k, bang + 0.02, 0.8, this.sfxBus, 1.6);
+      this.osc('sine', 660, bang + 0.05, 0.08, 0.8, this.sfxBus, { freqEnd: 180 }); // time slows: everything slurs down
+      this.osc('sine', 200, bang + 0.95, 0.07, 0.12, this.sfxBus, { freqEnd: 1300 }); // ...and snaps back: thwip
+    } else if (kind === 'copy') {
+      // paint splats, one per neighbour, then the whole cluster pops in a rising ripple
+      for (let i = 0; i < 5; i++) this.noise(t + 0.4 + i * 0.13, 0.09, 0.12, 'bandpass', 700 + i * 120, this.sfxBus, 250);
+      [67, 71, 74, 79, 83, 86].forEach((m, i) => this.marimba(m + k, bang + i * 0.045, 0.6, this.sfxBus));
+      this.noise(bang, 0.25, 0.12, 'bandpass', 1200, this.sfxBus, 400);
     } else {
       [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => this.bell(m + k, t + d + i * 0.07, 0.6 + i * 0.04, this.sfxBus, 0.6));
       this.noise(t + d + 0.45, 0.5, 0.03, 'highpass', 6000, this.sfxBus, 11000);

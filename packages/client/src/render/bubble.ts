@@ -11,13 +11,24 @@ import { DISPLAY_FONT } from './theme';
  */
 
 /** What each blob says as it parachutes in. */
-export const TOON_ARRIVAL: Record<ToonKind, string> = { boom: 'Coming in hot!', zap: 'New sheriff in town!', slick: 'For my next trick…' };
+export const TOON_ARRIVAL: Record<ToonKind, string> = {
+  boom: 'Coming in hot!',
+  zap: 'New sheriff in town!',
+  slick: 'For my next trick…',
+  squish: 'Scooch over!',
+  tick: 'Did I miss anything?',
+  copy: "Don't mind me…",
+};
 
 /** What each blob says as it goes off: four each, dealt from a shuffled deck (all four before any repeats, never twice in a row). */
 export const TOON_LINES: Record<ToonKind, readonly string[]> = {
   boom: ['Lights out, Jellies!', "I've got a short fuse!", 'Anger management? Pass.', 'Hit the deck, squishies!'],
   zap: ['Yee-haw, lights on!', "Shocking, ain't it?!", 'Reach for the sky!', 'Draw, ya varmints!'],
   slick: ["Now you don't!", 'Pick a color, any color!', 'Abraca-jelly!', 'No refunds, folks!'],
+  squish: ['Ten tons of hug!', 'Everybody, suck it in!', 'Personal space? Pfft.', 'Squish-a-roonie!'],
+  tick: ['Five more minutes!', 'Hold everything!', "Time flies. You don't.", 'Wakey wakey, rush hour!'],
+  // a line wrapped in *asterisks* is shown in italics (a stage direction): a mime's best line is silence
+  copy: ['Nice color. Mine now.', 'Who wore it better?', 'Copy that!', '*mimes loudly*'],
 };
 
 const deck: Partial<Record<ToonKind, string[]>> = {};
@@ -60,7 +71,9 @@ export class SpeechBubble extends Container {
 
   /** Say `text` for `seconds` (fade included). */
   say(text: string, seconds: number): void {
-    this.words.text = text;
+    const stage = /^\*(.+)\*$/.exec(text);
+    this.words.style.fontStyle = stage ? 'italic' : 'normal';
+    this.words.text = stage ? stage[1] : text;
     this.life = this.max = seconds;
     this.visible = true;
   }
