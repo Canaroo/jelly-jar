@@ -219,7 +219,7 @@ function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
       if (!listEl.isConnected || want !== `${board.period}/${board.speed}`) return;
       listEl.innerHTML = rows.length
         ? `<ol class="scores world">${rows.map(worldRow).join('')}</ol><p class="note">${board.period === 'week' ? 'Top 50 this week (resets Monday).' : 'Top 50 of all time.'} ${SPEED_NAME[speed]} speed.</p>`
-        : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week' : ''} yet. Finish a run to be the first!</p>`;
+        : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week ' : ''}yet. Finish a run to be the first!</p>`;
     })
     .catch(() => {
       if (listEl.isConnected) listEl.innerHTML = '<p class="note empty">Couldn\u2019t reach the world scores. Check your connection and try again.</p>';
