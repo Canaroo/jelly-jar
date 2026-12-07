@@ -5,6 +5,13 @@ import {
   Rng,
   SPAWN_X,
   SLICK_MAX,
+  COPY_MAX,
+  RUSH_FRAMES,
+  TICK_HOVER_DROPS,
+  TICK_HOVER_FRAMES,
+  TICK_RUSH_FRAMES,
+  copyCatRepaint,
+  unlinkAll,
   findMatches,
   findToon,
   pickToonColumn,
@@ -98,7 +105,7 @@ describe('toon helpers', () => {
     expect(has(zap, 2, 0)).toBe(false); // not the diagonals
   });
 
-  it('Slick-O takes at most 6 Jellies of the trigger color, lowest first', () => {
+  it('Ka-Poof takes at most 6 Jellies of the trigger color, lowest first', () => {
     const b = Board.fromRows(['R.R.R...', 'R.R.R...', 'R.r.R..B']);
     toonAt(b, 7, 5, 'slick');
     const hit = toonPower(b, 'slick', 7, 5, R);
@@ -117,10 +124,10 @@ describe('toon helpers', () => {
     for (let s = 0; s < 50; s++) expect([SPAWN_X, SPAWN_X + 1]).not.toContain(pickToonColumn(flat, new Rng(s)));
   });
 
-  it('the bag holds all three and never repeats across a refill', () => {
+  it('the bag holds all six and never repeats across a refill', () => {
     for (let s = 0; s < 30; s++) {
       const bag = toonBag(new Rng(s), 'zap');
-      expect([...bag].sort()).toEqual(['boom', 'slick', 'zap']);
+      expect([...bag].sort()).toEqual(['boom', 'copy', 'slick', 'squish', 'tick', 'zap']);
       expect(bag[0]).not.toBe('zap');
     }
   });
@@ -222,5 +229,101 @@ describe('setting a Toon Blob off', () => {
     expect(findToon(g.board)).toBeNull();
     expect(g.board.get(7, 0)).toBeNull(); // far end of its row
     for (let y = 0; y < 3; y++) expect(g.board.get(0, y)).toBeNull(); // its column
+  });
+});
+
+describe('the new blobs', () => {
+  const Y = 2 as Color;
+
+  it('Squish-O: unlinkAll breaks every pair, horizontal and vertical', () => {
+    const b = Board.fromRows(['b.......', 'b.......', 'rr......']);
+    b.linkH(0, 0);
+    b.linkV(0, 1);
+    expect(unlinkAll(b)).toBe(2);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [0, 2]]) expect(b.get(x, y)!.link).toBeNull();
+  });
+
+  it('Squish-O: a pair hanging over a gap comes apart and its loose half drops into the gap', () => {
+    // a horizontal pair resting on one Jelly, with a hole under its right half
+    const b = Board.fromRows(['.......B', '.rb.....', '.Y......', '.RRR....']);
+    b.linkH(1, 2);
+    toonAt(b, 0, 0, 'squish');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, scripted: [{ a: B, b: B }], toon: 'squish' });
+    const ev = untilFalling(g);
+    expect(ev.find((e) => e.type === 'toonFire')).toMatchObject({ kind: 'squish' });
+    expect(ev.find((e) => e.type === 'squished')).toMatchObject({ pairs: 1 });
+    expect(findToon(g.board)).toBeNull();
+    // the Jellies stay anchored; the loose blue half fell all the way to the floor
+    expect(g.board.get(1, 1)).toMatchObject({ kind: 'jelly', color: Y });
+    expect(g.board.get(2, 0)).toMatchObject({ kind: 'half', color: B, link: null });
+    expect(g.board.get(2, 2)).toBeNull();
+  });
+
+  it('Dizzy-Tick: fills half the Sugar Rush meter, and the next 3 Drops hover until dropped', () => {
+    const b = Board.fromRows(['.......B', '.RRR....']);
+    toonAt(b, 0, 0, 'tick');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, rush: true, rushMeter: 0.1, toon: 'tick' });
+    const ev = untilFalling(g);
+    const boost = ev.find((e) => e.type === 'tickBoost');
+    expect(boost).toBeTruthy();
+    expect(g.rushMeter).toBeGreaterThanOrEqual(0.6);
+    expect(g.tickHover).toBe(TICK_HOVER_DROPS);
+    expect(g.tickDrop).toBe(true);
+    expect(g.hoverTimer).toBe(TICK_HOVER_FRAMES);
+    // it waits: 2 s later it is still at the top
+    const y0 = g.active!.y;
+    for (let i = 0; i < 120; i++) g.step();
+    expect(g.active!.y).toBe(y0);
+    // dropping it uses one up
+    dropAndSettle(g);
+    expect(g.tickHover).toBe(TICK_HOVER_DROPS - 1);
+    dropAndSettle(g);
+    dropAndSettle(g);
+    expect(g.tickHover).toBe(0);
+    expect(g.tickDrop).toBe(false);
+    expect(g.hoverTimer).toBeLessThan(TICK_HOVER_FRAMES);
+  });
+
+  it('Dizzy-Tick: during a Rush it adds 8 s instead, never past a full Rush', () => {
+    const b = Board.fromRows(['.......B', '.RR.....']); // in a Rush 3 in a row pops by itself, so 2 + the blob
+    toonAt(b, 0, 0, 'tick');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, rush: true, rushMeter: 0, toon: 'tick' });
+    g.rushFrames = 600; // a Rush already running, 10 s left
+    const boost = untilFalling(g).find((e) => e.type === 'tickBoost');
+    expect(boost).toMatchObject({ meter: 0, seconds: TICK_RUSH_FRAMES / 60 });
+    expect(g.rushFrames).toBeGreaterThan(600 + TICK_RUSH_FRAMES - 200);
+    expect(g.rushFrames).toBeLessThanOrEqual(RUSH_FRAMES);
+  });
+
+  it('Copy-Cat: repaints only its 3×3, Jellies and halves alike', () => {
+    const b = Board.fromRows(['YYYY', 'Y.bY', 'YYYY', 'BBBB']); // blob at (1,2)
+    toonAt(b, 1, 2, 'copy');
+    const changed = copyCatRepaint(b, 1, 2, R);
+    expect(changed).toHaveLength(8);
+    for (let y = 1; y <= 3; y++) for (let x = 0; x <= 2; x++) if (!(x === 1 && y === 2)) expect(b.get(x, y)!.color).toBe(R);
+    expect(b.get(3, 2)!.color).toBe(Y); // outside its 3×3
+    expect(b.get(1, 0)!.color).toBe(B);
+  });
+
+  it('Copy-Cat: pops the joined cluster of the trigger color, nearest first, capped', () => {
+    const b = new Board();
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) b.set(x, y, { kind: 'jelly', color: R, link: null });
+    toonAt(b, 0, 0, 'copy');
+    const cells = toonPower(b, 'copy', 0, 0, R);
+    expect(cells).toHaveLength(COPY_MAX);
+    // nearest first: every neighbour of the blob is in, the far corner is not
+    for (const [x, y] of [[1, 0], [0, 1], [1, 1]]) expect(has(cells, x, y)).toBe(true);
+    expect(has(cells, 7, 7)).toBe(false);
+  });
+
+  it('Copy-Cat in play: its neighbours turn the trigger color and pop with the run', () => {
+    const b = Board.fromRows(['.......B', 'BY......', '.RRR....']);
+    toonAt(b, 0, 0, 'copy');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, scripted: [{ a: B, b: B }], toon: 'copy' });
+    const fire = untilFalling(g).find((e) => e.type === 'toonFire');
+    expect(fire).toMatchObject({ kind: 'copy', color: R });
+    if (fire?.type === 'toonFire') expect(fire.repainted.length).toBe(2); // the Blue above it and the Yellow beside that
+    for (const [x, y] of [[0, 1], [1, 1], [1, 0], [2, 0], [3, 0]]) expect(g.board.get(x, y)).toBeNull();
+    expect(g.board.get(7, 2)).not.toBeNull();
   });
 });

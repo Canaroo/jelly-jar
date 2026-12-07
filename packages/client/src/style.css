@@ -1215,15 +1215,61 @@ body.beaten #arena canvas {
   #winburst.play .wb-text { animation-duration: 0.01s; }
 }
 
-/* Toon Blobs explainer (first time on Level 5) */
+/* Toon Blobs lineup, "Toons of Interest" (first time on Level 5) */
 .toon-title { color: #d9b8ff; }
-.toon-cards { display: grid; gap: 8px; margin: 0 0 14px; text-align: left; }
-.toon-card { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 8px 12px 8px 8px; border-radius: 16px; background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.08); }
-.toon-card b { display: block; font-size: 16px; font-weight: 900; }
-.toon-card span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); }
-.toon-pic { width: 64px; height: 64px; animation: toonidle 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * -0.5s); transform-origin: 50% 90%; }
-@keyframes toonidle { 0%, 100% { transform: scale(1, 1) rotate(0); } 25% { transform: scale(1.05, 0.95) rotate(-3deg); } 50% { transform: translateY(-4px) scale(0.97, 1.04); } 75% { transform: scale(1.04, 0.96) rotate(3deg); } }
-@media (prefers-reduced-motion: reduce) { .toon-pic { animation: none; } }
+.lineup {
+  position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 4px; margin: 4px 0 8px; padding: 10px 6px 6px;
+  border-radius: 14px; overflow: hidden;
+  /* a height chart: a line every jelly-unit, a heavier one every third */
+  background:
+    repeating-linear-gradient(180deg, transparent 0 13px, rgb(255 255 255 / 0.09) 13px 14px),
+    repeating-linear-gradient(180deg, transparent 0 41px, rgb(255 255 255 / 0.16) 41px 43px),
+    linear-gradient(180deg, #3a3354, #2a2340);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.06), inset 0 -18px 24px rgb(0 0 0 / 0.25);
+}
+/* the flash bulb */
+.lineup::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.lineup.flash::after { animation: bulb 0.35s ease-out; }
+@keyframes bulb { 0% { opacity: 0.85; } 100% { opacity: 0; } }
+.suspect {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0 0; border: 0; background: none;
+  color: inherit; font: inherit; cursor: pointer; transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1); -webkit-tap-highlight-color: transparent;
+}
+.overlay.soft .suspect.ri-in { animation-name: suspectin; animation-duration: 420ms; animation-fill-mode: backwards; }
+@keyframes suspectin { 0% { opacity: 0; transform: translateX(-60px); } 70% { opacity: 1; transform: translateX(4px); } 100% { opacity: 1; transform: none; } }
+/* picked: the blob steps forward; its placard stays put, the same as everyone else's */
+.suspect.picked { z-index: 1; }
+.suspect.picked .suspect-pic { translate: 0 -4px; scale: calc(var(--s, 1) * 1.14); }
+.suspect-pic { width: 84px; height: 84px; margin: -6px 0 -8px; scale: var(--s, 1); transition: scale 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), translate 0.18s; transform-origin: 50% 90%; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.3)); }
+.placard {
+  min-width: 34px; padding: 1px 8px; border-radius: 4px; background: #f4f1e8; color: #1c172e; border: 2px solid #0b1020;
+  font: 700 13px/1.2 var(--display, system-ui); letter-spacing: 0.08em;
+}
+/* their poses while they wait */
+.s-boom .suspect-pic { animation: glare 2.4s ease-in-out infinite; }
+.s-zap .suspect-pic { animation: tiphat 2.2s ease-in-out infinite; }
+.s-slick .suspect-pic { animation: poof 2.8s ease-in-out infinite; }
+/* the slimmer ones are drawn smaller: bring every blob up to about the same height on the chart */
+.s-zap, .s-tick { --s: 1.16; }
+.s-slick { --s: 1.06; }
+.s-squish .suspect-pic { animation: flex 1.8s ease-in-out infinite; }
+.s-tick .suspect-pic { animation: wander 3s ease-in-out infinite; }
+.s-copy .suspect-pic { animation: mimic 2.4s ease-in-out infinite; }
+.suspect.picked .suspect-pic { animation-duration: 0.7s; }
+.suspect.s-slick.picked .suspect-pic { animation: none; } /* it holds still for its mugshot */
+@keyframes glare { 0%, 70%, 100% { transform: none; } 80% { transform: scale(1.06) translateY(-2px); } }
+@keyframes tiphat { 0%, 60%, 100% { transform: none; } 75% { transform: rotate(-10deg) translateY(-3px); } }
+@keyframes poof { 0%, 50% { opacity: 1; transform: none; } 56% { opacity: 0; transform: scale(0.5) rotate(-20deg); } 80% { opacity: 0; transform: scale(0.5); } 88% { opacity: 1; transform: scale(1.12); } 94%, 100% { opacity: 1; transform: none; } }
+@keyframes flex { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(1.12, 0.9); } 55% { transform: scale(1.12, 0.88) translateY(1px); } }
+@keyframes wander { 0%, 30%, 100% { transform: none; } 45% { transform: translateX(14px) rotate(8deg); } 55% { transform: translateX(14px) rotate(-6deg); } 70% { transform: translateX(-3px); } }
+@keyframes mimic { 0%, 45%, 100% { transform: none; } 50%, 90% { transform: scaleX(-1); } }
+.lineup-cap { min-height: 46px; margin: 0 0 10px; }
+.lineup-cap b { display: block; font-size: 15px; font-weight: 900; color: #fff; }
+.lineup-cap span { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); font-style: italic; }
+@media (prefers-reduced-motion: reduce) {
+  .suspect-pic, .placard { animation: none !important; }
+  .lineup.flash::after { animation-duration: 0.01s; }
+}
 
 /* Sugar Rush explainer (first time the meter fills) */
 .rush-title { color: #ff9fe0; }
@@ -1272,7 +1318,7 @@ body.beaten #arena canvas {
   box-shadow: var(--spec), 0 18px 44px rgb(6 3 16 / 0.6);
 }
 
-.panel h1, .panel h2, .sheet-head h2, .toon-card b, #stagecard .num, #stagecard .name {
+.panel h1, .panel h2, .sheet-head h2, .lineup-cap b, #stagecard .num, #stagecard .name {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: 0;
@@ -1321,7 +1367,6 @@ body.beaten #arena canvas {
 .me-chip { background: #15112a; border-color: var(--line); box-shadow: var(--spec); }
 .iconbar { border-top-color: var(--line); }
 .iconbar button { font-family: var(--display); font-weight: 600; }
-.toon-card { background: rgb(255 255 255 / 0.04); border-color: var(--line); box-shadow: var(--spec); }
 #tip { background: rgb(28 23 46 / 0.86); border-color: rgb(255 255 255 / 0.12); }
 
 /* ---------------------------------------------------------------- 1.27 How to play: a swipeable comic strip */
@@ -1623,54 +1668,3 @@ body.beaten #arena canvas {
 .home-panel .iconbar,
 .home-panel .version { position: relative; z-index: 3; }
 
-/* ---------------------------------------------------------------- 1.33 Toon Blob comic cut-in (ui/cutin.ts) */
-#cutin {
-  position: fixed; z-index: 40; height: var(--ci-h, 120px); pointer-events: none; display: none;
-  --ci-c: #ff6a3d; --ink: #120d22;
-}
-#cutin.k-boom { --ci-c: #ff6a3d; }
-#cutin.k-zap { --ci-c: #36c8f0; }
-#cutin.k-slick { --ci-c: #a77bff; }
-#cutin.go { display: block; }
-.ci-band {
-  position: absolute; inset: 0 -6px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; overflow: hidden;
-  border: 4px solid var(--ink); border-radius: 6px; box-shadow: 6px 6px 0 var(--ink);
-  background:
-    radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.35) 1.6px, transparent 2px) 0 0 / 9px 9px,
-    linear-gradient(100deg, color-mix(in srgb, var(--ci-c) 80%, #fff) 0%, var(--ci-c) 55%, color-mix(in srgb, var(--ci-c) 70%, #000) 100%);
-  transform: translateX(-125%) skewY(-5deg);
-}
-#cutin.in .ci-band { transform: translateX(0) skewY(-5deg); transition: transform 0.24s cubic-bezier(0.2, 1.25, 0.4, 1); }
-#cutin.out .ci-band { transform: translateX(135%) skewY(-5deg); transition: transform 0.26s cubic-bezier(0.6, 0, 0.9, 0.5); }
-/* speed lines that streak past while it holds */
-.ci-lines {
-  position: absolute; inset: 0; opacity: 0.35;
-  background: repeating-linear-gradient(90deg, transparent 0 28px, rgb(255 255 255 / 0.9) 28px 30px, transparent 30px 70px);
-  animation: cilines 0.35s linear infinite;
-}
-.ci-pic { position: relative; height: 118%; aspect-ratio: 1; margin: -8% 0 -12% -4px; filter: drop-shadow(3px 3px 0 var(--ink)); opacity: 0; }
-#cutin.in .ci-pic.on { opacity: 1; animation: cipic 0.5s ease-out both; }
-.ci-talk { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.ci-bubble {
-  position: relative; padding: 7px 12px 8px; border-radius: 16px; background: #fff; color: var(--ink);
-  border: 3px solid var(--ink); font: 700 clamp(15px, 4.8vw, 21px)/1.05 var(--display); max-width: 100%;
-  text-wrap: balance; transform: skewY(5deg);
-}
-#cutin.in .ci-bubble { animation: cibubble 0.45s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
-.ci-bubble::before {
-  content: ''; position: absolute; left: -11px; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: #fff;
-  border-left: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: rotate(45deg) skew(12deg, 12deg);
-}
-.ci-name {
-  font: 700 clamp(12px, 3.6vw, 15px)/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: #ffd34d;
-  -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; transform: skewY(5deg); margin-left: 6px;
-}
-@keyframes cilines { to { background-position: -70px 0; } }
-@keyframes cipic { 0%, 20% { transform: scale(0.6) rotate(-14deg); } 60% { transform: scale(1.08) rotate(4deg); } 100% { transform: none; } }
-@keyframes cibubble { 0%, 30% { opacity: 0; transform: skewY(5deg) scale(0.4); } 100% { opacity: 1; transform: skewY(5deg) scale(1); } }
-@media (prefers-reduced-motion: reduce) {
-  .ci-band, #cutin.in .ci-band, #cutin.out .ci-band { transform: skewY(-5deg); opacity: 0; transition: opacity 0.2s; }
-  #cutin.in .ci-band { opacity: 1; }
-  #cutin.out .ci-band { opacity: 0; }
-  .ci-lines, #cutin.in .ci-pic.on, #cutin.in .ci-bubble { animation: none; }
-}

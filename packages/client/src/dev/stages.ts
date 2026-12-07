@@ -12,7 +12,7 @@ export interface Stage {
 }
 
 /** Blob in the corner, one Red beside it: the Drop's Red lines up behind it, and with the blob that makes 3. */
-function toonStage(kind: ToonKind, label: string): Stage {
+function toonStage(kind: ToonKind, label: string, extra?: (b: Board) => void): Stage {
   return {
     label,
     toon: kind,
@@ -25,6 +25,7 @@ function toonStage(kind: ToonKind, label: string): Stage {
       half(b, 1, 2, B);
       [5, 6, 7].forEach((x, i) => jelly(b, x, 0, ([B, Y, B] as Color[])[i]));
       [[6, 5], [4, 6], [7, 7], [0, 4]].forEach(([x, y]) => jelly(b, x, y, R));
+      extra?.(b);
       keepAlive(b);
       return b;
     },
@@ -54,7 +55,17 @@ function keepAlive(b: Board): void {
 export const STAGES: Record<string, Stage> = {
   toonBoom: toonStage('boom', 'Boom-Boom'),
   toonZap: toonStage('zap', 'Zap-Zany'),
-  toonSlick: toonStage('slick', 'Slick-O'),
+  toonSlick: toonStage('slick', 'Ka-Poof'),
+  // a pill hangs over a hole on one supported half: the slam breaks it and the loose half drops in
+  toonSquish: toonStage('squish', 'Squish-O', (b) => {
+    jelly(b, 5, 1, Y);
+    half(b, 5, 2, B);
+    half(b, 6, 2, Y);
+    b.linkH(5, 2);
+  }),
+  toonTick: toonStage('tick', 'Dizzy-Tick'),
+  // its neighbours (a Blue, a Yellow, a Blue half) all turn Red and go with it
+  toonCopy: toonStage('copy', 'Copy-Cat'),
   // a 2-chain on Level 5 earns Zap-Zany, who parachutes in
   toonEarn: {
     label: 'Earn a Toon',
