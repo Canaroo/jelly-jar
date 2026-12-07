@@ -455,7 +455,7 @@ export function showToonIntro(img: Record<'boom' | 'zap' | 'slick', string>, onG
     <div class="toon-cards">
       ${card('boom', 'Boom-Boom', 'Blows up a big chunk of the jar.', 0)}
       ${card('zap', 'Zap-Zany', 'Zaps its whole row and column.', 1)}
-      ${card('slick', 'Slick-O', 'Makes a bunch of one color vanish!', 2)}
+      ${card('slick', 'Ka-Poof', 'Makes a bunch of one color vanish!', 2)}
     </div>
     <div class="ri-in" style="--d:5"><button class="btn primary" id="toon-go">Got it, let's play!</button></div>
   `);

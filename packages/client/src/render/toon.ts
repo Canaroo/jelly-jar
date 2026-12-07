@@ -6,9 +6,9 @@ import { INK, mix, star } from './jelly';
  * Toon Blobs, drawn in unit space (0..c) like a Jelly. Each is colorless (charcoal, porcelain, silver-lilac)
  * so it never reads as a Red, Blue or Yellow, with a bold silhouette that still reads at ~40 px:
  * Boom-Boom a grumpy round bomb with a sputtering fuse and boxing gloves, Zap-Zany a buck-toothed spark plug
- * in a crooked cowboy hat with its beam arrow, Slick-O a winking blob in a big magician's top hat.
+ * in a crooked cowboy hat with its beam arrow, Ka-Poof a winking blob in a big magician's top hat.
  */
-export const TOON_NAME: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Slick-O' };
+export const TOON_NAME: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Ka-Poof' };
 export const TOON_TINT: Record<ToonKind, number> = { boom: 0xff6a3d, zap: 0x7cf0ff, slick: 0xd9b8ff };
 
 export interface ToonLook {

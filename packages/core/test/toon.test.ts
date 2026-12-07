@@ -98,7 +98,7 @@ describe('toon helpers', () => {
     expect(has(zap, 2, 0)).toBe(false); // not the diagonals
   });
 
-  it('Slick-O takes at most 6 Jellies of the trigger color, lowest first', () => {
+  it('Ka-Poof takes at most 6 Jellies of the trigger color, lowest first', () => {
     const b = Board.fromRows(['R.R.R...', 'R.R.R...', 'R.r.R..B']);
     toonAt(b, 7, 5, 'slick');
     const hit = toonPower(b, 'slick', 7, 5, R);

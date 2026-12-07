@@ -54,7 +54,7 @@ function keepAlive(b: Board): void {
 export const STAGES: Record<string, Stage> = {
   toonBoom: toonStage('boom', 'Boom-Boom'),
   toonZap: toonStage('zap', 'Zap-Zany'),
-  toonSlick: toonStage('slick', 'Slick-O'),
+  toonSlick: toonStage('slick', 'Ka-Poof'),
   // a 2-chain on Level 5 earns Zap-Zany, who parachutes in
   toonEarn: {
     label: 'Earn a Toon',

@@ -25,7 +25,7 @@ export const TOON_FIRE_FRAMES = 96;
 export const TOON_AFTER_FRAMES = 60;
 /** The blob is a wildcard: it plus this many Jellies of one color in a straight line through it sets it off. */
 export const TOON_LINE = 2;
-/** Slick-O pops at most this many Jellies of the trigger color. */
+/** Ka-Poof pops at most this many Jellies of the trigger color. */
 export const SLICK_MAX = 6;
 /** Boom-Boom's blast: every cell within this many steps (a diamond: the 3×3 plus two more each straight way). */
 export const BOOM_REACH = 2;
@@ -120,7 +120,7 @@ export function toonPower(board: Board, kind: ToonKind, x: number, y: number, co
     for (let px = 0; px < W; px++) if (px !== x) take(px, y);
     for (let py = 0; py < H; py++) if (py !== y) take(x, py);
   } else {
-    // Slick-O: the lowest Jellies of the trigger color, nearest the blob first on a tie
+    // Ka-Poof: the lowest Jellies of the trigger color, nearest the blob first on a tie
     const js: Pos[] = [];
     for (let py = 0; py < H; py++)
       for (let px = 0; px < W; px++) {

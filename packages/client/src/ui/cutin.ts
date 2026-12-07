@@ -14,7 +14,7 @@ export const TOON_LINES: Record<ToonKind, readonly string[]> = {
   slick: ['Abraca-jelly!', 'Presto-pop!'],
 };
 
-const NAMES: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Slick-O' };
+const NAMES: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Ka-Poof' };
 const lastLine: Partial<Record<ToonKind, string>> = {};
 let el: HTMLElement | null = null;
 let timers: number[] = [];

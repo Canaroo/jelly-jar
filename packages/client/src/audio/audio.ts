@@ -810,7 +810,7 @@ export class AudioEngine {
     this.osc('sine', 1800 * 1.01, t + 0.1, 0.03, 0.9, this.sfxBus, { attack: 0.03, freqEnd: 505 });
   }
 
-  /** A Toon Blob goes off. Boom-Boom: fizz, then a big cartoon boom. Zap-Zany: crackle and a twangy zap. Slick-O: magic arpeggio. */
+  /** A Toon Blob goes off. Boom-Boom: fizz, then a big cartoon boom. Zap-Zany: crackle and a twangy zap. Ka-Poof: magic arpeggio. */
   toonFire(kind: 'boom' | 'zap' | 'slick'): void {
     if (!this.ok()) return;
     const t = this.now;

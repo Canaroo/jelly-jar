@@ -1,6 +1,6 @@
 # Toon Blobs expansion: three new blobs (design spec)
 
-Status: **draft for review. No code yet.** Catchphrases are a separate pass, after this one is signed off.
+Status: **signed off with the defaults in §7 (D1–D3), and the D4 rename is done.** No code for the new blobs yet. Catchphrases are the next pass.
 
 This spec turns the feature brief (Squish-O, Dizzy-Tick, Copy-Cat) into rules that fit the engine as it is today. Where the brief and the shipped code disagree, the code wins, because the brief also says *the mechanics remain unchanged*. Every disagreement is listed in [§6](#6-where-the-brief-and-the-code-disagree) so you can overrule any of them.
 
@@ -31,7 +31,7 @@ The first three all do the same kind of thing: they **remove cells**. Each new o
 |---|---|---|---|---|
 | 1 | Boom-Boom | Space: removes an area | Diamond, 2 steps out (12 cells) | Something is buried in a clump |
 | 2 | Zap-Zany | Space: removes lines | Its whole row and column | A tall column or a wide shelf is in the way |
-| 3 | Slick-O | Color: removes one color | Up to 6 of the trigger color, lowest first | One color is choking the jar |
+| 3 | Ka-Poof | Color: removes one color | Up to 6 of the trigger color, lowest first | One color is choking the jar |
 | 4 | **Squish-O** | **Structure:** gravity | Breaks every Drop pair; loose pieces fall into the gaps | The stack is full of holes and hanging pieces |
 | 5 | **Dizzy-Tick** | **Time:** your tempo | Next 3 Drops hover until you drop them, plus a Sugar Rush boost | Speed is getting away from you |
 | 6 | **Copy-Cat** | **Identity:** turns neighbors into the trigger color | Repaints its 3×3, then pops the joined cluster | The area around it is a mess of mixed colors |
@@ -125,7 +125,7 @@ Per your direction, all six are introduced at once on the first Level 5, as a **
 - The blobs stagger in from the side **one at a time** (each one ~120 ms after the last), each with a little "attitude" pose:
   - Boom-Boom glares at the camera.
   - Zap-Zany tips its hat.
-  - Slick-O makes its placard disappear and reappear.
+  - Ka-Poof makes its placard disappear and reappear.
   - Squish-O flexes and dents the floor.
   - Dizzy-Tick keeps stepping out of line and getting shoved back.
   - Copy-Cat copies the pose of whoever is next to it.
@@ -143,7 +143,7 @@ The reverse psychology still teaches the one rule players need: the 2-Jelly trig
 |---|---|---|
 | 1 | Boom-Boom | *"Anger issues. Big ones."* |
 | 2 | Zap-Zany | *"Wanted in four directions."* |
-| 3 | Slick-O | *"Now you see 'em…"* |
+| 3 | Ka-Poof | *"Now you see 'em…"* |
 | 4 | Squish-O | *"No respect for personal space."* |
 | 5 | Dizzy-Tick | *"Always late. Somehow makes you early."* |
 | 6 | Copy-Cat | *"Identity theft is not a joke. It's a hobby."* |
@@ -199,7 +199,7 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 | Trigger: "3+ orthogonally connected blocks touching it" | The wildcard 2-in-a-line through the blob, **or** a *straight* run of 3 (2 in a Rush) touching any side | Code |
 | "Increase the cap from 1 to 2 per level" | Already 2 per level, one on the board at a time | Code (no change needed) |
 | Land in "any open column with stack height ≤ 10" | A random safe column within 3 rows of the lowest, never the spawn columns, never a nearly full one | Code |
-| Bag IDs `BOMB, ZAP, TADA, …` | `boom`, `zap`, `slick`. "Ta-Da" is **Slick-O** | Code names; new ones are `squish`, `tick`, `copy` |
+| Bag IDs `BOMB, ZAP, TADA, …` | `boom`, `zap`, `slick`. "Ta-Da" is **Ka-Poof** | Code names; new ones are `squish`, `tick`, `copy` |
 | Bomb "5×5 chunk" | A diamond 2 steps out (12 cells) | Code |
 | Zap "a row **or** column" | Its row **and** its column | Code |
 | 0.65 s trigger window | A 1.6 s show and a 1 s hold, the same for every blob | Code, so all six feel equally big |
@@ -216,5 +216,5 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 - **D1, Squish-O and Jellies.** The default is that only Drop pieces fall and Jellies stay anchored. The alternative, *"even the Jellies get squished down"*, is more dramatic, but it breaks a core rule and rearranges the level's targets.
 - **D2, Copy-Cat's area and cap.** The default is a 3×3 repaint and a cluster capped at 14. The alternative is the 4 orthogonal neighbors, which makes it weaker and easier to read. Uncapped would sometimes clear half the jar.
 - **D3, Dizzy-Tick's hover cap.** The default is 6 s per Drop. "Until you drop it" with no cap lets a player pause the game indefinitely, which is fine for solo, but the timer pressure of later levels disappears for 3 Drops.
-- **D4, Name collision.** "Squish-O" and "Slick-O" share a first letter and the "-O" ending, which is easy to mix up at a glance in the cut-in. Possible alternatives are **Squeeze-Box** and **Squish-Squash**. The default is to keep Squish-O unless you want to change it.
+- ~~**D4, Name collision.**~~ **Resolved:** Squish-O keeps its name; the magician blob formerly called **Slick-O** is renamed **Ka-Poof** (internal id stays `slick`, so saved runs are unaffected). Done in the game's on-screen text as well.
 - **D5, Catchphrases.** These are the next pass. The brief has four candidates for each blob, and the game currently rotates two lines per blob, never repeating the last one. Arrival lines (like Boom-Boom's "Coming in hot!") belong in the same pass.
