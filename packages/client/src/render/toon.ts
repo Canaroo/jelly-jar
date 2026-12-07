@@ -9,8 +9,6 @@ import { INK, mix, star } from './jelly';
  * in a crooked cowboy hat with its beam arrow, Ka-Poof a winking blob in a big magician's top hat.
  */
 export const TOON_NAME: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Ka-Poof' };
-/** What each blob says as it parachutes in. */
-export const TOON_ARRIVAL: Record<ToonKind, string> = { boom: 'Coming in hot!', zap: 'New sheriff in town!', slick: 'For my next trick…' };
 export const TOON_TINT: Record<ToonKind, number> = { boom: 0xff6a3d, zap: 0x7cf0ff, slick: 0xd9b8ff };
 
 export interface ToonLook {

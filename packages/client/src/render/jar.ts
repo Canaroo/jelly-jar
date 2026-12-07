@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { TOON_ARRIVAL, TOON_TINT, drawParachute, drawToon } from './toon';
+import { SpeechBubble, TOON_ARRIVAL, pickLine } from './bubble';
+import { TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
@@ -100,6 +101,9 @@ export class JarView extends Container {
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
+  /** The blob's one-liner (arrival and catchphrase), and where its speaker's head is, in jar pixels. */
+  private readonly bubble = new SpeechBubble();
+  private bubbleAt = { x: 0, y: 0, h: 0 };
   private toonLandAt = -9;
   private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[] } | null = null;
   /** The blob just went off here: everyone stares in awe as the shockwave rolls through. */
@@ -208,7 +212,7 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.bubble);
   }
 
   /** Per-stage accent: rim color and a hint of it in the glass. */
@@ -298,6 +302,7 @@ export class JarView extends Container {
   /** New round. With `intro`, Jellies pop in one by one; returns how long to hold the simulation (s). */
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
+    this.bubble.hush();
     this.squash.clear();
     this.shine.clear();
     this.ripple.clear();
@@ -583,12 +588,14 @@ export class JarView extends Container {
           this.toonInAt = this.now;
           this.toonLandAt = -9;
           this.toonVis = { x: e.x, y: VISIBLE_H - 0.75, kind: e.kind };
-          this.fx.wordPopup(TOON_ARRIVAL[e.kind], mid, VISIBLE_H * c * 0.34, c * 0.6, [TOON_TINT[e.kind], 0xffffff], 1.6, 'toon');
+          this.bubbleAt = { x: this.px(e.x) + c / 2, y: this.py(VISIBLE_H - 0.75), h: c };
+          this.bubble.say(TOON_ARRIVAL[e.kind], 1.9);
           break;
         case 'toonFire':
           this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells };
           this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
-          // its name and catchphrase arrive on the comic cut-in strip (ui/cutin.ts)
+          // its catchphrase, in a bubble by its head: up for the build-up, gone before the bang
+          this.bubble.say(pickLine(e.kind), Math.min(1.3, FIRE_S - 0.3));
           break;
         case 'rushEnd':
           this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
@@ -700,6 +707,7 @@ export class JarView extends Container {
     else if (la >= 0 && la < 0.25) drawParachute(g, c, t, 1 - la / 0.25);
     drawToon(g, at.kind, c, { t, fire, look });
     g.resetTransform();
+    this.bubbleAt = { x: px + c / 2, y: py + dy + c - c * sy * 1.1, h: c * sy };
 
     // power preview of the big moment, in jar space
     const f = this.toonFire;
@@ -1227,6 +1235,8 @@ export class JarView extends Container {
     const aftermath = this.toonAwe ? (this.now - this.toonAwe.at) / (TOON_AFTER_FRAMES / FPS) : 9;
     if (aftermath < 1.3 && !findToon(game.board)) this.spotlight(g, this.px(this.toonAwe!.x) + c / 2, this.py(this.toonAwe!.y) + c / 2, 1 - aftermath / 1.3, 0xffd34d, t);
     this.renderToon(g, game, t, dt, dropCenter);
+    const b = this.bubbleAt;
+    this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c);
 
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;

@@ -17,7 +17,7 @@ All of this is in the code today. The new blobs plug into it without changes.
 | Dealt from a **shuffled bag** that survives across levels. The same blob never comes twice in a row, even across a level change or a bag refill (`toonLast`). | `client/src/main.ts` `startLevel`, `toonBag()` |
 | Parachutes into a random safe column: never the two spawn columns, never a nearly full one, and at most 3 rows taller than the lowest (`TOON_LAND_SLACK`). | `pickToonColumn()` |
 | **Trigger:** the blob is a wildcard. 2 Jellies of one color in a straight line with it set it off. So does a straight run of 3 of one color touching any side of it (2 during a Sugar Rush). | `toonTrigger()` |
-| **The show:** startled crouch, name lights up, spotlight dims the jar, the Jellies cower, comic cut-in with a catchphrase, drumroll into the bang (1.6 s, `TOON_FIRE_FRAMES`), then a 1 s hold of awed faces (`TOON_AFTER_FRAMES`). The trigger line and the blob pop, plus whatever its power does, as one more chain step. | `game.ts` `fireToon`, `render/jar.ts`, `ui/cutin.ts` |
+| **The show:** startled crouch, name lights up, spotlight dims the jar, the Jellies cower, a one-liner in a speech bubble by its head, drumroll into the bang (1.6 s, `TOON_FIRE_FRAMES`), then a 1 s hold of awed faces (`TOON_AFTER_FRAMES`). The trigger line and the blob pop, plus whatever its power does, as one more chain step. | `game.ts` `fireToon`, `render/jar.ts`, `render/bubble.ts` |
 
 With six kinds in the bag, a run meets every blob within 3 levels (2 per level).
 
@@ -172,7 +172,7 @@ A "Toons of Interest" lineup card should only show once, like the current card. 
 
 **Client (`packages/client`): the show.**
 
-5. `render/toon.ts`: `drawSquish`, `drawTick` and `drawCopy`, plus `TOON_NAME` and `TOON_TINT` entries. `ui/cutin.ts`: the `NAMES` entry. Catchphrase lines are in §8.
+5. `render/toon.ts`: `drawSquish`, `drawTick` and `drawCopy`, plus `TOON_NAME` and `TOON_TINT` entries. `render/bubble.ts`: `TOON_ARRIVAL` and `TOON_LINES` entries (lines in §8).
 6. `render/jar.ts`: per-kind wind-ups and finales:
    - The squash-flat pancake pose.
    - Slow-motion ripple and spiral eyes.
@@ -204,7 +204,7 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 | Zap "a row **or** column" | Its row **and** its column | Code |
 | 0.65 s trigger window | A 1.6 s show and a 1 s hold, the same for every blob | Code, so all six feel equally big |
 | Versus garbage rules for each blob | Toon Blobs are solo only | Dropped |
-| `.mp3` voice hooks | All voices are synthesized, with no audio files; catchphrases appear in the cut-in's speech bubble (4 lines each, see §8) | Synthesized. Real voice clips would be a separate decision |
+| `.mp3` voice hooks | All voices are synthesized, with no audio files; catchphrases appear in a speech bubble by the blob (4 lines each, see §8) | Synthesized. Real voice clips would be a separate decision |
 | Add Toon Blobs to the How to play screen | How to play deliberately leaves Toon Blobs out (since 1.27), and you asked for discovery | Left out |
 | Squish-O compacts "every piece" | Jellies are anchored and never fall | Drop pieces only (**D1**) |
 | Gold Dizzy-Tick; Copy-Cat's body shifts hue | Blobs must not look like a Red, Blue or Yellow Jelly | Pewter body; only accents tint |
@@ -217,17 +217,17 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 - **D2, Copy-Cat's area and cap.** The default is a 3×3 repaint and a cluster capped at 14. The alternative is the 4 orthogonal neighbors, which makes it weaker and easier to read. Uncapped would sometimes clear half the jar.
 - **D3, Dizzy-Tick's hover cap.** The default is 6 s per Drop. "Until you drop it" with no cap lets a player pause the game indefinitely, which is fine for solo, but the timer pressure of later levels disappears for 3 Drops.
 - ~~**D4, Name collision.**~~ **Resolved:** Squish-O keeps its name; the magician blob formerly called **Slick-O** is renamed **Ka-Poof** (internal id stays `slick`, so saved runs are unaffected). Done in the game's on-screen text as well.
-- ~~**D5, Catchphrases.**~~ **Resolved:** four cut-in lines per blob plus one arrival line; see [§8](#8-catchphrases).
+- ~~**D5, Catchphrases.**~~ **Resolved:** four catchphrases per blob plus one arrival line; see [§8](#8-catchphrases).
 
 ---
 
 ## 8. Catchphrases
 
-**How they play.** Each blob says an **arrival line** in the word popup as it parachutes in, and one of **four cut-in lines** in the comic strip's speech bubble when it goes off. The four are dealt from a shuffled deck per blob, so all four come up before any repeats, and a new deck never opens with the line that just closed the old one. Lines stay at about 24 characters or fewer so the bubble never needs more than two short lines on a phone.
+**How they play.** Each blob talks in a **small speech bubble by its head**, like an artillery tank's taunt before it fires: an **arrival line** as it parachutes in (1.9 s), and one of **four catchphrases** when it goes off (up to 1.3 s, gone before the bang). No card or strip swipes across the jar; the spotlight, crouch, drumroll and the Jellies' reactions carry the spectacle. The four are dealt from a shuffled deck per blob, so all four come up before any repeats, and a new deck never opens with the line that just closed the old one. Lines stay at about 24 characters or fewer so the bubble never needs more than two short lines on a phone.
 
 Tone: deadpan and cheeky, for teens and adults. Each blob's lines come from its own personality, and at least one line per blob hints at its power without explaining it.
 
-| Blob | Voice | Arrival | Cut-in lines |
+| Blob | Voice | Arrival | Catchphrases |
 |---|---|---|---|
 | Boom-Boom | Grumpy, short-tempered heavyweight | "Coming in hot!" | "Lights out, Jellies!" · "I've got a short fuse!" · "Anger management? Pass." · "Hit the deck, squishies!" |
 | Zap-Zany | Twangy frontier showboat | "New sheriff in town!" | "Yee-haw, lights on!" · "Shocking, ain't it?!" · "Reach for the sky!" · "Draw, ya varmints!" |
@@ -238,6 +238,6 @@ Tone: deadpan and cheeky, for teens and adults. Each blob's lines come from its 
 
 **Power hints hidden in the lines:** "short fuse" (it's a bomb), "Reach for the sky!" (the vertical half of the cross), "Pick a color, any color!" (one color vanishes), "suck it in" (everything compacts), "Hold everything!" and "Time flies. You don't." (the Drops hover), "Nice color. Mine now." (neighbors get repainted).
 
-**Status.** Boom-Boom, Zap-Zany and Ka-Poof use these lines in the game now (`ui/cutin.ts` `TOON_LINES`, `render/toon.ts` `TOON_ARRIVAL`). The three new blobs' lines go in when they are built.
+**Status.** Boom-Boom, Zap-Zany and Ka-Poof use these lines in the game now (`render/bubble.ts` `TOON_LINES` and `TOON_ARRIVAL`). The three new blobs' lines go in when they are built.
 
 **Copy-Cat's `*mimes loudly*`** is shown in italics in the bubble: a mime's best line is silence.

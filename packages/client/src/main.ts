@@ -1,13 +1,12 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_FIRE_FRAMES, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
-import { showCutIn } from './ui/cutin';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -370,18 +369,6 @@ function toonPictures(): Promise<Record<ToonKind, string>> {
   })());
 }
 
-/** The jar's box on screen (for overlays that aren't placed by placeOverlays). */
-function jarOnScreen(): { left: number; top: number; width: number; height: number } {
-  const cr = app.canvas.getBoundingClientRect();
-  const { w, h } = jar.jarSize;
-  return { left: cr.left + jar.x, top: cr.top + jar.y, width: w, height: h };
-}
-
-/** A Toon Blob goes off: the comic cut-in runs over the jar during its build-up (no extra time). */
-function cutIn(kind: ToonKind): void {
-  showCutIn(kind, toonPictures().then((img) => img[kind]), jarOnScreen(), TOON_FIRE_FRAMES / FPS);
-}
-
 /** First time on Level 5+: stop for a moment and introduce the Toon Blobs. */
 function toonIntro(): void {
   try {
@@ -711,11 +698,9 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'toonIn':
         audio.toonIn();
-        void toonPictures(); // ready for the cut-in when it goes off
         break;
       case 'toonFire':
         audio.toonFire(e.kind);
-        cutIn(e.kind);
         haptic('chain');
         break;
       case 'rushReady':
