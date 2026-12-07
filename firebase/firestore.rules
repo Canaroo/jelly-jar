@@ -1,0 +1,67 @@
+rules_version = '2';
+
+// Jelly Jar world leaderboard. Anyone can read the boards; only a signed-in (anonymous) player can post,
+// one finished run per document, never edited or deleted from the game. The checks stop casual tampering
+// (bad shapes, impossible scores, spam); a determined coder can still post a fake, plausible score.
+// Remove one in the Firebase console: Firestore → scores → the document → Delete.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Highest score a run can have reached by `level` (0-based): every level's Jellies (at most 84) popped
+    // at the top chain bonus (×32) during a Sugar Rush (×2), plus two Toon Blob blasts: 561,600 a level at 1×.
+    function maxScore(level, speed) {
+      return (level + 1) * 561600 * (speed == 'low' ? 1 : (speed == 'med' ? 2 : 3));
+    }
+
+    // Weeks run Monday 00:00 to Sunday 23:59 UTC; week 0 began Monday 1969-12-29.
+    function weekNow() {
+      return math.floor((request.time.toMillis() + 259200000) / 604800000);
+    }
+
+    function player() {
+      return /databases/$(database)/documents/players/$(request.auth.uid);
+    }
+
+    match /scores/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 100;
+
+      allow create: if request.auth != null
+        && id.size() >= 8 && id.size() <= 40
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
+        && request.resource.data.keys().hasAll(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.matches('[^<>\\x00-\\x1f]{1,16}')
+        && request.resource.data.name.trim() == request.resource.data.name
+        && request.resource.data.speed in ['low', 'med', 'hi']
+        && request.resource.data.level is int
+        && request.resource.data.level >= 0 && request.resource.data.level <= 98
+        && request.resource.data.score is int
+        && request.resource.data.score > 0
+        && request.resource.data.score <= maxScore(request.resource.data.level, request.resource.data.speed)
+        && request.resource.data.week is int
+        && (request.resource.data.week == weekNow() || request.resource.data.week == weekNow() - 1)
+        && request.resource.data.at == request.time
+        && request.resource.data.v is string && request.resource.data.v.size() <= 12
+        // posted together with the player's "last posted" time, at most one run every 20 seconds
+        && getAfter(player()).data.last == request.time
+        && (!exists(player()) || get(player()).data.last < request.time - duration.value(20, 's'));
+
+      allow update, delete: if false;
+    }
+
+    // Each player's last post time (for the 20-second limit above). Private.
+    match /players/{uid} {
+      allow read: if false;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['last'])
+        && request.resource.data.last == request.time;
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

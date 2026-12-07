@@ -1,4 +1,4 @@
-import { TOON_KINDS, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { TOON_KINDS, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -22,6 +22,11 @@ export interface RunSave {
   /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
   toonBag?: ToonKind[];
   toonLast?: ToonKind;
+  /**
+   * The level in progress, frozen exactly (Save & exit, or the app going to the background).
+   * Continue picks up from it once, then it's gone: a save can't be reloaded to undo a mistake.
+   */
+  game?: GameSnapshot;
 }
 
 export interface ScoreEntry {
@@ -75,6 +80,7 @@ export function loadRun(): RunSave | null {
     rush: typeof r.rush === 'number' ? Math.max(0, Math.min(1, r.rush)) : 0,
     toonBag: Array.isArray(r.toonBag) ? r.toonBag.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
     toonLast: TOON_KINDS.includes(r.toonLast as ToonKind) ? r.toonLast : undefined,
+    game: r.game && typeof r.game === 'object' && (r.game as GameSnapshot).fields?.level === r.level ? r.game : undefined,
   };
 }
 

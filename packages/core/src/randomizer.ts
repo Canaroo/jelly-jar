@@ -6,6 +6,12 @@ export interface DropColors {
   b: Color;
 }
 
+export interface DropQueueSnapshot {
+  rng: number;
+  buf: DropColors[];
+  history: DropColors[];
+}
+
 /**
  * Seeded Drop sequence. Each half's color is independent (so RB and BR both occur),
  * and the same Drop never appears more than 3 times in a row.
@@ -32,6 +38,17 @@ export class DropQueue {
 
   private fill(): void {
     if (this.buf.length === 0) this.buf.push(this.generate());
+  }
+
+  /** Everything needed to carry on the same sequence later (saved runs). */
+  snapshot(): DropQueueSnapshot {
+    return { rng: this.rng.state, buf: this.buf.map((d) => ({ ...d })), history: this.history.map((d) => ({ ...d })) };
+  }
+
+  restore(s: DropQueueSnapshot): void {
+    this.rng.state = s.rng;
+    this.buf = s.buf.map((d) => ({ ...d }));
+    this.history = s.history.map((d) => ({ ...d }));
   }
 
   peek(): DropColors {

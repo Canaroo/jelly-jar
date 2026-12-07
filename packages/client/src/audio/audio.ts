@@ -430,6 +430,33 @@ export class AudioEngine {
     [440, 554, 659].forEach((p, i) => this.voice(t + i * 0.05, 0.8, p, p * 1.12, 'ah', 'ah', 0.05));
   }
 
+  /**
+   * A world top-3 finish: a fanfare that climbs higher the better the place (a full royal run and a
+   * sparkle of bells for the crown), then the Jellies cheer "yaaay!" and give a little round of "woo!"s.
+   */
+  prize(place: 1 | 2 | 3): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxOn) return;
+    if (ctx.state !== 'running') {
+      ctx.resume().then(() => this.prize(place), () => {});
+      return;
+    }
+    const t = this.now + 0.35;
+    const run = place === 1 ? [67, 72, 76, 79, 84, 88, 91, 96] : place === 2 ? [67, 72, 76, 79, 84, 88] : [67, 72, 76, 79, 84];
+    run.forEach((m, i) => this.marimba(m, t + i * 0.075, 0.85, this.sfxBus));
+    const end = t + run.length * 0.075;
+    // the big chord at the top
+    for (const m of [72, 76, 79, 84]) this.marimba(m + (place === 1 ? 12 : 0), end + 0.05, 0.7, this.sfxBus);
+    if (place === 1) [96, 100, 103, 108].forEach((m, i) => this.bell(m, end + 0.3 + i * 0.09, 0.9, this.sfxBus, 1.4));
+    // the Jellies cheer: a rising "yaaay!" chorus, then a few scattered "woo!"s
+    this.lastVoice = end + 1.6;
+    [440, 523, 659, 784].forEach((p, i) => this.voice(end + 0.1 + i * 0.04, 0.75, p, p * 1.3, 'ah', 'ee', 0.08));
+    for (let i = 0; i < (place === 1 ? 5 : 3); i++) {
+      const p = 600 + Math.random() * 260;
+      this.voice(end + 0.75 + i * 0.16 + Math.random() * 0.05, 0.22, p, p * 1.5, 'oo', 'oo', 0.07);
+    }
+  }
+
   /** One frightened "eep!" (the Toon Blob build-up uses waves of them). */
   private eep(t: number, pitch: number, vel: number): void {
     this.voice(t, 0.09, pitch, pitch * 1.35, 'ih', 'ee', vel);

@@ -1,0 +1,141 @@
+/**
+ * Firestore rules for the world leaderboard, run against the local emulator:
+ *   npm run test:rules
+ */
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore';
+
+let env: RulesTestEnvironment;
+const week = () => Math.floor((Date.now() + 259200000) / 604800000);
+const entry = (uid: string, over: Record<string, unknown> = {}) => ({
+  uid,
+  name: 'Jelly Fan',
+  score: 12400,
+  level: 3,
+  speed: 'med',
+  week: week(),
+  at: serverTimestamp(),
+  v: '1.36',
+  ...over,
+});
+
+/** A post as the game makes it: the score and the player's last-post time in one batch. */
+function post(uid: string, id: string, over: Record<string, unknown> = {}, last: unknown = serverTimestamp()) {
+  const db = env.authenticatedContext(uid).firestore();
+  const b = writeBatch(db);
+  b.set(doc(db, 'scores', id), entry(uid, over));
+  b.set(doc(db, 'players', uid), { last });
+  return b.commit();
+}
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-jelly-jar',
+    firestore: { rules: readFileSync('firebase/firestore.rules', 'utf8'), host: '127.0.0.1', port: 8080 },
+  });
+});
+afterAll(() => env.cleanup());
+beforeEach(() => env.clearFirestore());
+
+describe('posting a score', () => {
+  it('a signed-in player posts a finished run', async () => {
+    await assertSucceeds(post('alice', 'run-aaaaaaaa'));
+  });
+
+  it('accepts last week (a run posted just after Monday midnight) and unicode names', async () => {
+    await assertSucceeds(post('alice', 'run-aaaaaaaa', { week: week() - 1, name: 'Zoë 🍓' }));
+  });
+
+  it('needs sign-in, and the uid must be your own', async () => {
+    const db = env.unauthenticatedContext().firestore();
+    await assertFails(setDoc(doc(db, 'scores', 'run-aaaaaaaa'), entry('alice')));
+    await assertFails(post('alice', 'run-aaaaaaaa', { uid: 'bob' }));
+  });
+
+  it('must come with the last-post time (the rate limit can not be skipped)', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'scores', 'run-aaaaaaaa'), entry('alice')));
+  });
+
+  it('one post every 20 seconds', async () => {
+    await assertSucceeds(post('alice', 'run-aaaaaaaa'));
+    await assertFails(post('alice', 'run-bbbbbbbb'));
+    // someone else is not held up
+    await assertSucceeds(post('bob', 'run-cccccccc'));
+    // 30 s later it's fine again
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'players', 'alice'), { last: Timestamp.fromMillis(Date.now() - 30_000) }));
+    await assertSucceeds(post('alice', 'run-bbbbbbbb'));
+  });
+
+  it('rejects impossible or malformed scores', async () => {
+    const bad: Record<string, unknown>[] = [
+      { score: 0 },
+      { score: -5 },
+      { score: 12.5 },
+      { score: '9999' },
+      { score: 4 * 561600 * 2 + 1 }, // more than Level 4 on Med can give
+      { level: 99 },
+      { level: -1 },
+      { speed: 'ludicrous' },
+      { week: week() + 1 },
+      { week: week() - 2 },
+      { name: '' },
+      { name: 'x'.repeat(17) },
+      { name: ' padded ' },
+      { name: '<script>' },
+      { v: 'x'.repeat(13) },
+      { at: Timestamp.fromMillis(Date.now() - 86400000) },
+      { extra: true },
+    ];
+    for (const [i, over] of bad.entries()) await assertFails(post(`u${i}`, `run-bad-${i}0000`, over));
+  });
+
+  it('the highest possible score for the level still goes through', async () => {
+    await assertSucceeds(post('alice', 'run-aaaaaaaa', { level: 4, speed: 'hi', score: 5 * 561600 * 3 }));
+  });
+
+  it('a posted run can not be changed, overwritten or deleted', async () => {
+    await assertSucceeds(post('alice', 'run-aaaaaaaa'));
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'players', 'alice'), { last: Timestamp.fromMillis(Date.now() - 60_000) }));
+    await assertFails(post('alice', 'run-aaaaaaaa', { score: 99999 }));
+    const db = env.authenticatedContext('alice').firestore();
+    const b = writeBatch(db);
+    b.delete(doc(db, 'scores', 'run-aaaaaaaa'));
+    await assertFails(b.commit());
+  });
+
+  it('the player record only holds the server time', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'players', 'alice'), { last: serverTimestamp(), admin: true }));
+    await assertFails(setDoc(doc(db, 'players', 'alice'), { last: Timestamp.fromMillis(0) }));
+    await assertFails(setDoc(doc(db, 'players', 'bob'), { last: serverTimestamp() }));
+    await assertFails(getDoc(doc(db, 'players', 'alice')));
+  });
+});
+
+describe('reading the boards', () => {
+  beforeEach(async () => {
+    await post('alice', 'run-aaaaaaaa', { score: 500 });
+  });
+
+  it('anyone can read a board of up to 100', async () => {
+    const db = env.unauthenticatedContext().firestore();
+    await assertSucceeds(getDocs(query(collection(db, 'scores'), where('speed', '==', 'med'), orderBy('score', 'desc'), limit(50))));
+    await assertSucceeds(getDocs(query(collection(db, 'scores'), where('speed', '==', 'med'), where('week', '==', week()), orderBy('score', 'desc'), limit(50))));
+    await assertSucceeds(getDoc(doc(db, 'scores', 'run-aaaaaaaa')));
+  });
+
+  it('but not the whole collection in one go', async () => {
+    const db = env.unauthenticatedContext().firestore();
+    await assertFails(getDocs(query(collection(db, 'scores'), limit(500))));
+    await assertFails(getDocs(collection(db, 'scores')));
+  });
+
+  it('nothing else in the database is reachable', async () => {
+    const db = env.authenticatedContext('alice').firestore();
+    await assertFails(setDoc(doc(db, 'secrets', 'x'), { a: 1 }));
+    await assertFails(getDoc(doc(db, 'secrets', 'x')));
+  });
+});

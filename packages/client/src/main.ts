@@ -7,6 +7,8 @@ import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } 
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
+import { toast } from './ui/toast';
+import { flushPosts, queuePost } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -436,19 +438,33 @@ function newRun(s: Settings): void {
 function continueRun(): void {
   if (!run) return newRun(settings);
   settings.speed = run.speed;
-  startLevel(run.level);
+  // a level saved mid-play picks up exactly where it was (and the save is used up: startLevel saves the run without it)
+  const saved = run.game ? Game.restore(run.game) : null;
+  startLevel(saved?.level ?? run.level, saved);
+}
+
+/**
+ * Freeze the level in play into the saved run, so Continue picks up right there after the app is closed.
+ * Solo only, and only a level still being played (not one that's over, or was quit).
+ */
+function saveMidLevel(): boolean {
+  const g = game;
+  if (mode !== 'solo' || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
+  run.game = g.snapshot();
+  saveRun(run);
+  return true;
 }
 
 const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score ?? 0);
 
-function startLevel(level: number): void {
+function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
   settings.level = level;
   run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast };
   // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all six in turn.
   // Neither repeats the one before it: the first differs from the last blob earned, the second from the first.
   let toon: ToonKind[] | null = null;
-  if (level >= TOON_MIN_LEVEL) {
+  if (level >= TOON_MIN_LEVEL && !saved) {
     let bag = run.toonBag?.length ? [...run.toonBag] : [];
     toon = [];
     for (let n = 0; n < TOON_PER_LEVEL; n++) {
@@ -461,8 +477,11 @@ function startLevel(level: number): void {
   saveRun(run);
   roundOnScreen = true;
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
-  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon });
-  game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
+  else {
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon });
+    game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  }
   hideOverlay();
   const changed = applyTheme(level);
   const hold = jar.reset(game, true, CARD_HOLD);
@@ -559,7 +578,7 @@ function togglePause(): void {
     setInputEnabled(false);
     audio.suspend();
     hideTip();
-    showPause(settings, resume, quitLevel, applySettings);
+    showPause(settings, resume, quitLevel, applySettings, saveAndExit);
   }
 }
 
@@ -570,15 +589,22 @@ let abandoned: Game | null = null;
  * Put the run on the score board and clear it: the next run starts over at Level 1.
  * Used for an overflow and for quitting mid-level (so quitting can't dodge an overflow).
  */
-function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number } {
+function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number; postId: string | null } {
   const total = runTotal();
   const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
   const rank = addScore(entry);
+  const postId = settings.worldScores ? queuePost(entry) : null; // the world leaderboard, if the game has one
   run = null;
   saveRun(null);
   settings.level = 0;
   saveSettings(settings);
-  return { entry, rank, total };
+  return { entry, rank, total, postId };
+}
+
+/** A world top-3 finish: fanfare, the Jellies cheer, and a happy buzz. */
+function onPrize(place: 1 | 2 | 3): void {
+  audio.prize(place);
+  haptic('chain');
 }
 
 /** End run from the pause screen: the level wasn't passed, so it gets the sad sting, and the run is over. */
@@ -589,8 +615,16 @@ function quitLevel(): void {
   abandoned = g;
   roundOnScreen = false;
   audio.stopMusic();
-  const { entry, rank, total } = endRun(g);
-  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank }, () => newRun(settings), toMenu);
+  const { entry, rank, total, postId } = endRun(g);
+  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize);
+}
+
+/** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
+function saveAndExit(): void {
+  if (!saveMidLevel()) return toMenu();
+  audio.ui();
+  toast('Run saved. Continue picks up right here.');
+  toMenu();
 }
 
 function resume(): void {
@@ -602,6 +636,14 @@ function resume(): void {
 document.getElementById('pause-btn')!.addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused && mode === 'solo') togglePause();
+  // the phone may close the app while it's in the background: keep the level so Continue can pick it up
+  if (document.hidden && roundOnScreen) saveMidLevel();
+});
+// world scores that couldn't go up when the run ended (offline) go now, or when the phone's back online
+void flushPosts();
+window.addEventListener('online', () => void flushPosts());
+window.addEventListener('pagehide', () => {
+  if (roundOnScreen) saveMidLevel();
 });
 
 
@@ -762,20 +804,22 @@ function onGameEvents(events: GameEvent[]): void {
         let total = runTotal();
         let entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
         let rank: number | undefined;
+        let postId: string | null = null;
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
-          ({ entry, rank, total } = endRun(g));
+          ({ entry, rank, total, postId } = endRun(g));
         }
         setTimeout(
           () =>
             showResult(
-              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank },
+              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId },
               () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
+              onPrize,
             ),
           1900,
         );

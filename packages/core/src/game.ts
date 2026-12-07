@@ -36,7 +36,7 @@ import { generateLevel } from './levelgen';
 import { clearCells, findMatches } from './match';
 import { stepGravity } from './gravity';
 import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
-import { DropQueue, type DropColors } from './randomizer';
+import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer';
 import { Rng, mixSeed } from './rng';
 import {
   TICK_HOVER_DROPS,
@@ -58,7 +58,7 @@ import {
   toonTrigger,
   unlinkAll,
 } from './toon';
-import type { ActiveDrop, Attack, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
+import type { ActiveDrop, Attack, Cell, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
 
 export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
 
@@ -119,6 +119,26 @@ export interface GameOptions {
    */
   toon?: ToonKind | readonly ToonKind[] | null;
 }
+
+/** Bumped when the saved shape changes; an older save is dropped instead of loaded wrongly. */
+export const SNAPSHOT_VERSION = 1;
+
+/**
+ * A game frozen mid-level, as plain JSON: board, falling Drop, timers, score, Sugar Rush, Toon Blobs
+ * and the random streams' positions, so a restored game carries on exactly (same Drops to come).
+ */
+export interface GameSnapshot {
+  v: number;
+  /** Every plain field of the Game (public and private), by name. */
+  fields: Record<string, unknown>;
+  cells: (Cell | null)[];
+  queue: DropQueueSnapshot;
+  garbageRng: number;
+  toonRng: number;
+}
+
+/** Fields not copied as plain data: rebuilt (board, queue, random streams) or per-step scratch (events). */
+const SNAPSHOT_SKIP = new Set(['board', 'queue', 'garbageRng', 'toonRng', 'events']);
 
 /** Frames a new Drop hovers at the top: a little shorter every 2 levels, down to HOVER_MIN_SHARE of the speed's base. */
 export function spawnHoverFrames(speed: SpeedSetting, level: number): number {
@@ -211,6 +231,47 @@ export class Game {
     }
     this.toonKinds = kinds;
     this.toonRng = new Rng(mixSeed(opts.seed, 3000 + opts.level));
+  }
+
+  /** Freeze the game as JSON-safe data (see GameSnapshot). Best taken between steps. */
+  snapshot(): GameSnapshot {
+    const fields: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(this)) if (!SNAPSHOT_SKIP.has(k)) fields[k] = v;
+    return JSON.parse(
+      JSON.stringify({
+        v: SNAPSHOT_VERSION,
+        fields,
+        cells: this.board.cells,
+        queue: this.queue.snapshot(),
+        garbageRng: this.garbageRng.state,
+        toonRng: this.toonRng.state,
+      }),
+    ) as GameSnapshot;
+  }
+
+  /** Rebuild a game from snapshot(). Returns null for a save this version can't read. */
+  static restore(snap: GameSnapshot): Game | null {
+    try {
+      const f = snap?.fields;
+      if (snap?.v !== SNAPSHOT_VERSION || !f || !Array.isArray(snap.cells) || snap.cells.length !== W * H) return null;
+      const g = new Game({
+        level: f.level as number,
+        speed: f.speed as SpeedSetting,
+        seed: 0,
+        board: new Board(snap.cells.map((c) => (c ? { ...c } : null))),
+        rush: !!f.rushEnabled,
+        toon: f.toonKinds as ToonKind[],
+      });
+      const copy = JSON.parse(JSON.stringify(f)) as Record<string, unknown>;
+      for (const k of Object.keys(copy)) if (!(k in g) || SNAPSHOT_SKIP.has(k)) delete copy[k];
+      Object.assign(g, copy);
+      g.queue.restore(snap.queue);
+      g.garbageRng.state = snap.garbageRng;
+      g.toonRng.state = snap.toonRng;
+      return g;
+    } catch {
+      return null;
+    }
   }
 
   get rushing(): boolean {

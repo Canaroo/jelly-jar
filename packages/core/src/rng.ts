@@ -14,6 +14,15 @@ export class Rng {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
+  /** The generator's position, to save and restore a game exactly. */
+  get state(): number {
+    return this.s;
+  }
+
+  set state(s: number) {
+    this.s = s >>> 0;
+  }
+
   int(n: number): number {
     return Math.floor(this.next() * n);
   }
