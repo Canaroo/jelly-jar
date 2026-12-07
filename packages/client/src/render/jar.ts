@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
+import { TOON_ARRIVAL, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
@@ -583,7 +583,7 @@ export class JarView extends Container {
           this.toonInAt = this.now;
           this.toonLandAt = -9;
           this.toonVis = { x: e.x, y: VISIBLE_H - 0.75, kind: e.kind };
-          this.fx.wordPopup(e.kind === 'boom' ? 'Coming in hot!' : `Here comes ${TOON_NAME[e.kind]}!`, mid, VISIBLE_H * c * 0.34, c * 0.6, [TOON_TINT[e.kind], 0xffffff], 1.6, 'toon');
+          this.fx.wordPopup(TOON_ARRIVAL[e.kind], mid, VISIBLE_H * c * 0.34, c * 0.6, [TOON_TINT[e.kind], 0xffffff], 1.6, 'toon');
           break;
         case 'toonFire':
           this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells };

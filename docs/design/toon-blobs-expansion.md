@@ -1,6 +1,6 @@
 # Toon Blobs expansion: three new blobs (design spec)
 
-Status: **signed off with the defaults in §7 (D1–D3), and the D4 rename is done.** No code for the new blobs yet. Catchphrases are the next pass.
+Status: **signed off with the defaults in §7 (D1–D3), and the D4 rename is done.** No code for the new blobs yet. Catchphrases are settled (§8); the first three blobs already use theirs in the game.
 
 This spec turns the feature brief (Squish-O, Dizzy-Tick, Copy-Cat) into rules that fit the engine as it is today. Where the brief and the shipped code disagree, the code wins, because the brief also says *the mechanics remain unchanged*. Every disagreement is listed in [§6](#6-where-the-brief-and-the-code-disagree) so you can overrule any of them.
 
@@ -172,13 +172,13 @@ A "Toons of Interest" lineup card should only show once, like the current card. 
 
 **Client (`packages/client`): the show.**
 
-5. `render/toon.ts`: `drawSquish`, `drawTick` and `drawCopy`, plus `TOON_NAME` and `TOON_TINT` entries. `ui/cutin.ts`: the `NAMES` entry. Catchphrase lines come in the next pass.
+5. `render/toon.ts`: `drawSquish`, `drawTick` and `drawCopy`, plus `TOON_NAME` and `TOON_TINT` entries. `ui/cutin.ts`: the `NAMES` entry. Catchphrase lines are in §8.
 6. `render/jar.ts`: per-kind wind-ups and finales:
    - The squash-flat pancake pose.
    - Slow-motion ripple and spiral eyes.
    - Paint beams and the double-take.
    - New Jelly faces in `render/jelly.ts`: `brace`, `dizzy`, `sleepy`, `identity`.
-   - Arrival popups to match Boom-Boom's "Coming in hot!" (wording comes in the catchphrase pass).
+   - Arrival popups to match Boom-Boom's "Coming in hot!" (wording in §8).
    - The hover pill.
 7. `audio/audio.ts`, all synthesized like the rest of the game:
    - Squish-O: an accordion wheeze into a heavy thud.
@@ -204,7 +204,7 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 | Zap "a row **or** column" | Its row **and** its column | Code |
 | 0.65 s trigger window | A 1.6 s show and a 1 s hold, the same for every blob | Code, so all six feel equally big |
 | Versus garbage rules for each blob | Toon Blobs are solo only | Dropped |
-| `.mp3` voice hooks | All voices are synthesized, with no audio files; catchphrases appear in the cut-in's speech bubble (2 lines each today) | Synthesized. Real voice clips would be a separate decision |
+| `.mp3` voice hooks | All voices are synthesized, with no audio files; catchphrases appear in the cut-in's speech bubble (4 lines each, see §8) | Synthesized. Real voice clips would be a separate decision |
 | Add Toon Blobs to the How to play screen | How to play deliberately leaves Toon Blobs out (since 1.27), and you asked for discovery | Left out |
 | Squish-O compacts "every piece" | Jellies are anchored and never fall | Drop pieces only (**D1**) |
 | Gold Dizzy-Tick; Copy-Cat's body shifts hue | Blobs must not look like a Red, Blue or Yellow Jelly | Pewter body; only accents tint |
@@ -217,4 +217,27 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 - **D2, Copy-Cat's area and cap.** The default is a 3×3 repaint and a cluster capped at 14. The alternative is the 4 orthogonal neighbors, which makes it weaker and easier to read. Uncapped would sometimes clear half the jar.
 - **D3, Dizzy-Tick's hover cap.** The default is 6 s per Drop. "Until you drop it" with no cap lets a player pause the game indefinitely, which is fine for solo, but the timer pressure of later levels disappears for 3 Drops.
 - ~~**D4, Name collision.**~~ **Resolved:** Squish-O keeps its name; the magician blob formerly called **Slick-O** is renamed **Ka-Poof** (internal id stays `slick`, so saved runs are unaffected). Done in the game's on-screen text as well.
-- **D5, Catchphrases.** These are the next pass. The brief has four candidates for each blob, and the game currently rotates two lines per blob, never repeating the last one. Arrival lines (like Boom-Boom's "Coming in hot!") belong in the same pass.
+- ~~**D5, Catchphrases.**~~ **Resolved:** four cut-in lines per blob plus one arrival line; see [§8](#8-catchphrases).
+
+---
+
+## 8. Catchphrases
+
+**How they play.** Each blob says an **arrival line** in the word popup as it parachutes in, and one of **four cut-in lines** in the comic strip's speech bubble when it goes off. The four are dealt from a shuffled deck per blob, so all four come up before any repeats, and a new deck never opens with the line that just closed the old one. Lines stay at about 24 characters or fewer so the bubble never needs more than two short lines on a phone.
+
+Tone: deadpan and cheeky, for teens and adults. Each blob's lines come from its own personality, and at least one line per blob hints at its power without explaining it.
+
+| Blob | Voice | Arrival | Cut-in lines |
+|---|---|---|---|
+| Boom-Boom | Grumpy, short-tempered heavyweight | "Coming in hot!" | "Lights out, Jellies!" · "I've got a short fuse!" · "Anger management? Pass." · "Hit the deck, squishies!" |
+| Zap-Zany | Twangy frontier showboat | "New sheriff in town!" | "Yee-haw, lights on!" · "Shocking, ain't it?!" · "Reach for the sky!" · "Draw, ya varmints!" |
+| Ka-Poof | Smug stage magician | "For my next trick…" | "Now you don't!" · "Pick a color, any color!" · "Abraca-jelly!" · "No refunds, folks!" |
+| Squish-O | Overconfident gym bro of a hydraulic press | "Scooch over!" | "Ten tons of hug!" · "Everybody, suck it in!" · "Personal space? Pfft." · "Squish-a-roonie!" |
+| Dizzy-Tick | Frazzled, always-late, over-caffeinated | "Did I miss anything?" | "Five more minutes!" · "Hold everything!" · "Time flies. You don't." · "Wakey wakey, rush hour!" |
+| Copy-Cat | Smug mime and identity thief | "Don't mind me…" | "Nice color. Mine now." · "Who wore it better?" · "Copy that!" · "*mimes loudly*" |
+
+**Power hints hidden in the lines:** "short fuse" (it's a bomb), "Reach for the sky!" (the vertical half of the cross), "Pick a color, any color!" (one color vanishes), "suck it in" (everything compacts), "Hold everything!" and "Time flies. You don't." (the Drops hover), "Nice color. Mine now." (neighbors get repainted).
+
+**Status.** Boom-Boom, Zap-Zany and Ka-Poof use these lines in the game now (`ui/cutin.ts` `TOON_LINES`, `render/toon.ts` `TOON_ARRIVAL`). The three new blobs' lines go in when they are built.
+
+**Copy-Cat's `*mimes loudly*`** is shown in italics in the bubble: a mime's best line is silence.

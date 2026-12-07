@@ -7,21 +7,32 @@
  */
 import type { ToonKind } from '@jelly/core';
 
-/** Two lines each; one is picked at random, never the same twice in a row for a blob. */
+/** Four lines each, dealt from a shuffled deck per blob: all four come up before any repeats, never twice in a row. */
 export const TOON_LINES: Record<ToonKind, readonly string[]> = {
-  boom: ['Watch the fuse!', 'Lights out, Jellies!'],
-  zap: ["Yee-haw, lights on!", "Shocking, ain't it?!"],
-  slick: ['Abraca-jelly!', 'Presto-pop!'],
+  boom: ['Lights out, Jellies!', "I've got a short fuse!", 'Anger management? Pass.', 'Hit the deck, squishies!'],
+  zap: ['Yee-haw, lights on!', "Shocking, ain't it?!", 'Reach for the sky!', 'Draw, ya varmints!'],
+  slick: ["Now you don't!", 'Pick a color, any color!', 'Abraca-jelly!', 'No refunds, folks!'],
 };
 
 const NAMES: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Ka-Poof' };
+const deck: Partial<Record<ToonKind, string[]>> = {};
 const lastLine: Partial<Record<ToonKind, string>> = {};
 let el: HTMLElement | null = null;
 let timers: number[] = [];
 
 function pickLine(kind: ToonKind): string {
-  const lines = TOON_LINES[kind].filter((l) => l !== lastLine[kind]);
-  const line = lines[Math.floor(Math.random() * lines.length)];
+  let d = deck[kind];
+  if (!d?.length) {
+    d = [...TOON_LINES[kind]];
+    for (let i = d.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [d[i], d[j]] = [d[j], d[i]];
+    }
+    // a fresh deck never opens with the line that closed the last one
+    if (d.length > 1 && d[d.length - 1] === lastLine[kind]) [d[0], d[d.length - 1]] = [d[d.length - 1], d[0]];
+    deck[kind] = d;
+  }
+  const line = d.pop()!;
   lastLine[kind] = line;
   return line;
 }
