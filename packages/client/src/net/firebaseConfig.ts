@@ -12,4 +12,11 @@ export const FIREBASE_CONFIG: {
   appId: string;
   storageBucket?: string;
   messagingSenderId?: string;
-} | null = null;
+} | null = {
+  apiKey: 'AIzaSyCkvtXJx5lxGzDvHV2y9QaKPoramL6WKT8',
+  authDomain: 'jelly-jar.firebaseapp.com',
+  projectId: 'jelly-jar',
+  storageBucket: 'jelly-jar.firebasestorage.app',
+  messagingSenderId: '604197318367',
+  appId: '1:604197318367:web:2138d1053b8aa84db3836a',
+};
