@@ -129,6 +129,8 @@ export class JarView extends Container {
   statsRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Called as each Jelly pops into existence during the level intro. */
   onPlip?: (index: number, total: number) => void;
+  /** A Toon Blob says a line in its bubble (the sound babbles along): its kind, the text, and how long it may talk (s). */
+  onToonSay?: (kind: ToonKind, text: string, seconds: number) => void;
   /** The falling Drop just touched down (for a splat sound). */
   onLand?: () => void;
 
@@ -611,12 +613,15 @@ export class JarView extends Container {
           this.toonVis = { x: e.x, y: VISIBLE_H - 0.75, kind: e.kind };
           this.bubbleAt = { x: this.px(e.x) + c / 2, y: this.py(VISIBLE_H - 0.75), h: c };
           this.bubble.say(TOON_ARRIVAL[e.kind], 1.9);
+          this.onToonSay?.(e.kind, TOON_ARRIVAL[e.kind], 1.2);
           break;
         case 'toonFire':
           this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells, repainted: e.repainted };
           this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
           // its catchphrase, in a bubble by its head: up for the build-up, gone before the bang
-          this.bubble.say(pickLine(e.kind), Math.min(1.3, FIRE_S - 0.3));
+          const line = pickLine(e.kind);
+          this.bubble.say(line, Math.min(1.3, FIRE_S - 0.3));
+          this.onToonSay?.(e.kind, line, 0.75); // done talking before the Jellies start to eep
           break;
         case 'tickBoost':
           // shown once the alarm goes off, so it doesn't step on the catchphrase
