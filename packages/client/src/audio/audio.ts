@@ -186,6 +186,8 @@ const BABBLE: Record<'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy', Babb
   copy: { f0: 600, rate: 0.07, bend: 1.05, formant: 1.75, shape: 'singsong' }, // mocking sing-song
 };
 
+import { MENU_THEMES, RUSH_THEMES, type Kit, type Theme } from './themes';
+
 /** Sugar Rush track tempo (BPM): hurried, but the eighth-note melody stays tiptoe-light. */
 const RUSH_BPM = 152;
 /** Sugar Rush bass roots per bar (E minor: Em, Em, Am, B7), before the stage key. */
@@ -203,6 +205,25 @@ export class AudioEngine {
   private master!: GainNode;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
+  /** Menu music, under the music bus (so the Music switch covers it); faded in and out on its own. */
+  private menuBus!: GainNode;
+  /** Which menu theme plays (MENU_THEMES), and which Sugar Rush tune (RUSH_THEMES; -1 the pre-1.37 one). */
+  private menuTheme = 0;
+  private rushTheme = 0;
+  private wantMenu = false;
+  private menuTimer: number | null = null;
+  private menuStep = 0;
+  private menuNext = 0;
+  /** A theme previewed in place of the menu music (Music lab), with its transpose. */
+  private menuOverride: { theme: Theme; k: number } | null = null;
+  private menuOverrideTimer = 0;
+  /** The engine's instruments, lent to the themes. */
+  private readonly kit: Kit = {
+    osc: (type, freq, t, peak, decay, dest, opts) => this.osc(type, freq, t, peak, decay, dest, opts),
+    noise: (t, dur, peak, filter, f0, dest, f1) => this.noise(t, dur, peak, filter, f0, dest, f1),
+    marimba: (m, t, vel, dest) => this.marimba(m, t, vel, dest),
+    bell: (m, t, vel, dest, ring) => this.bell(m, t, vel, dest, ring),
+  };
   /** Every voice (the Jellies' and the blobs' babble) goes through here, so Settings can switch voices off alone. */
   private voiceBus!: GainNode;
   private noiseBuf!: AudioBuffer;
@@ -258,11 +279,15 @@ export class AudioEngine {
       this.musicBus = ctx.createGain();
       this.musicBus.gain.value = this.musicOn ? T.musicVolume : 0;
       this.musicBus.connect(this.master);
+      this.menuBus = ctx.createGain();
+      this.menuBus.gain.value = 0;
+      this.menuBus.connect(this.musicBus);
       this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     void this.ctx.resume();
+    if (this.wantMenu && this.menuTimer === null && this.timer === null) this.playMenu();
   }
 
   setMusicOn(on: boolean): void {
@@ -827,6 +852,10 @@ export class AudioEngine {
     if (this.timer === null) this.style = style;
   }
 
+  private get rushBpm(): number {
+    return this.rushTheme >= 0 ? RUSH_THEMES[this.rushTheme].bpm : RUSH_BPM;
+  }
+
   private get fever(): boolean {
     return this.style === 'fever';
   }
@@ -1039,6 +1068,7 @@ export class AudioEngine {
   }
 
   startMusic(): void {
+    this.menuMode(false); // game music takes over from the menu's
     if (!this.ctx || this.timer !== null) return;
     this.step = 0;
     this.style = this.wantStyle;
@@ -1061,6 +1091,82 @@ export class AudioEngine {
   stopMusic(): void {
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
+  }
+
+  // ------------------------------------------------------------------ menu music (1.37)
+
+  /**
+   * The menus are showing (on) or not. On: the menu theme fades in, as soon as there is sound (browsers wait
+   * for the first touch, see unlock). Off: it fades out.
+   */
+  menuMode(on: boolean): void {
+    this.wantMenu = on;
+    if (on) {
+      if (this.ctx && this.menuTimer === null && this.timer === null) this.playMenu();
+    } else this.haltMenu();
+  }
+
+  setMenuTheme(i: number): void {
+    const n = Math.max(0, Math.min(MENU_THEMES.length - 1, i | 0));
+    if (n === this.menuTheme) return;
+    this.menuTheme = n;
+    this.menuStep = 0; // a new tune starts from its top
+  }
+
+  /** -1: the original Sugar Rush tune; 0–2: RUSH_THEMES. */
+  setRushTheme(i: number): void {
+    this.rushTheme = i >= 0 && i < RUSH_THEMES.length ? i | 0 : -1;
+  }
+
+  /** Music lab: hear a menu theme or a Sugar Rush tune for a few seconds in place of the menu music. */
+  previewTheme(kind: 'menu' | 'rush', i: number, seconds = 12): void {
+    if (!this.ctx) return;
+    window.clearTimeout(this.menuOverrideTimer);
+    const theme = kind === 'menu' ? MENU_THEMES[i] : RUSH_THEMES[i];
+    if (!theme) return;
+    this.menuOverride = { theme, k: kind === 'rush' ? this.baseKey - 4 : 0 };
+    this.menuStep = 0;
+    this.stopMusic();
+    if (this.menuTimer === null) this.playMenu();
+    this.menuOverrideTimer = window.setTimeout(() => {
+      this.menuOverride = null;
+      this.menuStep = 0;
+      if (!this.wantMenu) this.haltMenu();
+    }, seconds * 1000);
+  }
+
+  private playMenu(): void {
+    const ctx = this.ctx!;
+    this.menuNext = ctx.currentTime + 0.1;
+    const g = this.menuBus.gain;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(Math.max(0.0001, g.value), ctx.currentTime);
+    g.linearRampToValueAtTime(T.menuVolume, ctx.currentTime + 1.6); // a slow, gentle fade-in
+    this.menuTimer = window.setInterval(() => this.scheduleMenu(), 25);
+  }
+
+  private haltMenu(): void {
+    if (this.menuTimer === null || this.menuOverride) return;
+    window.clearInterval(this.menuTimer);
+    this.menuTimer = null;
+    const ctx = this.ctx!;
+    const g = this.menuBus.gain;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(g.value, ctx.currentTime);
+    g.linearRampToValueAtTime(0, ctx.currentTime + 0.35);
+  }
+
+  private scheduleMenu(): void {
+    const ctx = this.ctx!;
+    while (this.menuNext < ctx.currentTime + 0.12) {
+      const o = this.menuOverride;
+      const th = o?.theme ?? MENU_THEMES[this.menuTheme];
+      const s = this.menuStep % (th.stepsPerBar * th.bars);
+      const sixteenth = 60 / th.bpm / 4;
+      th.play(this.kit, s, this.menuNext + (s % 2 ? (th.swing ?? 0) * sixteenth : 0), this.menuBus, o?.k ?? 0);
+      this.menuNext += sixteenth;
+      this.menuStep++;
+    }
   }
 
   /** 0→1 through the current beat; jellies bob on it. Returns 0 if music isn't running. */
@@ -1091,7 +1197,7 @@ export class AudioEngine {
           this.transpose = key + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
           // the Rush track has its own tempo and starts from its top; leaving it, the stage tune picks up again
           this.rushStep = 0;
-          this.bpm = this.rush ? RUSH_BPM : this.baseBpm + (this.fever ? 15 : 30);
+          this.bpm = this.rush ? this.rushBpm : this.baseBpm + (this.fever ? 15 : 30);
           this.anchorTime = this.nextTime;
         }
       }
@@ -1102,11 +1208,15 @@ export class AudioEngine {
         const lift = this.fever ? Math.round(this.heat * 3) * 5 : Math.round(this.heat * 6) * 5;
         const bpm = this.suspense && !this.rush ? this.baseBpm + 8 : this.baseBpm + lift;
         const tr = key + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
-        this.bpm = this.rush ? RUSH_BPM : bpm;
+        this.bpm = this.rush ? this.rushBpm : bpm;
         this.transpose = tr;
         this.anchorTime = this.nextTime;
       }
-      if (this.rush) this.playRushStep(this.rushStep++ % 64, this.nextTime);
+      if (this.rush && this.rushTheme >= 0) {
+        const th = RUSH_THEMES[this.rushTheme];
+        const rs = this.rushStep++ % (th.stepsPerBar * th.bars);
+        th.play(this.kit, rs, this.nextTime, this.musicBus, (this.fever ? this.feverKey : this.baseKey) - 4);
+      } else if (this.rush) this.playRushStep(this.rushStep++ % 64, this.nextTime);
       else this.playStep(s, this.nextTime);
       this.nextTime += 60 / this.bpm / 4;
       this.step++;

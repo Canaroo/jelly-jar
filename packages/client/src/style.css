@@ -1761,3 +1761,4 @@ body.beaten #arena canvas {
   .cel-jelly, .cel-title, .cel-where, .cel-line, .cel-art::before { animation: none !important; }
   .cel-confetti { display: none; }
 }
+
