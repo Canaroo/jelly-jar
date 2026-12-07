@@ -601,6 +601,12 @@ function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number; post
   return { entry, rank, total, postId };
 }
 
+/** A world top-3 finish: fanfare, the Jellies cheer, and a happy buzz. */
+function onPrize(place: 1 | 2 | 3): void {
+  audio.prize(place);
+  haptic('chain');
+}
+
 /** End run from the pause screen: the level wasn't passed, so it gets the sad sting, and the run is over. */
 function quitLevel(): void {
   const g = game;
@@ -610,7 +616,7 @@ function quitLevel(): void {
   roundOnScreen = false;
   audio.stopMusic();
   const { entry, rank, total, postId } = endRun(g);
-  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu);
+  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize);
 }
 
 /** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
@@ -813,6 +819,7 @@ function onGameEvents(events: GameEvent[]): void {
               { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId },
               () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
+              onPrize,
             ),
           1900,
         );

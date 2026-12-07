@@ -18,6 +18,7 @@ import {
   type ScoreEntry,
 } from './profile';
 import { toast } from './toast';
+import { celebrate, podiumHtml, type Place } from './podium';
 import { flushPosts, leaderboardOn, placeOf, renamePost, topScores, type Period, type WorldRow } from '../net/leaderboard';
 
 
@@ -218,7 +219,7 @@ function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
     .then((rows) => {
       if (!listEl.isConnected || want !== `${board.period}/${board.speed}`) return;
       listEl.innerHTML = rows.length
-        ? `<ol class="scores world">${rows.map(worldRow).join('')}</ol><p class="note">${board.period === 'week' ? 'Top 50 this week (resets Monday).' : 'Top 50 of all time.'} ${SPEED_NAME[speed]} speed.</p>`
+        ? `${podiumHtml(rows.slice(0, 3))}${rows.length > 3 ? `<ol class="scores world" start="4">${rows.slice(3).map((r, i) => worldRow(r, i + 3)).join('')}</ol>` : ''}<p class="note">${board.period === 'week' ? 'Top 50 this week (resets Monday).' : 'Top 50 of all time.'} ${SPEED_NAME[speed]} speed.</p>`
         : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week ' : ''}yet. Finish a run to be the first!</p>`;
     })
     .catch(() => {
@@ -449,7 +450,7 @@ export interface RunResult {
   postId?: string | null;
 }
 
-export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void): void {
+export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void, onPrize?: (place: Place) => void): void {
   const finished = r.rank !== undefined;
   const needName = finished && !loadName();
   show(`
@@ -481,6 +482,14 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
       .then((p) => {
         if (!note.isConnected) return;
         const sp = SPEED_NAME[entry.speed];
+        // a top-3 finish (this week or all time) gets its prize: the best of the two, all time if they tie
+        const best = p && ([p.all, p.week].filter((n) => n >= 1 && n <= 3).sort((a, b) => a - b)[0] as Place | undefined);
+        if (p && best) {
+          const allTime = p.all === best;
+          celebrate(note, best, `#${best} ${allTime ? 'of all time' : 'in the world this week'} on ${sp}${allTime && p.week && p.week !== best ? ` · #${p.week} this week` : !allTime && p.all ? ` · #${p.all} all time` : ''}`);
+          onPrize?.(best);
+          return;
+        }
         note.textContent = !p
           ? 'Not posted yet: it\u2019ll try again later.'
           : p.week
