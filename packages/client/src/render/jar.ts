@@ -60,6 +60,25 @@ const MAX_STRETCH = 1.35;
 const EDGE = 10; // px kept clear at each screen edge
 
 const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
+/** Level-clear cheers: dealt from a shuffled bag, never the same one twice in a row. */
+const WIN_WORDS = [
+  'Jar-velous!', 'Un-jelly-ievable!', 'Wobble-tastic!', 'That was sweet!', 'Jam-packed!', 'Pure jelly genius!',
+  'Pop goes the jar!', 'Smooth as jam!', 'Jelly good!', 'Spread-tacular!', 'Pop-tastic!', 'Sweet as pie!',
+];
+let winBag: string[] = [];
+let lastWin = '';
+function nextWinWord(): string {
+  if (!winBag.length) {
+    winBag = [...WIN_WORDS];
+    for (let i = winBag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [winBag[i], winBag[j]] = [winBag[j], winBag[i]];
+    }
+    if (winBag[winBag.length - 1] === lastWin) [winBag[0], winBag[winBag.length - 1]] = [winBag[winBag.length - 1], winBag[0]];
+  }
+  lastWin = winBag.pop()!;
+  return lastWin;
+}
 
 export interface RenderOpts {
   ghost: boolean;
@@ -564,13 +583,12 @@ export class JarView extends Container {
           this.toonInAt = this.now;
           this.toonLandAt = -9;
           this.toonVis = { x: e.x, y: VISIBLE_H - 0.75, kind: e.kind };
-          this.fx.wordPopup(`Here comes ${TOON_NAME[e.kind]}!`, mid, VISIBLE_H * c * 0.34, c * 0.6, [TOON_TINT[e.kind], 0xffffff], 1.6, 'toon');
+          this.fx.wordPopup(e.kind === 'boom' ? 'Coming in hot!' : `Here comes ${TOON_NAME[e.kind]}!`, mid, VISIBLE_H * c * 0.34, c * 0.6, [TOON_TINT[e.kind], 0xffffff], 1.6, 'toon');
           break;
         case 'toonFire':
           this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells };
           this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
-          // the show opens with its name in lights
-          this.fx.wordPopup(`${TOON_NAME[e.kind]}!`, mid, VISIBLE_H * c * 0.2, c * 0.8, [TOON_TINT[e.kind], 0xffffff, 0xffd34d], FIRE_S * 0.9, 'toon');
+          // its name and catchphrase arrive on the comic cut-in strip (ui/cutin.ts)
           break;
         case 'rushEnd':
           this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
@@ -584,7 +602,11 @@ export class JarView extends Container {
             const color = PALETTE[(i % 3) as Color];
             this.fx.burst(Math.random() * W * c, VISIBLE_H * c * (0.3 + Math.random() * 0.6), color, c, 5, 1.4);
           }
-          this.fx.wordPopup('Jar-velous!', mid, VISIBLE_H * c * 0.4, c * 1.05, undefined, 1.6);
+          {
+            const word = nextWinWord();
+            // long cheers shrink so they always fit across the jar
+            this.fx.wordPopup(word, mid, VISIBLE_H * c * 0.4, c * 1.05 * Math.min(1, 11 / word.length), undefined, 1.6);
+          }
           this.jiggle(0.09);
           break;
         case 'lost':

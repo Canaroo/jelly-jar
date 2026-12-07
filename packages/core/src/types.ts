@@ -14,7 +14,7 @@ export interface Cell {
   toon?: ToonKind;
 }
 
-/** Boom-Boom (3×3 blast), Zap-Zany (its row and column), Slick-O (up to 4 Jellies of the trigger color). */
+/** Boom-Boom (diamond blast, 2 steps out), Zap-Zany (its row and column), Slick-O (up to 6 Jellies of the trigger color). */
 export type ToonKind = 'boom' | 'zap' | 'slick';
 
 export type Rot = 0 | 1 | 2 | 3;

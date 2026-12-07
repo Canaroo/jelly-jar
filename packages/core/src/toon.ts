@@ -1,6 +1,6 @@
 /**
  * Toon Blobs (solo, Level 5+): a colorless wild card earned once per level by the first chain of 2+.
- * It parachutes into the shortest non-spawn column and goes off when a straight run of 3 (2 during a
+ * It parachutes into a random low non-spawn column and goes off when a straight run of 3 (2 during a
  * Sugar Rush) of one color touches any side of it. Pure board helpers; Game owns the timing.
  */
 import type { Board } from './board';
@@ -26,7 +26,11 @@ export const TOON_AFTER_FRAMES = 60;
 /** The blob is a wildcard: it plus this many Jellies of one color in a straight line through it sets it off. */
 export const TOON_LINE = 2;
 /** Slick-O pops at most this many Jellies of the trigger color. */
-export const SLICK_MAX = 4;
+export const SLICK_MAX = 6;
+/** Boom-Boom's blast: every cell within this many steps (a diamond: the 3×3 plus two more each straight way). */
+export const BOOM_REACH = 2;
+/** A blob lands in any safe column at most this many rows taller than the lowest one. */
+export const TOON_LAND_SLACK = 3;
 
 export function findToon(board: Board): (Pos & { kind: ToonKind }) | null {
   for (let y = 0; y < H; y++)
@@ -108,7 +112,9 @@ export function toonPower(board: Board, kind: ToonKind, x: number, y: number, co
     if (c && !c.toon) out.push({ x: px, y: py });
   };
   if (kind === 'boom') {
-    for (let py = y - 1; py <= y + 1; py++) for (let px = x - 1; px <= x + 1; px++) take(px, py);
+    for (let py = y - BOOM_REACH; py <= y + BOOM_REACH; py++)
+      for (let px = x - BOOM_REACH; px <= x + BOOM_REACH; px++)
+        if (Math.abs(px - x) + Math.abs(py - y) <= BOOM_REACH && !(px === x && py === y)) take(px, py);
   } else if (kind === 'zap') {
     // a cross: its whole row and its whole column
     for (let px = 0; px < W; px++) if (px !== x) take(px, y);
@@ -128,8 +134,9 @@ export function toonPower(board: Board, kind: ToonKind, x: number, y: number, co
 }
 
 /**
- * Where a new blob lands: never the two spawn columns (blocking them ends the run), else the shortest
- * column, ties broken by `rng`. Null if no column has room at the top.
+ * Where a new blob lands: never the two spawn columns (blocking them ends the run) or a nearly full
+ * one; any column within TOON_LAND_SLACK rows of the lowest, picked by `rng`, so it doesn't always
+ * drop into the same spot. Null if no column has room at the top.
  */
 export function pickToonColumn(board: Board, rng: Rng): number | null {
   const heights: { x: number; h: number }[] = [];
@@ -147,7 +154,7 @@ export function pickToonColumn(board: Board, rng: Rng): number | null {
   }
   if (!heights.length) return null;
   const min = Math.min(...heights.map((c) => c.h));
-  const lowest = heights.filter((c) => c.h === min);
+  const lowest = heights.filter((c) => c.h <= min + TOON_LAND_SLACK);
   return lowest[rng.int(lowest.length)].x;
 }
 

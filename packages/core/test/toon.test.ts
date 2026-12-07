@@ -85,19 +85,20 @@ describe('toon helpers', () => {
     expect(toonTrigger(b, 0, 1, 3)?.cells).toHaveLength(3);
   });
 
-  it('Boom-Boom hits its 3×3; Zap-Zany its whole row and column', () => {
+  it('Boom-Boom hits a diamond 2 steps out; Zap-Zany its whole row and column', () => {
     const b = Board.fromRows(['BBBBBBBB', 'BBBBBBBB', 'BBBBBBBB']);
     toonAt(b, 3, 1, 'boom');
     const boom = toonPower(b, 'boom', 3, 1, R);
-    expect(boom).toHaveLength(8);
-    expect(has(boom, 2, 0) && has(boom, 4, 2)).toBe(true);
+    expect(boom).toHaveLength(10); // the 3×3 (8) plus 2 along the row; the board is only 3 rows tall
+    expect(has(boom, 2, 0) && has(boom, 4, 2) && has(boom, 1, 1) && has(boom, 5, 1)).toBe(true);
+    expect(has(boom, 0, 1) || has(boom, 1, 0)).toBe(false); // 3 steps out / off the diamond
     const zap = toonPower(b, 'zap', 3, 1, R);
     expect(zap).toHaveLength(7 + 2); // the rest of its row, the rest of its column
     expect(has(zap, 0, 1) && has(zap, 7, 1) && has(zap, 3, 0) && has(zap, 3, 2)).toBe(true);
     expect(has(zap, 2, 0)).toBe(false); // not the diagonals
   });
 
-  it('Slick-O takes at most 4 Jellies of the trigger color, lowest first', () => {
+  it('Slick-O takes at most 6 Jellies of the trigger color, lowest first', () => {
     const b = Board.fromRows(['R.R.R...', 'R.R.R...', 'R.r.R..B']);
     toonAt(b, 7, 5, 'slick');
     const hit = toonPower(b, 'slick', 7, 5, R);
@@ -106,9 +107,12 @@ describe('toon helpers', () => {
     expect(hit.filter((p) => p.y === 0)).toHaveLength(2); // both bottom-row Red Jellies (the r is a half)
   });
 
-  it('lands in the shortest column and never in the spawn columns', () => {
-    const b = Board.fromRows(['B.BB.BBB', 'BBBBBBBB']); // columns 1 and 4 are the low ones
-    for (let s = 0; s < 20; s++) expect(pickToonColumn(b, new Rng(s))).toBe(1);
+  it('lands in a random low column, never a spawn column or one much taller than the lowest', () => {
+    // column 7 is 5 tall, the rest 1-2: 7 is out (more than 3 above the lowest), spawn columns always out
+    const b = Board.fromRows(['.......B', '.......B', '.......B', 'B.BB.BBB', 'BBBBBBBB']);
+    const seen = new Set<number | null>();
+    for (let s = 0; s < 60; s++) seen.add(pickToonColumn(b, new Rng(s)));
+    expect([...seen].sort()).toEqual([0, 1, 2, 5, 6]);
     const flat = new Board();
     for (let s = 0; s < 50; s++) expect([SPAWN_X, SPAWN_X + 1]).not.toContain(pickToonColumn(flat, new Rng(s)));
   });

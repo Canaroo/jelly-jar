@@ -451,13 +451,13 @@ export function showToonIntro(img: Record<'boom' | 'zap' | 'slick', string>, onG
     `<div class="toon-card ri-in" style="--d:${2 + i}"><img src="${img[k]}" alt="" class="toon-pic" style="--i:${i}" /><div><b>${name}</b><span>${what}</span></div></div>`;
   show(`
     <h1 class="toon-title ri-in" style="--d:0">Meet the Toon Blobs!</h1>
-    <p class="rush-lead ri-in" style="--d:1">Land a <b>chain</b> to earn a Toon Blob, up to two per level, never the same one twice in a row. It counts as <b>any color</b>: get <b>2 of a color</b> in a line with it and it makes 3 to set it off!</p>
+    <p class="rush-lead ri-in" style="--d:1">Make a <b>chain</b> and a zany helper parachutes in. It counts as <b>any color</b>, so line up <b>2 Jellies</b> with it to set it off!</p>
     <div class="toon-cards">
-      ${card('boom', 'Boom-Boom', 'Blasts everything in the 3×3 around it.', 0)}
-      ${card('zap', 'Zap-Zany', 'Zaps its whole row and its whole column in a lightning cross.', 1)}
-      ${card('slick', 'Slick-O', 'Magics away up to 4 Jellies of the color that set it off, lowest first.', 2)}
+      ${card('boom', 'Boom-Boom', 'Blows up a big chunk of the jar.', 0)}
+      ${card('zap', 'Zap-Zany', 'Zaps its whole row and column.', 1)}
+      ${card('slick', 'Slick-O', 'Makes a bunch of one color vanish!', 2)}
     </div>
-    <div class="ri-in" style="--d:5"><button class="btn primary" id="toon-go">Let's pop!</button></div>
+    <div class="ri-in" style="--d:5"><button class="btn primary" id="toon-go">Got it, let's play!</button></div>
   `);
   overlay.classList.add('soft');
   panel.querySelector('#toon-go')!.addEventListener('click', () => {

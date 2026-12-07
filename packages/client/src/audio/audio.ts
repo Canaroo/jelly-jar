@@ -161,6 +161,28 @@ export type MusicStyle = 'original' | 'fever';
 /** Per-color voice for squelches (MIDI): Ruby low, Cobalt middle, Amber high. */
 const VOICE = [64, 69, 74];
 
+/** Vowel formants F1-F3 (Hz, adult values; the Jelly voice shifts them up). */
+type Vowel = 'oo' | 'oh' | 'ah' | 'ee' | 'ih';
+const VOWELS: Record<Vowel, [number, number, number]> = {
+  oo: [300, 870, 2240],
+  oh: [500, 900, 2400],
+  ah: [730, 1090, 2440],
+  ee: [270, 2290, 3010],
+  ih: [390, 1990, 2550],
+};
+
+/** Sugar Rush track tempo (BPM): hurried, but the eighth-note melody stays tiptoe-light. */
+const RUSH_BPM = 152;
+/** Sugar Rush bass roots per bar (E minor: Em, Em, Am, B7), before the stage key. */
+const RUSH_ROOTS = [40, 40, 45, 47];
+/** Sugar Rush celesta tune, sixteenths per bar (0 = rest), before the stage key. */
+const RUSH_MEL: number[][] = [
+  [83, 0, 82, 0, 83, 0, 79, 0, 80, 0, 79, 0, 78, 0, 76, 0],
+  [76, 0, 79, 0, 83, 0, 88, 0, 87, 86, 85, 84, 83, 0, 0, 0],
+  [81, 0, 84, 0, 88, 0, 84, 0, 81, 0, 80, 0, 81, 0, 76, 0],
+  [78, 0, 81, 0, 84, 0, 83, 0, 82, 0, 81, 0, 78, 0, 75, 0],
+];
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -181,6 +203,8 @@ export class AudioEngine {
   private wantDanger = false;
   private wantLast = false;
   private wantRush = false;
+  /** Sixteenth-note position in the Sugar Rush track. */
+  private rushStep = 0;
   private rush = false;
   private heat = 0;
   private danger = false;
@@ -301,6 +325,87 @@ export class AudioEngine {
     this.osc('sine', f, t, 0.5 * vel, 0.45, dest, { detune });
     this.osc('sine', f * 3.93, t, 0.18 * vel, 0.05, dest, { detune });
     this.osc('triangle', f * 2, t, 0.06 * vel, 0.12, dest, { detune });
+  }
+
+  /**
+   * A tiny cartoon voice: a buzzy glottal source (sawtooth with a little vibrato) through three
+   * band-pass formants that glide from one vowel to another. Formants sit ~35% above an adult's,
+   * so it sounds like a small, squishy creature rather than a person.
+   */
+  private voice(t: number, dur: number, f0: number, f0End: number, from: Vowel, to: Vowel, vel: number, dest: AudioNode = this.sfxBus): void {
+    const ctx = this.ctx!;
+    const src = ctx.createOscillator();
+    src.type = 'sawtooth';
+    src.frequency.setValueAtTime(f0, t);
+    src.frequency.exponentialRampToValueAtTime(f0End, t + dur);
+    const vib = ctx.createOscillator();
+    const vg = ctx.createGain();
+    vib.frequency.value = 6 + Math.random() * 2;
+    vg.gain.value = f0 * 0.025;
+    vib.connect(vg).connect(src.frequency);
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(vel, t + Math.min(0.04, dur * 0.25));
+    out.gain.setValueAtTime(vel, t + dur * 0.6);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const a = VOWELS[from];
+    const b = VOWELS[to];
+    a.forEach((fa, i) => {
+      const bq = ctx.createBiquadFilter();
+      bq.type = 'bandpass';
+      bq.Q.value = 7 + i * 3;
+      bq.frequency.setValueAtTime(fa * 1.35, t);
+      bq.frequency.linearRampToValueAtTime(b[i] * 1.35, t + dur * 0.8);
+      const g = ctx.createGain();
+      g.gain.value = [1, 0.6, 0.25][i] * 3;
+      src.connect(bq).connect(g).connect(out);
+    });
+    out.connect(dest);
+    src.start(t);
+    vib.start(t);
+    src.stop(t + dur + 0.05);
+    vib.stop(t + dur + 0.05);
+  }
+
+  /** When the last Jelly voice played: they're a seasoning, never a constant chatter. */
+  private lastVoice = -1;
+  private voiceFree(gap: number): boolean {
+    if (this.now - this.lastVoice < gap) return false;
+    this.lastVoice = this.now;
+    return true;
+  }
+
+  /** The stack hit danger height: a startled little "eek!" (and a nervous second one). */
+  jellyEek(): void {
+    if (!this.ok() || !this.voiceFree(0.5)) return;
+    const t = this.now;
+    this.voice(t, 0.17, 720, 980, 'ee', 'ee', 0.09);
+    this.noise(t + 0.15, 0.03, 0.03, 'highpass', 3500, this.sfxBus); // the "k"
+    this.voice(t + 0.24, 0.12, 820, 1050, 'ee', 'ih', 0.05);
+  }
+
+  /** A chain: the Jellies watching go "ooh!", a few voices, more of them on longer chains. */
+  jellyOoh(chain: number): void {
+    if (!this.ok() || !this.voiceFree(0.45)) return;
+    const t = this.now + 0.08;
+    const n = Math.min(4, chain);
+    for (let i = 0; i < n; i++) {
+      const p = 330 + i * 70 + Math.random() * 30 + chain * 12;
+      this.voice(t + i * 0.03, 0.42, p, p * 1.18, 'oo', 'oh', 0.06 / Math.sqrt(n));
+    }
+  }
+
+  /** Jar cleared: a happy, relieved "aaah~" chorus. */
+  jellyAah(): void {
+    if (!this.ok()) return;
+    this.lastVoice = this.now;
+    const t = this.now + 0.35;
+    [440, 554, 659].forEach((p, i) => this.voice(t + i * 0.05, 0.8, p, p * 1.12, 'ah', 'ah', 0.05));
+  }
+
+  /** One frightened "eep!" (the Toon Blob build-up uses waves of them). */
+  private eep(t: number, pitch: number, vel: number): void {
+    this.voice(t, 0.09, pitch, pitch * 1.35, 'ih', 'ee', vel);
   }
 
   private ok(): boolean {
@@ -618,7 +723,7 @@ export class AudioEngine {
     this.wantLast = lastOne;
   }
 
-  /** Sugar Rush: the music jumps up two semitones on the next beat and plays at full heat. */
+  /** Sugar Rush: on the next beat the stage music hands over to the Rush track (see playRushStep), and back after. */
   setRush(on: boolean): void {
     this.wantRush = on;
   }
@@ -719,11 +824,9 @@ export class AudioEngine {
     mg.setTargetAtTime(mv * 0.3, t, 0.05);
     mg.setTargetAtTime(mv, bang + TOON_AFTER_FRAMES / FPS, 0.35);
     // the Jellies: waves of frightened "eep!"s, each a little higher, then an awed "ooooh" once it goes off
+    this.lastVoice = bang + 0.6;
     for (let w = 0; w < 3; w++)
-      for (let i = 0; i < 5; i++) {
-        const f = 900 + w * 120 + i * 140 + Math.random() * 60;
-        this.osc('sine', f, t + 0.04 + w * 0.45 + i * 0.05, 0.05 + w * 0.01, 0.08, this.sfxBus, { freqEnd: f * 1.6 });
-      }
+      for (let i = 0; i < 3; i++) this.eep(t + 0.04 + w * 0.45 + i * 0.07, 520 + w * 70 + i * 60 + Math.random() * 40, 0.06 + w * 0.012);
     // a drumroll that tightens and climbs into the bang
     for (let s = t + 0.35, gap = 0.11, i = 0; s < bang - 0.03; s += gap, gap = Math.max(0.035, gap * 0.93), i++) {
       const u = (s - t) / (bang - t);
@@ -732,7 +835,7 @@ export class AudioEngine {
     }
     this.osc('sine', 300, t + 0.35, 0.05, bang - t - 0.35, this.sfxBus, { attack: 0.5, freqEnd: 900 }); // rising swell
     const oo = bang + 0.18;
-    [392, 494, 587].forEach((f, i) => this.osc('triangle', f, oo + i * 0.04, 0.06, 1.3, this.sfxBus, { attack: 0.15, freqEnd: f * 0.94 }));
+    [392, 494, 587].forEach((f, i) => this.voice(oo + i * 0.05, 1.2, f, f * 0.9, 'oo', 'oh', 0.06));
     if (kind === 'boom') {
       this.noise(t + d, 0.6, 0.05, 'highpass', 3000, this.sfxBus, 6000); // fuse fizz
       const b = t + 0.62 + d;
@@ -816,6 +919,10 @@ export class AudioEngine {
         if (this.rush !== this.wantRush) {
           this.rush = this.wantRush;
           this.transpose = key + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
+          // the Rush track has its own tempo and starts from its top; leaving it, the stage tune picks up again
+          this.rushStep = 0;
+          this.bpm = this.rush ? RUSH_BPM : this.baseBpm + (this.fever ? 15 : 30);
+          this.anchorTime = this.nextTime;
         }
       }
       if (s % 16 === 0) {
@@ -825,11 +932,12 @@ export class AudioEngine {
         const lift = this.fever ? Math.round(this.heat * 3) * 5 : Math.round(this.heat * 6) * 5;
         const bpm = this.suspense && !this.rush ? this.baseBpm + 8 : this.baseBpm + lift;
         const tr = key + (this.wantDanger ? 1 : 0) + (this.rush ? 2 : 0);
-        this.bpm = bpm;
+        this.bpm = this.rush ? RUSH_BPM : bpm;
         this.transpose = tr;
         this.anchorTime = this.nextTime;
       }
-      this.playStep(s, this.nextTime);
+      if (this.rush) this.playRushStep(this.rushStep++ % 64, this.nextTime);
+      else this.playStep(s, this.nextTime);
       this.nextTime += 60 / this.bpm / 4;
       this.step++;
     }
@@ -977,6 +1085,35 @@ export class AudioEngine {
     if (heat >= 0.35 && i % 2 === 1) this.noise(t, 0.03, 0.035, 'bandpass', 6000, bus);
     // Sugar Rush: a twinkly candy arpeggio two octaves up on every 8th
     if (this.rush && i % 2 === 0) this.osc('sine', mtof(chord.tones[(i >> 1) % 4] + 24 + tr), t, 0.05, 0.12, bus);
+  }
+
+  /**
+   * Sugar Rush's own track: a hurried, tiptoeing celesta tune in a mischievous minor key over
+   * plucked pizzicato bass and a ticking music-box beat. Our own tune, written in the spirit of a
+   * sugar-plum dance: chromatic creeps, sudden little runs, then a leading tone back home. 4 bars, looped.
+   */
+  private playRushStep(s: number, t: number): void {
+    const bus = this.musicBus;
+    const k = (this.fever ? this.feverKey : this.baseKey) - 4; // E minor around the stage's key
+    const bar = Math.floor(s / 16) % 4;
+    const i = s % 16;
+    const lap = Math.floor(this.rushStep / 64) % 2; // every other pass, a high echo joins in
+    const m = RUSH_MEL[bar][i];
+    if (m) {
+      this.bell(m + k, t, 0.55, bus, 0.3);
+      if (lap) this.bell(m + 12 + k, t + 0.012, 0.18, bus, 0.18);
+    }
+    // pizzicato bass on the eighths: root, fifth, octave, fifth
+    if (i % 2 === 0) {
+      const root = RUSH_ROOTS[bar] + k;
+      const n = root + [0, 7, 12, 7][(i / 2) % 4];
+      this.osc('triangle', mtof(n), t, 0.3, 0.12, bus);
+      this.osc('sine', mtof(n) * 2, t, 0.06, 0.05, bus);
+    }
+    // a soft kick on 1 and 3, a ticking hat on every eighth, a sugar sparkle at the end of bar 4
+    if (i === 0 || i === 8) this.osc('sine', 120, t, 0.32, 0.1, bus, { freqEnd: 45 });
+    if (i % 2 === 0) this.noise(t, 0.015, i % 4 === 2 ? 0.04 : 0.025, 'highpass', 7500, bus);
+    if (bar === 3 && i === 14) this.noise(t, 0.4, 0.03, 'highpass', 6000, bus, 11000);
   }
 
   private playStep(s: number, t0: number): void {
