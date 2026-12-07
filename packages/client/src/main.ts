@@ -489,10 +489,26 @@ function toMenu(): void {
       audio.pop(1);
       haptic('lock');
     },
+    onBump: () => {
+      const t = performance.now();
+      if (t - lastBump < 120) return; // a flurry of bumps shouldn't machine-gun
+      lastBump = t;
+      audio.squeak(Math.random() < 0.5 ? 1 : -1);
+    },
+    onParty: () => {
+      audio.toonEarned();
+      haptic('chain');
+    },
+    onBoing: () => {
+      audio.unlock();
+      audio.boing(0.06);
+      haptic('lock');
+    },
   });
 }
 
 let previewTimer: number | undefined;
+let lastBump = 0;
 /** The Get ready card's music sample: the chosen style plays for a few seconds, then stops (null stops it now). */
 function previewMusic(style: 'original' | 'fever' | null): void {
   window.clearTimeout(previewTimer);
@@ -564,16 +580,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused && mode === 'solo') togglePause();
 });
 
-// poke the title and it wobbles (with a squeak)
-document.getElementById('overlay')!.addEventListener('pointerdown', (e) => {
-  const h = (e.target as Element).closest('h1.logo');
-  if (!h) return;
-  h.classList.remove('poke');
-  void (h as HTMLElement).offsetWidth;
-  h.classList.add('poke');
-  audio.unlock();
-  audio.squeak(1);
-});
 
 const shown = { score: -1, jellies: -1 };
 function bump(el: HTMLElement): void {

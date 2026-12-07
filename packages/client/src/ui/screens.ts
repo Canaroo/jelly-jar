@@ -1,5 +1,5 @@
 import { bindHowTo, howToHtml } from './howto';
-import { menuBackdrop } from './menubg';
+import { boingLetter, menuBackdrop } from './menubg';
 import { type SpeedSetting } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
@@ -82,45 +82,29 @@ export function show(html: string): void {
 }
 
 /**
- * The logo: chunky rounded letters run through an SVG "goo" filter (blur + alpha threshold), so they melt
- * into soft jelly shapes whatever font the device has, with a glossy highlight and slow drips.
+ * The logo (1.30): crisp, chunky cartoon letters, each its own jelly. Ink outline, a drop shadow, a gloss on
+ * top, a cheeky tilt and a drip or two, in the three Jelly colors. Every letter is its own element, so it
+ * can drop in on load, squash and spring when tapped, and get knocked about by falling Drops.
  */
-const LOGO_FONT = 72;
-/** One goo layer per color, so neighbouring letters melt into their own color but never into each other. */
-function logoLayer(color: string, jelly: boolean, jar: [boolean, boolean, boolean], drips: [number, number][]): string {
-  const ts = (ch: string, on: boolean) => `<tspan fill="${on ? color : 'transparent'}" stroke="${on ? color : 'none'}">${ch}</tspan>`;
-  return `<g class="lg-color">
-      <text class="lg-word w1" x="12" y="84" textLength="170" lengthAdjust="spacingAndGlyphs">${ts('Jelly', jelly)}</text>
-      <text class="lg-word w2" x="196" y="84" textLength="122" lengthAdjust="spacingAndGlyphs">${ts('J', jar[0])}${ts('a', jar[1])}${ts('r', jar[2])}</text>
-      ${drips.map(([cx, d], i) => `<ellipse cx="${cx}" cy="90" rx="4.5" ry="5" fill="${color}"><animate attributeName="ry" values="4;${d};4" dur="${2.6 + i * 0.7}s" begin="-${i}s" repeatCount="indefinite" /></ellipse>`).join('')}
-    </g>`;
+const LOGO: [string, string, number, boolean][] = [
+  // letter, color, tilt (deg), drip
+  ['J', '#ff2a55', -6, false],
+  ['e', '#ffbe00', 4, true],
+  ['l', '#0088ff', -3, false],
+  ['l', '#ff2a55', 5, false],
+  ['y', '#ffbe00', -4, false],
+  ['J', '#0088ff', 5, false],
+  ['a', '#ff2a55', -5, true],
+  ['r', '#ffbe00', 6, false],
+];
+function logoHtml(): string {
+  const lt = ([ch, c, r, drip]: (typeof LOGO)[number], i: number) =>
+    `<span class="lt" style="--c:${c};--r:${r}deg;--i:${i}"><span class="lt-in" data-l="${ch}">${ch}</span>${drip ? '<i class="lt-drip"></i>' : ''}</span>`;
+  return `<h1 class="logo jj2" aria-label="Jelly Jar"><span class="lw" aria-hidden="true">${LOGO.slice(0, 5).map(lt).join('')}</span><span class="lw" aria-hidden="true">${LOGO.slice(5).map((l, i) => lt(l, i + 5)).join('')}</span></h1>`;
 }
-
-/**
- * The logo: chunky rounded letters run through an SVG "goo" filter (blur + alpha threshold), so their edges
- * melt soft like jelly whatever font the device has, with a glossy highlight and slow drips.
- */
-export const TITLE = `<h1 class="logo" aria-label="Jelly Jar">
-  <svg viewBox="0 0 330 120" aria-hidden="true" style="font-size:${LOGO_FONT}px">
-    <defs>
-      <filter id="jj-goo" x="-10%" y="-20%" width="120%" height="160%">
-        <feGaussianBlur in="SourceGraphic" stdDeviation="1.7" result="b" />
-        <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 16 -6" />
-      </filter>
-      <linearGradient id="jj-gloss" x1="0" y1="0.15" x2="0" y2="0.75">
-        <stop offset="0" stop-color="#fff" stop-opacity="0.75" />
-        <stop offset="0.5" stop-color="#fff" stop-opacity="0" />
-      </linearGradient>
-    </defs>
-    ${logoLayer('#ff2a55', true, [false, false, true], [[42, 12], [150, 9], [306, 10]])}
-    ${logoLayer('#0088ff', false, [true, false, false], [[214, 11]])}
-    ${logoLayer('#ffbe00', false, [false, true, false], [[256, 13]])}
-    <g class="lg-gloss" opacity="0.55">
-      <text class="lg-word w1" x="14" y="80" textLength="166" lengthAdjust="spacingAndGlyphs" fill="url(#jj-gloss)">Jelly</text>
-      <text class="lg-word w2" x="198" y="80" textLength="118" lengthAdjust="spacingAndGlyphs" fill="url(#jj-gloss)">Jar</text>
-    </g>
-  </svg>
-</h1>`;
+export const TITLE = logoHtml();
+/** The letters drop in only the first time home shows. */
+let logoIntroDone = false;
 
 function togglesHtml(s: Settings): string {
   return `<div class="toggles">${TOGGLES.map(
@@ -155,6 +139,12 @@ export interface MenuHandlers {
   onPreview?: (style: 'original' | 'fever' | null) => void;
   /** A Drop in the menu backdrop was tapped and popped. */
   onPop?: () => void;
+  /** A Drop bounced off a title letter. */
+  onBump?: () => void;
+  /** Every 10th popped Drop. */
+  onParty?: () => void;
+  /** A title letter was tapped. */
+  onBoing?: () => void;
 }
 
 type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
@@ -240,6 +230,19 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         hideOverlay();
         h.onContinue();
       });
+      // the title is a toy: tap a letter and it boings; the first time, the letters drop in
+      const logo = panel.querySelector<HTMLElement>('.jj2')!;
+      if (!logoIntroDone) {
+        logoIntroDone = true;
+        logo.classList.add('intro');
+        setTimeout(() => logo.classList.remove('intro'), 1600);
+      }
+      logo.querySelectorAll('.lt').forEach((el) =>
+        el.addEventListener('pointerdown', () => {
+          boingLetter(el, true);
+          h.onBoing?.();
+        }),
+      );
       panel.querySelector('#versus')?.addEventListener('click', () => {
         saveSettings(s);
         h.onVersus?.();
@@ -356,7 +359,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     }
     // every menu view sits on the full-screen candy backdrop; home has no card at all
     overlay.classList.add('menu');
-    const bg = menuBackdrop(h.onPop);
+    const bg = menuBackdrop({ pop: h.onPop, bump: h.onBump, party: h.onParty });
     if (bg.parentElement !== overlay) overlay.prepend(bg);
     panel.classList.toggle('home-panel', view === 'home');
     panel.querySelectorAll<HTMLElement>('[data-go]').forEach((el) =>

@@ -22,8 +22,8 @@ export function jelly(x: number, y: number, color: string, face: 'happy' | 'wow'
     <rect x="${x - 11}" y="${y - 12}" width="12" height="5" rx="2.5" fill="#fff" opacity=".55"/>
     <circle cx="${x - 6.5}" cy="${y - 1}" r="5" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
     <circle cx="${x + 6.5}" cy="${y - 1}" r="5" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
-    <circle cx="${x - 6}" cy="${y - 0.5}" r="${pupil}" fill="${INK}"/>
-    <circle cx="${x + 7}" cy="${y - 0.5}" r="${pupil}" fill="${INK}"/>
+    <circle class="pu" cx="${x - 6}" cy="${y - 0.5}" r="${pupil}" fill="${INK}"/>
+    <circle class="pu" cx="${x + 7}" cy="${y - 0.5}" r="${pupil}" fill="${INK}"/>
     ${mouth}
   </g>`;
 }
