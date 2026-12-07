@@ -28,6 +28,8 @@ export interface Settings {
   speed: SpeedSetting;
   music: boolean;
   sound: boolean;
+  /** The Jellies' and Toon Blobs' little voices (part of Sound; this turns just the voices off). */
+  voices: boolean;
   haptics: boolean;
   ghost: boolean;
   /** On-screen controller buttons instead of finger-follow gestures. */
@@ -38,11 +40,12 @@ export interface Settings {
   fever: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever';
+type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever';
 const TOGGLES: { key: Toggle; label: string }[] = [
   { key: 'music', label: 'Music' },
   { key: 'fever', label: 'Fever music' },
   { key: 'sound', label: 'Sound' },
+  { key: 'voices', label: 'Voices' },
   { key: 'haptics', label: 'Haptics' },
   { key: 'ghost', label: 'Ghost' },
   { key: 'holdDrop', label: 'Hold drop' },
@@ -50,7 +53,7 @@ const TOGGLES: { key: Toggle; label: string }[] = [
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false };
 
 export function loadSettings(): Settings {
   try {

@@ -171,6 +171,21 @@ const VOWELS: Record<Vowel, [number, number, number]> = {
   ih: [390, 1990, 2550],
 };
 
+/**
+ * Toon Blob babble: each blob "talks" in fast chipmunk gibberish that follows its line, one blip per syllable.
+ * f0 is its pitch (Hz), rate the seconds per syllable, bend how each blip's pitch moves (1 = flat), shape how the
+ * line's pitch travels (grumble: falls, frantic: jitters, singsong: alternates up and down, smooth: one big arc).
+ */
+type Babble = { f0: number; rate: number; bend: number; formant: number; shape: 'grumble' | 'twang' | 'smooth' | 'smug' | 'frantic' | 'singsong' };
+const BABBLE: Record<'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy', Babble> = {
+  boom: { f0: 330, rate: 0.072, bend: 0.85, formant: 1.45, shape: 'grumble' }, // gruff, clipped, grumbling down
+  zap: { f0: 560, rate: 0.062, bend: 1.3, formant: 1.7, shape: 'twang' }, // twangy, every blip bends up
+  slick: { f0: 480, rate: 0.085, bend: 1.08, formant: 1.6, shape: 'smooth' }, // smooth showman, one big flourish
+  squish: { f0: 260, rate: 0.09, bend: 0.92, formant: 1.35, shape: 'smug' }, // low, slow, unimpressed
+  tick: { f0: 760, rate: 0.045, bend: 1.15, formant: 1.85, shape: 'frantic' }, // over-caffeinated
+  copy: { f0: 600, rate: 0.07, bend: 1.05, formant: 1.75, shape: 'singsong' }, // mocking sing-song
+};
+
 /** Sugar Rush track tempo (BPM): hurried, but the eighth-note melody stays tiptoe-light. */
 const RUSH_BPM = 152;
 /** Sugar Rush bass roots per bar (E minor: Em, Em, Am, B7), before the stage key. */
@@ -188,10 +203,13 @@ export class AudioEngine {
   private master!: GainNode;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
+  /** Every voice (the Jellies' and the blobs' babble) goes through here, so Settings can switch voices off alone. */
+  private voiceBus!: GainNode;
   private noiseBuf!: AudioBuffer;
   private timer: number | null = null;
 
   sfxOn = true;
+  voicesOn = true;
   musicOn = true;
 
   private step = 0;
@@ -234,6 +252,9 @@ export class AudioEngine {
       this.sfxBus = ctx.createGain();
       this.sfxBus.gain.value = this.sfxOn ? T.sfxVolume : 0;
       this.sfxBus.connect(this.master);
+      this.voiceBus = ctx.createGain();
+      this.voiceBus.gain.value = this.voicesOn ? 1 : 0;
+      this.voiceBus.connect(this.sfxBus);
       this.musicBus = ctx.createGain();
       this.musicBus.gain.value = this.musicOn ? T.musicVolume : 0;
       this.musicBus.connect(this.master);
@@ -254,11 +275,17 @@ export class AudioEngine {
     this.applyVolumes();
   }
 
+  setVoicesOn(on: boolean): void {
+    this.voicesOn = on;
+    this.applyVolumes();
+  }
+
   applyVolumes(): void {
     if (!this.ctx) return;
     this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime); // drop a pending un-duck (rushReady)
     this.musicBus.gain.setTargetAtTime(this.musicOn ? T.musicVolume : 0, this.ctx.currentTime, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.sfxOn ? T.sfxVolume : 0, this.ctx.currentTime, 0.02);
+    this.voiceBus.gain.setTargetAtTime(this.voicesOn ? 1 : 0, this.ctx.currentTime, 0.02);
   }
 
   suspend(): void {
@@ -332,7 +359,7 @@ export class AudioEngine {
    * band-pass formants that glide from one vowel to another. Formants sit ~35% above an adult's,
    * so it sounds like a small, squishy creature rather than a person.
    */
-  private voice(t: number, dur: number, f0: number, f0End: number, from: Vowel, to: Vowel, vel: number, dest: AudioNode = this.sfxBus): void {
+  private voice(t: number, dur: number, f0: number, f0End: number, from: Vowel, to: Vowel, vel: number, dest: AudioNode = this.voiceBus, formant = 1.35): void {
     const ctx = this.ctx!;
     const src = ctx.createOscillator();
     src.type = 'sawtooth';
@@ -354,8 +381,8 @@ export class AudioEngine {
       const bq = ctx.createBiquadFilter();
       bq.type = 'bandpass';
       bq.Q.value = 7 + i * 3;
-      bq.frequency.setValueAtTime(fa * 1.35, t);
-      bq.frequency.linearRampToValueAtTime(b[i] * 1.35, t + dur * 0.8);
+      bq.frequency.setValueAtTime(fa * formant, t);
+      bq.frequency.linearRampToValueAtTime(b[i] * formant, t + dur * 0.8);
       const g = ctx.createGain();
       g.gain.value = [1, 0.6, 0.25][i] * 3;
       src.connect(bq).connect(g).connect(out);
@@ -380,7 +407,7 @@ export class AudioEngine {
     if (!this.ok() || !this.voiceFree(0.5)) return;
     const t = this.now;
     this.voice(t, 0.17, 720, 980, 'ee', 'ee', 0.09);
-    this.noise(t + 0.15, 0.03, 0.03, 'highpass', 3500, this.sfxBus); // the "k"
+    this.noise(t + 0.15, 0.03, 0.03, 'highpass', 3500, this.voiceBus); // the "k"
     this.voice(t + 0.24, 0.12, 820, 1050, 'ee', 'ih', 0.05);
   }
 
@@ -406,6 +433,80 @@ export class AudioEngine {
   /** One frightened "eep!" (the Toon Blob build-up uses waves of them). */
   private eep(t: number, pitch: number, vel: number): void {
     this.voice(t, 0.09, pitch, pitch * 1.35, 'ih', 'ee', vel);
+  }
+
+  /**
+   * A Toon Blob says `text`, in its own chipmunk gibberish (animal-talk style: no words, just the music of
+   * speech). One quick voiced blip per syllable, its vowel taken from the letters, with a tiny consonant tick
+   * in front; spaces and punctuation are little pauses; a "?" lifts the end, a "!" punches it. Fits inside
+   * `maxSeconds` (it speeds up for long lines). Returns how long it talks.
+   */
+  toonTalk(kind: keyof typeof BABBLE, text: string, maxSeconds: number): number {
+    if (!this.ok()) return 0;
+    const b = BABBLE[kind];
+    const clean = text.replace(/\*/g, '').toLowerCase();
+    // syllables: runs of letters split into chunks of ~2.4 letters; punctuation and spaces become pauses
+    const units: ({ v: Vowel } | { pause: number })[] = [];
+    for (const word of clean.split(/(\s+|[.,!?…—-]+)/)) {
+      if (!word) continue;
+      if (/^\s+$/.test(word)) units.push({ pause: 0.35 });
+      else if (/^[.,!?…—-]+$/.test(word)) units.push({ pause: /[.…]/.test(word) ? 0.9 : 0.5 });
+      else {
+        const n = Math.max(1, Math.round(word.replace(/[^a-z]/g, '').length / 2.4));
+        for (let i = 0; i < n; i++) {
+          const part = word.slice(Math.floor((i * word.length) / n), Math.floor(((i + 1) * word.length) / n));
+          const ch = /[aeiouy]/.exec(part)?.[0] ?? 'a';
+          units.push({ v: ({ a: 'ah', e: 'ee', i: 'ih', o: 'oh', u: 'oo', y: 'ee' } as Record<string, Vowel>)[ch] });
+        }
+      }
+    }
+    const syl = units.filter((u) => 'v' in u).length;
+    if (!syl) return 0;
+    const slots = units.reduce((a, u) => a + ('v' in u ? 1 : u.pause), 0);
+    const step = Math.min(b.rate, maxSeconds / slots);
+    const ask = /\?\s*$/.test(clean);
+    const shout = /!\s*$/.test(clean);
+    let t = this.now + 0.04;
+    let k = 0;
+    for (const u of units) {
+      if (!('v' in u)) {
+        t += step * u.pause;
+        continue;
+      }
+      const pos = syl > 1 ? k / (syl - 1) : 0;
+      let f = b.f0;
+      switch (b.shape) {
+        case 'grumble':
+          f *= 1.08 - pos * 0.22 + (Math.random() - 0.5) * 0.08;
+          break;
+        case 'twang':
+          f *= 1 + (k % 3 === 0 ? 0.12 : 0) + (Math.random() - 0.5) * 0.1;
+          break;
+        case 'smooth':
+          f *= 0.92 + Math.sin(pos * Math.PI) * 0.22;
+          break;
+        case 'smug':
+          f *= 1.05 - pos * 0.12 + (Math.random() - 0.5) * 0.05;
+          break;
+        case 'frantic':
+          f *= 1 + (Math.random() - 0.5) * 0.3 + pos * 0.1;
+          break;
+        case 'singsong':
+          f *= k % 2 ? 1.26 : 1; // up a third, down again
+          break;
+      }
+      const last = k === syl - 1;
+      if (last && ask) f *= 1.25;
+      const dur = step * (last ? 1.6 : 0.85);
+      const end = last && ask ? f * 1.3 : last && shout ? f * 0.8 : f * b.bend;
+      const vel = (last && shout ? 0.11 : 0.085) * (0.85 + Math.random() * 0.3);
+      // a tiny consonant tick in front of most syllables
+      if (k % 3 !== 2) this.noise(t, 0.012, 0.025, 'bandpass', 2500 + Math.random() * 2500, this.voiceBus);
+      this.voice(t, dur, f, end, u.v, u.v, vel, this.voiceBus, b.formant);
+      t += step;
+      k++;
+    }
+    return t - this.now;
   }
 
   private ok(): boolean {
@@ -836,21 +937,28 @@ export class AudioEngine {
     mg.cancelScheduledValues(t);
     mg.setTargetAtTime(mv * 0.3, t, 0.05);
     mg.setTargetAtTime(mv, bang + TOON_AFTER_FRAMES / FPS, 0.35);
-    // the Jellies: waves of frightened "eep!"s, each a little higher, then an awed "ooooh" once it goes off
-    this.lastVoice = bang + 0.6;
-    for (let w = 0; w < 3; w++)
-      for (let i = 0; i < 3; i++) this.eep(t + 0.04 + w * 0.45 + i * 0.07, 520 + w * 70 + i * 60 + Math.random() * 40, 0.06 + w * 0.012);
-    // a drumroll that tightens and climbs into the bang
+    // The Jellies react out loud. The blob says its catchphrase first (toonTalk, about the first 0.8 s), so the
+    // frightened "eep!"s come in after it, then they all shriek on the bang, then react to what it did.
+    this.lastVoice = bang + 1.4;
+    for (let w = 0; w < 2; w++)
+      for (let i = 0; i < 3; i++) this.eep(t + 0.82 + w * 0.32 + i * 0.07, 560 + w * 90 + i * 70 + Math.random() * 40, 0.1 + w * 0.02);
+    for (let i = 0; i < 5; i++) {
+      const p = 950 + i * 90 + Math.random() * 60;
+      this.voice(bang - 0.12 + i * 0.025, 0.34, p, p * 1.25, 'ih', 'ah', 0.11); // "AAAH!"
+    }
+    // a drumroll that tightens and climbs into the bang (kept under the voices)
     for (let s = t + 0.35, gap = 0.11, i = 0; s < bang - 0.03; s += gap, gap = Math.max(0.035, gap * 0.93), i++) {
       const u = (s - t) / (bang - t);
-      this.noise(s, 0.05, 0.03 + 0.06 * u, 'bandpass', 1400 + 1800 * u, this.sfxBus);
+      this.noise(s, 0.05, 0.02 + 0.04 * u, 'bandpass', 1400 + 1800 * u, this.sfxBus);
       if (i % 4 === 0) this.osc('sine', 90 + 60 * u, s, 0.05 + 0.08 * u, 0.08, this.sfxBus, { freqEnd: 60 });
     }
     this.osc('sine', 300, t + 0.35, 0.05, bang - t - 0.35, this.sfxBus, { attack: 0.5, freqEnd: 900 }); // rising swell
-    const oo = bang + 0.18;
-    if (kind === 'tick') [330, 392, 440].forEach((f, i) => this.voice(oo + 0.9 + i * 0.08, 1.1, f, f * 0.7, 'ah', 'oo', 0.045)); // a big sleepy yawn
-    else if (kind === 'squish') [440, 520].forEach((f, i) => this.voice(oo + 0.3 + i * 0.12, 0.35, f, f * 0.75, 'oh', 'oo', 0.05)); // "ow"
-    else [392, 494, 587].forEach((f, i) => this.voice(oo + i * 0.05, 1.2, f, f * 0.9, 'oo', 'oh', 0.06));
+    // ...and once the bang has died down, they react to what it did
+    const after = bang + (kind === 'boom' || kind === 'squish' ? 0.55 : 0.4);
+    if (kind === 'tick') [330, 392, 440].forEach((f, i) => this.voice(bang + 1.0 + i * 0.08, 1.1, f, f * 0.7, 'ah', 'oo', 0.11)); // a big sleepy yawn
+    else if (kind === 'squish') [600, 520, 680].forEach((f, i) => this.voice(after + i * 0.17, 0.28, f, f * 0.7, 'ah', 'oo', 0.13)); // "ow!" "ow!" "ow!"
+    else if (kind === 'copy') [430, 500, 470].forEach((f, i) => this.voice(after + i * 0.12, 0.26, f, f * 1.35, 'ah', 'ih', 0.12)); // "huh?"
+    else [392, 494, 587, 698].forEach((f, i) => this.voice(after + i * 0.05, 1.2, f, f * 0.9, 'oo', 'oh', 0.11)); // an awed "ooooh"
     if (kind === 'boom') {
       this.noise(t + d, 0.6, 0.05, 'highpass', 3000, this.sfxBus, 6000); // fuse fizz
       const b = t + 0.62 + d;

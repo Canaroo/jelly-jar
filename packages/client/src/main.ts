@@ -165,6 +165,7 @@ function applySettings(s: Settings): void {
   settings = s;
   audio.setMusicOn(s.music);
   audio.setSfxOn(s.sound);
+  audio.setVoicesOn(s.voices);
   audio.setStyle(s.fever ? 'fever' : 'original');
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
@@ -635,6 +636,7 @@ function setMood(mood: 'danger' | 'won' | null): void {
 }
 
 jar.onPlip = (i, n) => audio.plip(i, n);
+jar.onToonSay = (kind, text, seconds) => void audio.toonTalk(kind, text, seconds);
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
 let bumpSoundAt = -9;
 /** The game whose "one Jelly left" sting has played. */
