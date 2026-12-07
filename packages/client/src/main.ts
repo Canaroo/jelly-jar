@@ -66,11 +66,18 @@ const relayout = () => {
  * entering or leaving versus, which resizes the stats box), so level/score can't be left behind.
  */
 const placeOverlays = () => {
+  // measure where the canvas really is on screen (not offsetTop): entering full screen moves the
+  // safe-area padding and the bars without always resizing the arena, which left the score behind
+  const appEl = document.getElementById('app')!;
+  const cr = app.canvas.getBoundingClientRect();
+  const ar = appEl.getBoundingClientRect();
+  const ox = cr.left - ar.left;
+  const oy = cr.top - ar.top;
   const r = jar.statsRect;
   document.body.classList.toggle('topbar', !!r);
   if (r) {
-    hudEl.style.left = `${arena.offsetLeft + jar.x + r.x}px`;
-    hudEl.style.top = `${arena.offsetTop + jar.y + r.y}px`;
+    hudEl.style.left = `${ox + jar.x + r.x}px`;
+    hudEl.style.top = `${oy + jar.y + r.y}px`;
     hudEl.style.width = `${r.w}px`;
     hudEl.style.height = `${r.h}px`;
     fitHud();
@@ -81,25 +88,25 @@ const placeOverlays = () => {
     const { w } = jar.jarSize;
     const size = Math.round(Math.min(56, Math.max(44, jar.cell * 1.2)));
     btn.style.width = btn.style.height = `${size}px`;
-    btn.style.left = `${arena.offsetLeft + jar.x + w - size - 6}px`;
-    btn.style.top = `${arena.offsetTop + jar.y + 6}px`;
+    btn.style.left = `${ox + jar.x + w - size - 6}px`;
+    btn.style.top = `${oy + jar.y + 6}px`;
   }
   // who-sent-it shooting stars: across the top of the jar
   const bl = document.getElementById('blame');
   if (bl) {
-    bl.style.left = `${arena.offsetLeft + jar.x}px`;
-    bl.style.top = `${arena.offsetTop + jar.y}px`;
+    bl.style.left = `${ox + jar.x}px`;
+    bl.style.top = `${oy + jar.y}px`;
     bl.style.width = `${jar.jarSize.w}px`;
   }
   // in-game tips: inside the jar, below the corner buttons, where the stack rarely reaches early on
-  placeTip(arena.offsetLeft + jar.x + 10, arena.offsetTop + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
+  placeTip(ox + jar.x + 10, oy + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');
   if (rb) {
     const rs = Math.round(Math.min(52, Math.max(44, jar.cell * 1.1)));
     rb.style.width = rb.style.height = `${rs}px`;
-    rb.style.left = `${arena.offsetLeft + jar.x + 6}px`;
-    rb.style.top = `${arena.offsetTop + jar.y + 6}px`;
+    rb.style.left = `${ox + jar.x + 6}px`;
+    rb.style.top = `${oy + jar.y + 6}px`;
   }
   cornerSpan = { cols: Math.ceil((6 + 56) / jar.cell), rows: Math.ceil((6 + 56) / jar.cell) };
 };
@@ -122,6 +129,15 @@ function fitHud(): void {
 jar.onLayout = placeOverlays;
 new ResizeObserver(relayout).observe(arena);
 portrait.addEventListener('change', relayout);
+// full screen, the phone's bars sliding away, rotating: lay out now and again once they settle
+const settle = () => {
+  relayout();
+  setTimeout(relayout, 250);
+  setTimeout(relayout, 700);
+};
+document.addEventListener('fullscreenchange', settle);
+addEventListener('resize', settle);
+visualViewport?.addEventListener('resize', settle);
 relayout();
 
 let settings: Settings = loadSettings();

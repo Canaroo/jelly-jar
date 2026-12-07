@@ -142,6 +142,7 @@ body.buttons #app { grid-template-rows: 12% 68% 20%; }
 
 /* level/score sit in the jar's top strip (positioned from main.ts); the whole box is the pause button */
 body.topbar #hud {
+  grid-row: auto; /* placed from main.ts against #app itself: a grid row would add the top safe-area inset twice */
   position: absolute;
   z-index: 2;
   box-sizing: border-box;
@@ -1609,3 +1610,15 @@ body.beaten #arena canvas {
 @media (prefers-reduced-motion: reduce) {
   .jj2 .lt, .jj2 .lt-in, .jj2 .lt-drip, .mb-jelly.cheer, .mb-hint, .mb-hint .mb-finger { animation: none !important; }
 }
+
+/* ---------------------------------------------------------------- 1.32 Drops never cover what you need to read */
+/* cards (Get ready, Settings, Scores, How to play): every Drop, the counter and confetti fall behind the card */
+.overlay.menu:has(.panel:not(.home-panel)) .mb-drop,
+.overlay.menu:has(.panel:not(.home-panel)) .mb-count,
+.overlay.menu:has(.panel:not(.home-panel)) .mb-confetti { z-index: 0 !important; }
+/* home: near Drops still tumble in front of the title, but the buttons, name chip and tiles sit above them */
+.overlay.menu .panel.home-panel { z-index: auto; }
+.home-panel .me-chip,
+.home-panel .home-actions,
+.home-panel .iconbar,
+.home-panel .version { position: relative; z-index: 3; }
