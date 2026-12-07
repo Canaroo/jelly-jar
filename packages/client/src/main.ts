@@ -7,6 +7,7 @@ import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } 
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
+import { toast } from './ui/toast';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -436,19 +437,33 @@ function newRun(s: Settings): void {
 function continueRun(): void {
   if (!run) return newRun(settings);
   settings.speed = run.speed;
-  startLevel(run.level);
+  // a level saved mid-play picks up exactly where it was (and the save is used up: startLevel saves the run without it)
+  const saved = run.game ? Game.restore(run.game) : null;
+  startLevel(saved?.level ?? run.level, saved);
+}
+
+/**
+ * Freeze the level in play into the saved run, so Continue picks up right there after the app is closed.
+ * Solo only, and only a level still being played (not one that's over, or was quit).
+ */
+function saveMidLevel(): boolean {
+  const g = game;
+  if (mode !== 'solo' || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
+  run.game = g.snapshot();
+  saveRun(run);
+  return true;
 }
 
 const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score ?? 0);
 
-function startLevel(level: number): void {
+function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
   settings.level = level;
   run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast };
   // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all six in turn.
   // Neither repeats the one before it: the first differs from the last blob earned, the second from the first.
   let toon: ToonKind[] | null = null;
-  if (level >= TOON_MIN_LEVEL) {
+  if (level >= TOON_MIN_LEVEL && !saved) {
     let bag = run.toonBag?.length ? [...run.toonBag] : [];
     toon = [];
     for (let n = 0; n < TOON_PER_LEVEL; n++) {
@@ -461,8 +476,11 @@ function startLevel(level: number): void {
   saveRun(run);
   roundOnScreen = true;
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
-  game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon });
-  game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
+  else {
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon });
+    game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  }
   hideOverlay();
   const changed = applyTheme(level);
   const hold = jar.reset(game, true, CARD_HOLD);
@@ -559,7 +577,7 @@ function togglePause(): void {
     setInputEnabled(false);
     audio.suspend();
     hideTip();
-    showPause(settings, resume, quitLevel, applySettings);
+    showPause(settings, resume, quitLevel, applySettings, saveAndExit);
   }
 }
 
@@ -593,6 +611,14 @@ function quitLevel(): void {
   showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank }, () => newRun(settings), toMenu);
 }
 
+/** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
+function saveAndExit(): void {
+  if (!saveMidLevel()) return toMenu();
+  audio.ui();
+  toast('Run saved. Continue picks up right here.');
+  toMenu();
+}
+
 function resume(): void {
   paused = false;
   setInputEnabled(true);
@@ -602,6 +628,11 @@ function resume(): void {
 document.getElementById('pause-btn')!.addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused && mode === 'solo') togglePause();
+  // the phone may close the app while it's in the background: keep the level so Continue can pick it up
+  if (document.hidden && roundOnScreen) saveMidLevel();
+});
+window.addEventListener('pagehide', () => {
+  if (roundOnScreen) saveMidLevel();
 });
 
 

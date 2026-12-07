@@ -201,7 +201,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       const name = loadName();
       const best = bestScore();
       const go = run
-        ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${run.banked ? ` · ${run.banked.toLocaleString()} pts` : ''}</span>`
+        ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()} pts` : ''}${run.game ? ' · saved mid-level' : ''}</span>`
         : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
       show(`
         <div class="home">
@@ -496,16 +496,27 @@ export function showToonIntro(img: Record<ToonKind, string>, onGo: () => void, o
   });
 }
 
-export function showPause(settings: Settings, onResume: () => void, onMenu: () => void, onChange: (s: Settings) => void): void {
+/** A saved run's score so far: banked levels plus the level saved mid-play. */
+const runPoints = (run: RunSave) => run.banked + (run.game && typeof run.game.fields.score === 'number' ? run.game.fields.score : 0);
+
+export function showPause(
+  settings: Settings,
+  onResume: () => void,
+  onMenu: () => void,
+  onChange: (s: Settings) => void,
+  onSave?: () => void,
+): void {
   show(`
     <h1>Paused</h1>
     <p>&nbsp;</p>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">Resume</button>
+    ${onSave ? '<button class="btn" id="save">Save &amp; exit</button>' : ''}
     <button class="btn" id="menu">End run</button>
-    <p class="note">Ending the run saves your score. The next run starts at Level 1.</p>
+    <p class="note">${onSave ? 'Save &amp; exit keeps this exact spot: Continue picks it up later, once. ' : ''}Ending the run saves your score. The next run starts at Level 1.</p>
   `);
   bindToggles(settings, onChange);
+  panel.querySelector('#save')?.addEventListener('click', () => onSave?.());
   panel.querySelector('#resume')!.addEventListener('click', () => {
     hideOverlay();
     onResume();
