@@ -42,6 +42,10 @@ export interface Settings {
   fever: boolean;
   /** Post finished runs to the world leaderboard (when the game has one). */
   worldScores: boolean;
+  /** Menu music: which theme (0–2, see audio/themes.ts). */
+  menuTheme: number;
+  /** Sugar Rush tune: -1 the original, 0–2 the new ones. */
+  rushTheme: number;
 }
 
 type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever' | 'worldScores';
@@ -57,7 +61,7 @@ const TOGGLES: { key: Toggle; label: string }[] = [
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false, worldScores: true };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false, worldScores: true, menuTheme: 0, rushTheme: -1 };
 
 export function loadSettings(): Settings {
   try {
@@ -144,6 +148,8 @@ export interface MenuHandlers {
   onVersus?: () => void;
   /** Play a short sample of a music style (null: stop the sample). */
   onPreview?: (style: 'original' | 'fever' | null) => void;
+  /** Music lab: a menu theme or Sugar Rush tune was picked (Settings, with ?lab). */
+  onLab?: (kind: 'menu' | 'rush', index: number) => void;
   /** A Drop in the menu backdrop was tapped and popped. */
   onPop?: () => void;
   /** A Drop bounced off a title letter. */
@@ -193,6 +199,23 @@ async function doShare(e: ScoreEntry): Promise<void> {
   if (r === 'copied') toast('Score copied: paste it anywhere to share', 3);
   else if (r === 'failed') toast("Couldn't share from here", 2.5);
 }
+
+/** Music lab: a Settings section to audition the menu and Sugar Rush tunes. Open the game with ?lab (?lab=off hides it). */
+const LAB_KEY = 'jellyjar.lab';
+const labOn = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('lab');
+    if (q !== null) {
+      if (q === 'off') localStorage.removeItem(LAB_KEY);
+      else localStorage.setItem(LAB_KEY, '1');
+    }
+    return !!localStorage.getItem(LAB_KEY);
+  } catch {
+    return false;
+  }
+})();
+const MENU_TUNES = ['Bubble Bath', 'Jelly Lullaby', 'Lava Lamp'];
+const RUSH_TUNES = ['Original', 'Candy Gallop', 'Fizzy Chase', 'Twirl Waltz'];
 
 let scoresTab: 'world' | 'mine' = 'world';
 const board: { period: Period; speed: SpeedSetting | null } = { period: 'week', speed: null };
@@ -351,8 +374,35 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             (t) => `<button class="switch-row" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}"><span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span><span class="switch ${s[t.key] ? 'on' : ''}"><i></i></span></button>`,
           ).join('')}
         </div>
+        ${
+          labOn
+            ? `<div class="lab"><h3>Music lab</h3>
+          <p class="note">Menu music: tap to switch (it plays here, with Music on).</p>
+          <div class="seg lab-menu">${MENU_TUNES.map((n, i) => `<button data-menu="${i}" class="${s.menuTheme === i ? 'on' : ''}">${n}</button>`).join('')}</div>
+          <p class="note">Sugar Rush: tap to hear 12 seconds and use it in game.</p>
+          <div class="seg seg2 lab-rush">${RUSH_TUNES.map((n, i) => `<button data-rush="${i - 1}" class="${s.rushTheme === i - 1 ? 'on' : ''}">${n}</button>`).join('')}</div></div>`
+            : ''
+        }
         <button class="btn primary" data-go="home">Done</button>
       `);
+      panel.querySelectorAll<HTMLButtonElement>('[data-menu]').forEach((b) =>
+        b.addEventListener('click', () => {
+          s.menuTheme = Number(b.dataset.menu);
+          panel.querySelectorAll('[data-menu]').forEach((x) => x.classList.toggle('on', x === b));
+          saveSettings(s);
+          h.onChange(s);
+          h.onLab?.('menu', s.menuTheme);
+        }),
+      );
+      panel.querySelectorAll<HTMLButtonElement>('[data-rush]').forEach((b) =>
+        b.addEventListener('click', () => {
+          s.rushTheme = Number(b.dataset.rush);
+          panel.querySelectorAll('[data-rush]').forEach((x) => x.classList.toggle('on', x === b));
+          saveSettings(s);
+          h.onChange(s);
+          if (s.rushTheme >= 0) h.onLab?.('rush', s.rushTheme);
+        }),
+      );
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));
       input.addEventListener('change', () => (input.value = cleanName(input.value)));

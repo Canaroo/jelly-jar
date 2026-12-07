@@ -1761,3 +1761,9 @@ body.beaten #arena canvas {
   .cel-jelly, .cel-title, .cel-where, .cel-line, .cel-art::before { animation: none !important; }
   .cel-confetti { display: none; }
 }
+
+/* Music lab (Settings, ?lab) */
+.lab { margin: 6px 0 12px; padding: 10px; border-radius: 14px; border: 2px dashed #ffffff26; text-align: left; }
+.lab h3 { margin: 0 0 4px; font: 700 16px var(--display); color: var(--yellow); }
+.lab .note { margin: 6px 0; }
+.lab .seg button { height: 40px; font-size: 13px; }

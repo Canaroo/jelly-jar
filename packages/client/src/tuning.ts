@@ -29,6 +29,8 @@ export const DEFAULTS = {
   popupSize: 1,
   // audio
   musicVolume: 0.32,
+  /** Menu music, relative to the music volume (it's meant to sit low and calm). */
+  menuVolume: 0.8,
   sfxVolume: 1,
   // haptics
   hapticScale: 1, // multiplies every vibration duration
@@ -82,6 +84,7 @@ export const KNOBS: { group: string; knobs: Knob[] }[] = [
     group: 'Audio & haptics',
     knobs: [
       { key: 'musicVolume', label: 'Music volume', min: 0, max: 1, step: 0.02 },
+      { key: 'menuVolume', label: 'Menu music', min: 0, max: 1.5, step: 0.05 },
       { key: 'sfxVolume', label: 'SFX volume', min: 0, max: 1.5, step: 0.05 },
       { key: 'hapticScale', label: 'Haptic strength', min: 0, max: 3, step: 0.1 },
       { key: 'moveHaptic', label: 'Move tick (0/1)', min: 0, max: 1, step: 1 },

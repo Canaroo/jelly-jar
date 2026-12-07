@@ -169,6 +169,8 @@ function applySettings(s: Settings): void {
   audio.setSfxOn(s.sound);
   audio.setVoicesOn(s.voices);
   audio.setStyle(s.fever ? 'fever' : 'original');
+  audio.setMenuTheme(s.menuTheme);
+  audio.setRushTheme(s.rushTheme);
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
   if (document.body.classList.contains('buttons') !== s.buttons) {
@@ -514,6 +516,7 @@ function toMenu(): void {
   audio.stopMusic();
   hideStageCard();
   applyTheme(settings.level);
+  audio.menuMode(true); // calm, bubbly menu music (from the first touch: browsers wait for one)
   showMenu(settings, run, {
     onContinue: () => {
       audio.ui();
@@ -527,6 +530,12 @@ function toMenu(): void {
     onChange: applySettings,
     onVersus: enterVersus,
     onPreview: previewMusic,
+    onLab: (kind, i) => {
+      window.clearTimeout(previewTimer);
+      audio.unlock();
+      audio.resume();
+      if (kind === 'rush') audio.previewTheme('rush', i);
+    },
     onPop: () => {
       audio.unlock();
       audio.pop(1);
@@ -558,7 +567,7 @@ function previewMusic(style: 'original' | 'fever' | null): void {
   audio.stopMusic();
   audio.setMusicOn(settings.music);
   audio.setStyle(settings.fever ? 'fever' : 'original');
-  if (!style) return;
+  if (!style) return audio.menuMode(true); // the sample's over: back to the menu music
   audio.unlock();
   audio.resume();
   audio.setMusicOn(true); // a sample plays even if music is switched off, so you can hear what you'd get
@@ -639,6 +648,11 @@ document.addEventListener('visibilitychange', () => {
   // the phone may close the app while it's in the background: keep the level so Continue can pick it up
   if (document.hidden && roundOnScreen) saveMidLevel();
 });
+// Sound can only start after the player's first touch (browser rule): that first touch, anywhere, wakes
+// the audio, and the menu music fades in. The installed app may start it at once.
+for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) document.addEventListener(ev, () => audio.unlock(), { capture: true, once: true });
+if (NATIVE) audio.unlock();
+
 // world scores that couldn't go up when the run ended (offline) go now, or when the phone's back online
 void flushPosts();
 window.addEventListener('online', () => void flushPosts());
