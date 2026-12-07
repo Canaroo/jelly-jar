@@ -255,7 +255,7 @@ The game installs from the browser like an app, with no store involved:
 - **Android (Chrome):** open the site, then tap the menu (⋮) → **Add to Home screen** / **Install app**.
 - **iPhone (Safari):** open the site, then tap **Share** → **Add to Home Screen**.
 
-It opens full screen with its own icon. Solo play works offline once the app has been opened online, because the service worker in `public/sw.js` caches every built file.
+It opens full screen with its own icon. Since 1.31 the manifest asks for true full screen (`"display": "fullscreen"`, falling back to standalone), so Android hides the status bar too, and the home-screen icon opens `./?app=1`. On a phone, if the installed app ever opens with Chrome's title-and-address bar on top (an older install whose settings Chrome hasn't refreshed yet, or a plain shortcut), the first tap asks for full screen through the Fullscreen API, which hides that bar. Solo play works offline once the app has been opened online, because the service worker in `public/sw.js` caches every built file.
 Each launch checks for a new version.
 Versus always needs the room server.
 Icons come from `npm run icons -w @jelly/client` (`scripts/icons.mjs`).

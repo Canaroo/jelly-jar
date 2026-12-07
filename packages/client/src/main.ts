@@ -1225,6 +1225,37 @@ function autoJoin(): boolean {
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
 if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net });
 
+/**
+ * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries
+ * ?app=1 so we know we came from the home-screen icon), but Android keeps an icon's old settings until
+ * Chrome refreshes it, and a shortcut can open with Chrome's title-and-address bar on top. The
+ * Fullscreen API hides that bar too, so on any tap we ask for it whenever we aren't full screen yet.
+ */
+function fullScreenApp(): void {
+  if (NATIVE) return;
+  const q = new URLSearchParams(location.search);
+  if (q.has('app')) {
+    sessionStorage.setItem('jellyjar.app', '1');
+    q.delete('app');
+    history.replaceState(history.state, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash);
+  }
+  const installed =
+    sessionStorage.getItem('jellyjar.app') === '1' ||
+    matchMedia('(display-mode: standalone), (display-mode: minimal-ui)').matches;
+  const phone = matchMedia('(pointer: coarse)').matches;
+  const el = document.documentElement;
+  if (!installed || !phone || !el.requestFullscreen) return;
+  addEventListener(
+    'pointerup',
+    () => {
+      if (document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return;
+      el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    },
+    true,
+  );
+}
+fullScreenApp();
+
 if (!autoJoin()) toMenu();
 
 // new version on the server? download it, reload (never mid-round) and say so
