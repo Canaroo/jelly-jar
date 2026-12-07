@@ -223,6 +223,8 @@ The code side is kept in every case, so that *the mechanics remain unchanged*.
 
 ## 8. Catchphrases
 
+![Speech bubbles in play](toon-bubbles-preview.png)
+
 **How they play.** Each blob talks in a **small speech bubble by its head**, like an artillery tank's taunt before it fires: an **arrival line** as it parachutes in (1.9 s), and one of **four catchphrases** when it goes off (up to 1.3 s, gone before the bang). No card or strip swipes across the jar; the spotlight, crouch, drumroll and the Jellies' reactions carry the spectacle. The four are dealt from a shuffled deck per blob, so all four come up before any repeats, and a new deck never opens with the line that just closed the old one. Lines stay at about 24 characters or fewer so the bubble never needs more than two short lines on a phone.
 
 Tone: deadpan and cheeky, for teens and adults. Each blob's lines come from its own personality, and at least one line per blob hints at its power without explaining it.
