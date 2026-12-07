@@ -207,9 +207,9 @@ export class AudioEngine {
   private musicBus!: GainNode;
   /** Menu music, under the music bus (so the Music switch covers it); faded in and out on its own. */
   private menuBus!: GainNode;
-  /** Which menu theme plays (MENU_THEMES), and which Sugar Rush tune (RUSH_THEMES; -1 the original). */
+  /** Which menu theme plays (MENU_THEMES), and which Sugar Rush tune (RUSH_THEMES; -1 the pre-1.37 one). */
   private menuTheme = 0;
-  private rushTheme = -1;
+  private rushTheme = 0;
   private wantMenu = false;
   private menuTimer: number | null = null;
   private menuStep = 0;

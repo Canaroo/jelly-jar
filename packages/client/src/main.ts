@@ -169,8 +169,6 @@ function applySettings(s: Settings): void {
   audio.setSfxOn(s.sound);
   audio.setVoicesOn(s.voices);
   audio.setStyle(s.fever ? 'fever' : 'original');
-  audio.setMenuTheme(s.menuTheme);
-  audio.setRushTheme(s.rushTheme);
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
   if (document.body.classList.contains('buttons') !== s.buttons) {
@@ -530,12 +528,6 @@ function toMenu(): void {
     onChange: applySettings,
     onVersus: enterVersus,
     onPreview: previewMusic,
-    onLab: (kind, i) => {
-      window.clearTimeout(previewTimer);
-      audio.unlock();
-      audio.resume();
-      if (kind === 'rush') audio.previewTheme('rush', i);
-    },
     onPop: () => {
       audio.unlock();
       audio.pop(1);
