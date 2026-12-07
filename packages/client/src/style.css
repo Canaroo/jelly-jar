@@ -1237,8 +1237,10 @@ body.beaten #arena canvas {
 }
 .overlay.soft .suspect.ri-in { animation-name: suspectin; animation-duration: 420ms; animation-fill-mode: backwards; }
 @keyframes suspectin { 0% { opacity: 0; transform: translateX(-60px); } 70% { opacity: 1; transform: translateX(4px); } 100% { opacity: 1; transform: none; } }
-.suspect.picked { transform: translateY(-3px) scale(1.12); z-index: 1; }
-.suspect-pic { width: 84px; height: 84px; margin: -6px 0 -8px; transform-origin: 50% 90%; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.3)); }
+/* picked: the blob steps forward; its placard stays put, the same as everyone else's */
+.suspect.picked { z-index: 1; }
+.suspect.picked .suspect-pic { translate: 0 -4px; scale: calc(var(--s, 1) * 1.14); }
+.suspect-pic { width: 84px; height: 84px; margin: -6px 0 -8px; scale: var(--s, 1); transition: scale 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), translate 0.18s; transform-origin: 50% 90%; filter: drop-shadow(0 3px 0 rgb(0 0 0 / 0.3)); }
 .placard {
   min-width: 34px; padding: 1px 8px; border-radius: 4px; background: #f4f1e8; color: #1c172e; border: 2px solid #0b1020;
   font: 700 13px/1.2 var(--display, system-ui); letter-spacing: 0.08em;
@@ -1246,14 +1248,18 @@ body.beaten #arena canvas {
 /* their poses while they wait */
 .s-boom .suspect-pic { animation: glare 2.4s ease-in-out infinite; }
 .s-zap .suspect-pic { animation: tiphat 2.2s ease-in-out infinite; }
-.s-slick .placard { animation: vanish 2.6s steps(1) infinite; }
+.s-slick .suspect-pic { animation: poof 2.8s ease-in-out infinite; }
+/* the slimmer ones are drawn smaller: bring every blob up to about the same height on the chart */
+.s-zap, .s-tick { --s: 1.16; }
+.s-slick { --s: 1.06; }
 .s-squish .suspect-pic { animation: flex 1.8s ease-in-out infinite; }
 .s-tick .suspect-pic { animation: wander 3s ease-in-out infinite; }
 .s-copy .suspect-pic { animation: mimic 2.4s ease-in-out infinite; }
 .suspect.picked .suspect-pic { animation-duration: 0.7s; }
+.suspect.s-slick.picked .suspect-pic { animation: none; } /* it holds still for its mugshot */
 @keyframes glare { 0%, 70%, 100% { transform: none; } 80% { transform: scale(1.06) translateY(-2px); } }
 @keyframes tiphat { 0%, 60%, 100% { transform: none; } 75% { transform: rotate(-10deg) translateY(-3px); } }
-@keyframes vanish { 0%, 55% { opacity: 1; } 56%, 85% { opacity: 0; } }
+@keyframes poof { 0%, 50% { opacity: 1; transform: none; } 56% { opacity: 0; transform: scale(0.5) rotate(-20deg); } 80% { opacity: 0; transform: scale(0.5); } 88% { opacity: 1; transform: scale(1.12); } 94%, 100% { opacity: 1; transform: none; } }
 @keyframes flex { 0%, 100% { transform: scale(1, 1); } 40% { transform: scale(1.12, 0.9); } 55% { transform: scale(1.12, 0.88) translateY(1px); } }
 @keyframes wander { 0%, 30%, 100% { transform: none; } 45% { transform: translateX(14px) rotate(8deg); } 55% { transform: translateX(14px) rotate(-6deg); } 70% { transform: translateX(-3px); } }
 @keyframes mimic { 0%, 45%, 100% { transform: none; } 50%, 90% { transform: scaleX(-1); } }

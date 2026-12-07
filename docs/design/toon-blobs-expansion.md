@@ -125,7 +125,7 @@ Per your direction, all six are introduced at once on the first Level 5, as a **
 - The blobs stagger in from the side **one at a time** (each one ~120 ms after the last), each with a little "attitude" pose:
   - Boom-Boom glares at the camera.
   - Zap-Zany tips its hat.
-  - Ka-Poof makes its placard disappear and reappear.
+  - Ka-Poof vanishes in a puff and reappears (its placard stays put; it holds still when tapped).
   - Squish-O flexes and dents the floor.
   - Dizzy-Tick keeps stepping out of line and getting shoved back.
   - Copy-Cat copies the pose of whoever is next to it.
