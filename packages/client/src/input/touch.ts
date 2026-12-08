@@ -1,4 +1,4 @@
-import { W, type ActiveDrop, type Cmd } from '@jelly/core';
+import { SPAWN_Y, W, type ActiveDrop, type Cmd } from '@jelly/core';
 
 const TAP_MAX_MOVE = 12; // px of finger wobble still counted as a tap
 const TAP_MAX_MS = 320;
@@ -13,13 +13,19 @@ interface Track {
   y0: number;
   t0: number;
   x: number;
+  y: number;
+  /** Free grip (a frozen Dizzy-Tick Drop): the finger y and Drop row that are attached (null until frozen). */
+  anchorY: number | null;
+  anchorRow: number;
+  row: number | null;
+  /** Which Drop the grip holds (the game's count of locked Drops when it was gripped). */
+  drop: number;
   /** Grip: the finger x and Drop column that are "attached" (null until the first frame with a Drop). */
   anchorX: number | null;
   anchorCol: number;
   /** Column the grip last settled on (for the hysteresis). */
   col: number | null;
   moved: boolean;
-  lastY: number;
   /** Hold-to-drop is speeding the Drop down right now. */
   holding: boolean;
   /** This touch carried over onto a new Drop: it can't speed that one up (lift and hold again). */
@@ -36,8 +42,9 @@ export type ColumnGeometry = () => { left: number; width: number };
  *
  * Touching anywhere grips the falling Drop where it is: nothing jumps. From then on the Drop moves
  * exactly as far as your finger, one column per column-width of finger travel, left or right, as fast
- * as you like. Up/down finger motion is ignored entirely, so it can never speed the piece up or
- * nudge it sideways by accident.
+ * as you like. Up/down finger motion is ignored, so it can never speed the piece up or nudge it
+ * sideways by accident, except while a Dizzy-Tick Drop is frozen in time: then the grip is free and the
+ * Drop follows the finger up and down as well (through empty space only).
  *  - quick tap (no slide): rotate clockwise
  *  - fast drop: the ⤓ button (`drop()`); with the "hold to drop faster" setting on, also a finger
  *    held still on the screen (soft drop until it lifts or moves)
@@ -84,7 +91,7 @@ export class Touch {
    * Commands for this simulation frame. Pass the current Drop so the grip can move it with the finger
    * (moves blocked by the board are simply retried next frame).
    */
-  tick(active: ActiveDrop | null = null): Cmd[] {
+  tick(active: ActiveDrop | null = null, frozen = false, dropNo = 0): Cmd[] {
     const out = this.pending;
     this.pending = [];
     const t = this.t;
@@ -96,10 +103,11 @@ export class Touch {
         t.holding = false;
       }
       t.anchorX = null; // between Drops: grip the next one where it spawns
+      t.anchorY = null;
       return out;
     }
-    // a new Drop appeared (it spawns higher than the last one was): grip it where it is
-    if (t.anchorX === null || active.y > t.lastY) {
+    // a new Drop appeared: grip it where it is
+    if (t.anchorX === null || dropNo !== t.drop) {
       // a finger still down from the last Drop doesn't rush the new one
       if (t.anchorX !== null) {
         t.noHold = true;
@@ -109,9 +117,10 @@ export class Touch {
       t.holdFrom = performance.now();
       t.anchorCol = active.x;
       t.col = active.x;
+      t.drop = dropNo;
+      t.anchorY = null;
       this.onGrip?.();
     }
-    t.lastY = active.y;
     // hold to drop faster: a finger that hasn't slid or wobbled since it touched down
     if (!t.holding && !t.moved && !t.noHold && this.holdDrop() && performance.now() - t.holdFrom >= HOLD_MS) {
       t.holding = true;
@@ -135,6 +144,30 @@ export class Touch {
     if (col !== active.x) t.moved = true;
     const diff = col - active.x;
     for (let i = 0; i < Math.abs(diff); i++) out.push(diff > 0 ? 'right' : 'left');
+
+    // free grip: rows follow the finger too (a row is as tall as a column is wide; up the screen is up)
+    if (!frozen) {
+      t.anchorY = null;
+      return out;
+    }
+    if (t.anchorY === null) {
+      t.anchorY = t.y;
+      t.anchorRow = active.y;
+      t.row = active.y;
+    }
+    let idealRow = t.anchorRow - (t.y - t.anchorY) / width;
+    if (idealRow < 0 || idealRow > SPAWN_Y) {
+      const clamped = Math.max(0, Math.min(SPAWN_Y, idealRow));
+      t.anchorY -= (idealRow - clamped) * width;
+      idealRow = clamped;
+    }
+    let row = t.row ?? active.y;
+    if (Math.abs(idealRow - row) > 0.5 + HYSTERESIS) row = Math.round(idealRow);
+    row = Math.max(0, Math.min(SPAWN_Y, row));
+    t.row = row;
+    if (row !== active.y) t.moved = true;
+    const dy = row - active.y;
+    for (let i = 0; i < Math.abs(dy); i++) out.push(dy > 0 ? 'up' : 'down');
     return out;
   }
 
@@ -151,11 +184,15 @@ export class Touch {
       y0: e.clientY,
       t0: performance.now(),
       x: e.clientX,
+      y: e.clientY,
+      anchorY: null,
+      anchorRow: 0,
+      row: null,
+      drop: -1,
       anchorX: null,
       anchorCol: 0,
       col: null,
       moved: false,
-      lastY: Infinity,
       holding: false,
       noHold: false,
       holdFrom: 0,
@@ -165,7 +202,8 @@ export class Touch {
   private move(e: PointerEvent): void {
     const t = this.t;
     if (!t || e.pointerId !== t.id) return;
-    t.x = e.clientX; // only sideways motion matters
+    t.x = e.clientX;
+    t.y = e.clientY; // only used while a Drop is frozen (free grip)
     if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) > TAP_MAX_MOVE) {
       t.moved = true;
       t.holding = false; // sliding to aim stops the speed-up

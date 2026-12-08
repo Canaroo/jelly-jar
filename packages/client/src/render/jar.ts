@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickLine } from './bubble';
 import { TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
@@ -113,6 +113,9 @@ export class JarView extends Container {
   private readonly tickPillBg = new Graphics();
   private readonly tickPillText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 14, fill: INK } });
   private tickPillShown = -1;
+  /** The seconds left on the frozen Drop, as a ring that runs down around the pocket watch. */
+  private readonly tickPillRing = new Graphics();
+  private tickPillWatch = { x: 0, r: 0, fs: 0 };
   private glassTint = GLASS;
   private size = { w: 0, h: 0 };
   /** Portrait phones: Next + Jelly trio sit in a strip above the jar so the jar can use the full width. */
@@ -221,7 +224,7 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
     this.tickPillText.anchor.set(0, 0.5);
-    this.tickPill.addChild(this.tickPillBg, this.tickPillText);
+    this.tickPill.addChild(this.tickPillBg, this.tickPillRing, this.tickPillText);
     this.tickPill.visible = false;
   }
 
@@ -842,7 +845,7 @@ export class JarView extends Container {
     return n[best] ? PALETTE[best as Color] : undefined;
   }
 
-  /** Dizzy-Tick's pocket-watch pill: how many Drops still hover until dropped. */
+  /** Dizzy-Tick's pocket-watch pill: how many Drops are still frozen in time, and a ring with the current one's seconds left. */
   private renderTickPill(game: Game, t: number): void {
     const n = game.phase === 'won' || game.phase === 'lost' ? 0 : game.tickHover;
     this.tickPill.visible = n > 0;
@@ -867,6 +870,20 @@ export class JarView extends Container {
       g.rect(wx - r * 0.2, -r * 1.35, r * 0.4, r * 0.35).fill({ color: 0xe0b54a });
       g.moveTo(wx, 0).lineTo(wx, -r * 0.6).moveTo(wx, 0).lineTo(wx + r * 0.45, 0).stroke({ width: Math.max(1.5, fs * 0.09), color: INK, cap: 'round' });
       this.tickPillText.position.set(wx + r + fs * 0.3, 0);
+      this.tickPillWatch = { x: wx, r, fs };
+    }
+    // the frozen Drop's time left, running down clockwise from 12 o'clock (urgent pink in the last 2 s)
+    const ring = this.tickPillRing.clear();
+    if (game.frozen) {
+      const { x, r, fs: f } = this.tickPillWatch;
+      const left = game.hoverTimer / TICK_HOVER_FRAMES;
+      const urgent = game.hoverTimer < 2 * FPS;
+      const rr = r + f * 0.13;
+      const a0 = -Math.PI / 2;
+      ring.arc(x, 0, rr, a0, a0 + Math.PI * 2).stroke({ width: Math.max(2, f * 0.13), color: INK, alpha: 0.15 });
+      ring.moveTo(x + Math.cos(a0) * rr, Math.sin(a0) * rr)
+        .arc(x, 0, rr, a0, a0 + Math.PI * 2 * left)
+        .stroke({ width: Math.max(2, f * 0.13), color: urgent && Math.floor(t * 6) % 2 ? 0xff2a55 : 0x9b5cff, cap: 'round' });
     }
     // ticks: a tiny tock every second
     const tock = Math.max(0, 1 - ((t % 1) / 0.12));

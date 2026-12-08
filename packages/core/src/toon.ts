@@ -35,9 +35,12 @@ export const COPY_MAX = 14;
 /** Dizzy-Tick: Sugar Rush meter it adds (no Rush running), or frames it adds to a running Rush (up to a full Rush). */
 export const TICK_RUSH_METER = 0.5;
 export const TICK_RUSH_FRAMES = 8 * 60;
-/** Dizzy-Tick: this many Drops after it hover at the top until dropped, each for at most TICK_HOVER_FRAMES (6 s). */
+/**
+ * Dizzy-Tick: this many Drops after it are frozen in time for up to TICK_HOVER_FRAMES (8 s) each. While frozen the Drop
+ * can be moved freely through empty space (up and down too); when time resumes it falls from wherever it was left.
+ */
 export const TICK_HOVER_DROPS = 3;
-export const TICK_HOVER_FRAMES = 6 * 60;
+export const TICK_HOVER_FRAMES = 8 * 60;
 
 /** A blob lands in any safe column at most this many rows taller than the lowest one. */
 export const TOON_LAND_SLACK = 3;

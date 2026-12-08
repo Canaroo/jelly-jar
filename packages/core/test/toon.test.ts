@@ -284,6 +284,65 @@ describe('the new blobs', () => {
     expect(g.hoverTimer).toBeLessThan(TICK_HOVER_FRAMES);
   });
 
+  it('Dizzy-Tick free grip: a frozen Drop moves up and down through empty space only, then falls from there', () => {
+    // a shelf across the middle with room underneath
+    const b = Board.fromRows(['..RBRB..', '........', '........', '........', '........', '........']);
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, scripted: [{ a: B, b: B }, { a: R, b: R }] });
+    untilFalling(g);
+    g.tickDrop = true;
+    g.hoverTimer = TICK_HOVER_FRAMES;
+    expect(g.frozen).toBe(true);
+    const go = (cmd: 'left' | 'right' | 'up' | 'down', n: number) => {
+      for (let i = 0; i < n; i++) g.step({ cmds: [cmd], soft: false });
+    };
+    const top = g.active!.y;
+    // up past the spawn row: not allowed
+    go('up', 3);
+    expect(g.active!.y).toBe(top);
+    // down until the shelf stops it (it never passes through Jellies)
+    go('down', 20);
+    expect(g.active!.y).toBe(6);
+    // soft drop doesn't end the freeze, and time doesn't pull it down
+    for (let i = 0; i < 60; i++) g.step({ cmds: [], soft: true });
+    expect(g.active!.y).toBe(6);
+    expect(g.frozen).toBe(true);
+    // around the shelf, to the floor, then tucked in under it
+    go('left', 8);
+    expect(g.active!.x).toBe(0);
+    go('down', 20);
+    expect(g.active!.y).toBe(0);
+    go('right', 2);
+    expect(g.active!.x).toBe(2);
+    go('up', 2);
+    expect(g.active!.y).toBe(2);
+    go('up', 10);
+    expect(g.active!.y).toBe(4); // the shelf is right above
+    // time runs out: gravity takes over from that exact spot, and it lands under the shelf
+    while (g.frozen) g.step();
+    for (let i = 0; i < 300 && g.phase === 'falling'; i++) g.step();
+    expect(g.board.get(2, 0)).toMatchObject({ color: B });
+    expect(g.board.get(3, 0)).toMatchObject({ color: B });
+    expect(g.board.get(2, 5)).toBeTruthy();
+  });
+
+  it('Dizzy-Tick free grip: up and down do nothing to an ordinary Drop, and a drop press releases it early', () => {
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: new Board(), scripted: [{ a: B, b: B }] });
+    untilFalling(g);
+    const y0 = g.active!.y;
+    g.step({ cmds: ['down'], soft: false });
+    g.step({ cmds: ['up'], soft: false });
+    expect(g.active!.y).toBeLessThanOrEqual(y0);
+    expect(g.frozen).toBe(false);
+    // frozen, then a hard drop: slams from where it is and ends the freeze
+    const h = new Game({ level: 4, speed: 'low', seed: 1, board: new Board(), scripted: [{ a: B, b: B }] });
+    untilFalling(h);
+    h.tickDrop = true;
+    h.hoverTimer = TICK_HOVER_FRAMES;
+    h.step({ cmds: ['hard'], soft: false });
+    expect(h.frozen).toBe(false);
+    expect(h.active!.y).toBe(0);
+  });
+
   it('Dizzy-Tick: during a Rush it adds 8 s instead, never past a full Rush', () => {
     const b = Board.fromRows(['.......B', '.RR.....']); // in a Rush 3 in a row pops by itself, so 2 + the blob
     toonAt(b, 0, 0, 'tick');
