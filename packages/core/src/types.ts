@@ -39,7 +39,8 @@ export interface Pos {
 
 export type SpeedSetting = 'low' | 'med' | 'hi';
 
-export type Cmd = 'left' | 'right' | 'cw' | 'ccw' | 'hard' | 'rush';
+/** 'up'/'down' only work while a Dizzy-Tick Drop is frozen (free grip); otherwise they're ignored. */
+export type Cmd = 'left' | 'right' | 'cw' | 'ccw' | 'hard' | 'rush' | 'up' | 'down';
 
 export interface FrameInput {
   cmds: Cmd[];

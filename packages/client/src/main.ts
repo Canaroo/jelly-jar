@@ -936,7 +936,9 @@ app.ticker.add((ticker) => {
     acc += dt;
     while (acc >= STEP_MS && game && !paused) {
       acc -= STEP_MS;
-      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(game.active)];
+      // a frozen Dizzy-Tick Drop: ↑/↓, ▲/▼ and the finger move it up and down too (free grip)
+      keyboard.frozen = buttons.frozen = game.frozen;
+      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(game.active, game.frozen, game.piecesLocked)];
       if (rushPending) cmds.push('rush');
       rushPending = false;
       injected = [];

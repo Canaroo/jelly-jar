@@ -336,6 +336,11 @@ export class Game {
     return n;
   }
 
+  /** A Dizzy-Tick Drop with its frozen time still running: it can be moved up and down as well (free grip). */
+  get frozen(): boolean {
+    return this.tickDrop && this.hoverTimer > 0 && this.active !== null;
+  }
+
   get grounded(): boolean {
     return !!this.active && !tryShift(this.board, this.active, 0, -1);
   }
@@ -380,6 +385,14 @@ export class Game {
   private stepFalling(input: FrameInput): void {
     for (const cmd of input.cmds) {
       if (this.applyCmd(cmd)) return; // hard drop locked the piece
+    }
+
+    // Dizzy-Tick free grip: time stands still; the Drop goes wherever there's room (soft drop doesn't end it)
+    if (this.frozen) {
+      this.hoverTimer--;
+      this.lockTimer = 0;
+      this.gravityAcc = 0;
+      return;
     }
 
     // spawn hover: the Drop waits at the top (it can still be moved and turned); soft drop ends it early
@@ -452,6 +465,18 @@ export class Game {
       }
       case 'rush':
         return false; // handled in step()
+      case 'up':
+      case 'down': {
+        if (!this.frozen) return false;
+        const dy = cmd === 'up' ? 1 : -1;
+        const n = d.y + dy <= SPAWN_Y ? tryShift(this.board, d, 0, dy) : null;
+        if (n) {
+          this.active = n;
+          this.version++;
+          this.emit({ type: 'move' });
+        }
+        return false;
+      }
       case 'hard': {
         const t = hardDropTarget(this.board, d);
         if (t.y === d.y) {
