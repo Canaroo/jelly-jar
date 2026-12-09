@@ -15,6 +15,7 @@ import {
   type GameEvent,
   levelSpeedFactor,
   spawnHoverFrames,
+  lockDelayFrames,
   RUSH_FRAMES,
   SPEEDS,
 } from '../src';
@@ -187,24 +188,44 @@ describe('locking', () => {
 describe('level speed', () => {
   it('rises gradually with level and is capped', () => {
     const at = (level: number) => new Game({ level, speed: 'med', seed: 1 }).rowsPerSec;
-    expect(at(0)).toBeCloseTo(2.5);
+    expect(at(0)).toBeCloseTo(3.2);
     expect(at(9)).toBeGreaterThan(at(0));
     expect(at(10)).toBeGreaterThan(at(9));
-    expect(at(9) / at(0)).toBeCloseTo(1.405);
-    expect(levelSpeedFactor(500)).toBe(2);
+    expect(at(9) / at(0)).toBeCloseTo(1.63);
+    expect(at(19) / at(0)).toBeCloseTo(2.33);
+    expect(levelSpeedFactor(500)).toBe(2.4);
   });
 });
 
 describe('spawn hover by level', () => {
-  it('shrinks by a frame every 2 levels, never below 75%', () => {
+  it('shrinks evenly to half by Level 20, never below', () => {
     expect(spawnHoverFrames('low', 0)).toBe(SPAWN_HOVER_FRAMES.low);
-    expect(spawnHoverFrames('low', 1)).toBe(SPAWN_HOVER_FRAMES.low);
-    expect(spawnHoverFrames('low', 6)).toBe(SPAWN_HOVER_FRAMES.low - 3);
-    expect(spawnHoverFrames('low', 19)).toBe(SPAWN_HOVER_FRAMES.low - 9);
-    expect(spawnHoverFrames('hi', 40)).toBe(Math.round(SPAWN_HOVER_FRAMES.hi * 0.75));
+    expect(spawnHoverFrames('low', 1)).toBe(SPAWN_HOVER_FRAMES.low - 1);
+    expect(spawnHoverFrames('low', 19)).toBe(SPAWN_HOVER_FRAMES.low / 2);
+    expect(spawnHoverFrames('hi', 40)).toBe(SPAWN_HOVER_FRAMES.hi / 2);
     const g = new Game({ level: 8, speed: 'med', seed: 1, board: boardWith(), scripted: [{ a: R, b: B }] });
     g.step(); // spawn
-    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.med - 4);
+    expect(g.hoverTimer).toBe(spawnHoverFrames('med', 8));
+    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.med - 8);
+  });
+});
+
+describe('landing grace by level', () => {
+  it('0.8 s on Level 1, evenly down to 0.5 s by Level 20', () => {
+    expect(lockDelayFrames(0)).toBe(48);
+    expect(lockDelayFrames(9)).toBeLessThan(48);
+    expect(lockDelayFrames(9)).toBeGreaterThan(30);
+    expect(lockDelayFrames(19)).toBe(30);
+    expect(lockDelayFrames(60)).toBe(30);
+  });
+
+  it('a Level 20 Drop sets after 0.5 s on the floor', () => {
+    const g = new Game({ level: 19, speed: 'low', seed: 1, board: boardWith(), scripted: [{ a: R, b: B }] });
+    g.step();
+    g.active = { ...g.active!, y: 0 };
+    g.hoverTimer = 0;
+    expect(run(g, 29).some((e) => e.type === 'lock')).toBe(false);
+    expect(run(g, 1).some((e) => e.type === 'lock')).toBe(true);
   });
 });
 
@@ -229,7 +250,7 @@ describe('versus fairness', () => {
     const g = new Game({ level: 0, speed: 'low', seed: 1 });
     const before = g.rowsPerSec;
     g.overtime = true;
-    expect(g.rowsPerSec).toBeCloseTo(4);
+    expect(g.rowsPerSec).toBeCloseTo(SPEEDS.hi.base);
     expect(g.rowsPerSec).toBeGreaterThan(before);
   });
 });

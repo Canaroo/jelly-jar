@@ -7,6 +7,8 @@ import {
   H,
   INPUT_BUFFER_FRAMES,
   LOCK_DELAY_FRAMES,
+  LOCK_DELAY_MIN_FRAMES,
+  LATE_LEVEL,
   HARD_DROP_GRACE_FRAMES,
   MAX_GRAVITY,
   MAX_LOCK_RESETS,
@@ -143,10 +145,18 @@ export interface GameSnapshot {
 /** Fields not copied as plain data: rebuilt (board, queue, random streams) or per-step scratch (events). */
 const SNAPSHOT_SKIP = new Set(['board', 'queue', 'garbageRng', 'toonRng', 'events']);
 
-/** Frames a new Drop hovers at the top: a little shorter every 2 levels, down to HOVER_MIN_SHARE of the speed's base. */
+/** How far into the level-scaled timings a level is: 0 on Level 1, 1 from Level 20 on. */
+const lateness = (level: number) => Math.min(1, Math.max(0, level) / LATE_LEVEL);
+
+/** Frames a new Drop hovers at the top: evenly shorter each level, down to HOVER_MIN_SHARE of the speed's base by Level 20. */
 export function spawnHoverFrames(speed: SpeedSetting, level: number): number {
   const base = SPAWN_HOVER_FRAMES[speed];
-  return Math.max(Math.round(base * HOVER_MIN_SHARE), base - Math.floor(Math.max(0, level) / 2));
+  return base - Math.round(base * (1 - HOVER_MIN_SHARE) * lateness(level));
+}
+
+/** Frames of landing grace before a Drop sets: 0.8 s on Level 1, evenly down to 0.5 s by Level 20 (1.40+). */
+export function lockDelayFrames(level: number): number {
+  return LOCK_DELAY_FRAMES - Math.round((LOCK_DELAY_FRAMES - LOCK_DELAY_MIN_FRAMES) * lateness(level));
 }
 
 export function levelSpeedFactor(level: number): number {
@@ -427,7 +437,7 @@ export class Game {
     }
 
     if (this.grounded) {
-      if (++this.lockTimer >= LOCK_DELAY_FRAMES) this.lock();
+      if (++this.lockTimer >= lockDelayFrames(this.level)) this.lock();
     } else {
       this.lockTimer = 0;
     }
@@ -497,7 +507,7 @@ export class Game {
         // slam down, then a short grace to turn it before it sets
         this.hoverTimer = 0;
         this.gravityAcc = 0;
-        this.lockTimer = Math.max(1, LOCK_DELAY_FRAMES - HARD_DROP_GRACE_FRAMES);
+        this.lockTimer = Math.max(1, lockDelayFrames(this.level) - HARD_DROP_GRACE_FRAMES);
         return false;
       }
     }

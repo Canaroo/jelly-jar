@@ -66,8 +66,8 @@ Rotate twice within 250 ms in a 1-wide gap to swap a vertical Drop's colors.
 - **Spawn hover** (since 1.5): each new Drop waits at the top before it starts falling, about 0.67 s on Low, 0.6 s on Med and 0.4 s on Hi (0.2 s in versus overtime). It can be moved and turned while it hovers; soft drop ends the hover and hard drop works at once. This keeps thinking time the same however high the stack gets.
 - **Hard-drop grace** (since 1.6): a hard drop slams the Drop to the bottom but it waits 20 frames (~0.33 s) before locking, so it can still be turned or nudged. A second hard-drop press while it rests locks it at once.
 - **Level start** (since 1.6): during the stage card the Next box shows the Drop you start with. When the card goes, that Drop hops from the box into the jar (0.42 s), hangs there for 0.5 s, then falls, and the Next box shows the one after it.
-- Lock delay 0.8 s (300 ms before 1.5, 500 ms in 1.5), refreshed only by successful moves/rotations, max 8 refreshes (3 before 1.5, 6 in 1.5), so after sliding a Drop into place there is time to notice it needs turning, and one that lands on a high stack can still be slid along.
-- Gravity speeds up ×1.14 every 10 Drops (×1.12 before 1.15), reset each level, on top of a per-level factor (see Stages).
+- Lock delay 0.8 s on Level 1, tightening evenly to 0.5 s by Level 20 (since 1.40; 0.8 s at every level before, 300 ms before 1.5, 500 ms in 1.5), refreshed only by successful moves/rotations, max 8 refreshes (3 before 1.5, 6 in 1.5), so after sliding a Drop into place there is time to notice it needs turning, and one that lands on a high stack can still be slid along.
+- Gravity speeds up ×1.14 every 8 Drops (every 10 before 1.40, ×1.12 before 1.15), reset each level, on top of a per-level factor (see Stages). Base gravity since 1.40: Low 1.8, Med 3.2, Hi 5 rows/s (1.5 / 2.5 / 4 before), still a little under NES-era falling-pill puzzlers.
 - Same seed → identical Jelly layout and Drop sequence (ready for versus fairness).
 
 ## Phase 2: juice (done)
@@ -163,19 +163,20 @@ Levels are shown 1-based; the engine keeps the GDD's 0-based level internally. Y
 | Level | Theme | Backdrop motif | Jellies | Start rows | Speed × |
 |---|---|---|---|---|---|
 | 1 | Sunny Shelf | clouds on sky blue | 4 | 10 | 1.00 |
-| 2 | Bubble Lagoon | bubbles on teal | 8 | 10 | 1.04 |
-| 3 | Mint Meadow | leaves on green | 12 | 10 | 1.07 |
-| 4 | Lime Fizz | sparkles on lime | 16 | 10 | 1.11 |
-| 5 | Citrus Grove | orange slices on amber | 20 | 10 | 1.14 |
-| 6 | Berry Patch | berries on raspberry | 24 | 10 | 1.18 |
-| 7 | Cotton Candy | hearts on pink | 28 | 10 | 1.21 |
-| 8 | Grape Soda | grape bunches on purple | 32 | 10 | 1.25 |
-| 9 | Blueberry Night | stars and moon on indigo | 36 | 10 | 1.28 |
-| 10 | Sprinkle Galaxy | colored sprinkles on near-black | 40 | 10 | 1.32 |
-| 11–20 | themes 1–10 again, with a "Lap 2" badge | | 44–80 | 10, then 11 (16–17), 12 (18–19), 13 (20) | 1.35–1.67 |
-| 21+ | keep cycling (Lap 3 …), up to level 99 | | 84 | 13 | rises to the ×2.0 cap at level 30 |
+| 2 | Bubble Lagoon | bubbles on teal | 8 | 10 | 1.07 |
+| 3 | Mint Meadow | leaves on green | 12 | 10 | 1.14 |
+| 4 | Lime Fizz | sparkles on lime | 16 | 10 | 1.21 |
+| 5 | Citrus Grove | orange slices on amber | 20 | 10 | 1.28 |
+| 6 | Berry Patch | berries on raspberry | 24 | 10 | 1.35 |
+| 7 | Cotton Candy | hearts on pink | 28 | 10 | 1.42 |
+| 8 | Grape Soda | grape bunches on purple | 32 | 10 | 1.49 |
+| 9 | Blueberry Night | stars and moon on indigo | 36 | 10 | 1.56 |
+| 10 | Sprinkle Galaxy | colored sprinkles on near-black | 40 | 10 | 1.63 |
+| 11–20 | themes 1–10 again, with a "Lap 2" badge | | 44–80 | 10, then 11 (16–17), 12 (18–19), 13 (20) | 1.70–2.33 |
+| 21+ | keep cycling (Lap 3 …), up to level 99 | | 84 | 13 | ×2.4 (the cap) from Level 21 |
 
-- **Speed** multiplies the player's Low/Med/Hi base gravity: ×(1 + 0.045 × (level − 1)), capped at ×2 (0.035 before 1.15, so Level 20 is now about ×1.86 instead of ×1.67). The in-level ×1.14 speed-up every 10 Drops still applies on top. Since 1.15 the pause before a new Drop starts falling also shortens by one frame every 2 levels, to at most 25% shorter (Low 0.67 s → 0.5 s by Level 20).
+- **Speed** multiplies the player's Low/Med/Hi base gravity: ×(1 + 0.07 × (level − 1)), capped at ×2.4, so Level 20 is about ×2.33 (since 1.40; it was 0.045 and a ×2 cap, and 0.035 before 1.15). The in-level ×1.14 speed-up every 8 Drops applies on top. The pause before a new Drop starts falling shortens evenly each level to half by Level 20 (since 1.40, Hi 0.4 s → 0.2 s, Low 0.67 s → 0.33 s; before, it shrank a frame every 2 levels to at most 25%), and the landing grace goes from 0.8 s to 0.5 s over the same levels (`spawnHoverFrames`, `lockDelayFrames`).
+- **Speed crunch** (1.40): skilled players were rolling through high levels, so the curve is steeper. Seconds for a Drop to fall the whole jar at the start of a level, before → after: Hi Level 1 3.8 → 3.0, Level 10 2.7 → 1.8, Level 20 2.0 → 1.3; Med Level 1 6.0 → 4.7, Level 10 4.3 → 2.9, Level 20 3.2 → 2.0. The researched comparison: NES Dr. Mario starts its capsules at roughly 2 / 4.3 / 6 rows a second and speeds up every 10 capsules, resetting each level; modern Tetris gives about 0.5 s of lock delay. Sugar Rush still slows gravity to 60%, Dizzy-Tick's freeze is unchanged, and scoring and the leaderboard cap are unchanged.
 - **Gradual but obvious:** hues walk round the color wheel one step per level and darken toward level 10, so no two neighbours look alike but nothing jumps.
 - **On a new level:**
   - The new backdrop floods out of the jar as a wobbly jelly blob with a ripple ring (a plain crossfade with reduced motion).
