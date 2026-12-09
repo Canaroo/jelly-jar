@@ -192,6 +192,27 @@ export function copyCatRepaint(board: Board, x: number, y: number, color: Color)
 }
 
 /** Squish-O: break every Drop pair in the jar, so each half falls on its own into the gaps. Returns how many pairs broke. */
+/**
+ * Squish-O's slam: where everything ends up once every column is packed down (pairs already broken, Jellies
+ * falling too). Returns the cells that will move, at their landing spots, and the longest drop in rows.
+ */
+export function squishLandings(board: Board): { cells: Pos[]; rows: number } {
+  const cells: Pos[] = [];
+  let rows = 0;
+  for (let x = 0; x < W; x++) {
+    let k = 0;
+    for (let y = 0; y < H; y++) {
+      if (!board.get(x, y)) continue;
+      if (y !== k) {
+        cells.push({ x, y: k });
+        rows = Math.max(rows, y - k);
+      }
+      k++;
+    }
+  }
+  return { cells, rows };
+}
+
 export function unlinkAll(board: Board): number {
   let n = 0;
   for (let y = 0; y < H; y++)

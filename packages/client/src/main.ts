@@ -737,6 +737,11 @@ function onGameEvents(events: GameEvent[]): void {
           net.send({ t: 'attack', colors: [...e.attack.colors], columns: [...e.attack.columns] }); // the referee picks the target
         }
         break;
+      case 'squishLand':
+        audio.squishLand(e.rows);
+        audio.boing(0.05);
+        haptic('garbageLand');
+        break;
       case 'garbageIn':
         audio.garbageLand();
         audio.boing(0.045);

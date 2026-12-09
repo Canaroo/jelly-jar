@@ -12,6 +12,7 @@ import {
   TICK_RUSH_FRAMES,
   copyCatRepaint,
   unlinkAll,
+  squishLandings,
   findMatches,
   findToon,
   pickToonColumn,
@@ -253,10 +254,36 @@ describe('the new blobs', () => {
     expect(ev.find((e) => e.type === 'toonFire')).toMatchObject({ kind: 'squish' });
     expect(ev.find((e) => e.type === 'squished')).toMatchObject({ pairs: 1 });
     expect(findToon(g.board)).toBeNull();
-    // the Jellies stay anchored; the loose blue half fell all the way to the floor
-    expect(g.board.get(1, 1)).toMatchObject({ kind: 'jelly', color: Y });
+    // everything with room under it dropped to the first thing below, Jellies too, and pairs stay split
+    expect(ev.find((e) => e.type === 'squishLand')).toMatchObject({ rows: 3 });
+    expect(g.board.get(1, 0)).toMatchObject({ kind: 'jelly', color: Y });
+    expect(g.board.get(1, 1)).toMatchObject({ kind: 'half', color: R, link: null });
     expect(g.board.get(2, 0)).toMatchObject({ kind: 'half', color: B, link: null });
+    expect(g.board.get(7, 0)).toMatchObject({ kind: 'jelly', color: B });
     expect(g.board.get(2, 2)).toBeNull();
+    expect(g.board.get(7, 3)).toBeNull();
+    expect(g.squishFall).toBe(false);
+  });
+
+  it('Squish-O: a floating Jelly that lands on its own color pops, as the next step of the chain', () => {
+    const b = Board.fromRows(['.....B..', '........', '........', '........', '.....B..', '.....B..', '.RRR.B.Y']);
+    toonAt(b, 0, 0, 'squish');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, scripted: [{ a: R, b: B }], toon: 'squish' });
+    const ev = untilFalling(g);
+    const land = ev.findIndex((e) => e.type === 'squishLand');
+    expect(land).toBeGreaterThan(-1);
+    expect(ev[land]).toMatchObject({ rows: 3, cells: [{ x: 5, y: 3 }] });
+    const after = ev.slice(land).find((e) => e.type === 'clear');
+    expect(after).toMatchObject({ chain: 2, jellies: 4 });
+    expect(g.board.get(5, 1)).toBeNull(); // the column of four is gone (a chain of 2 also earned the next blob, landing at its foot)
+    expect(g.board.get(7, 0)).toMatchObject({ kind: 'jelly', color: Y });
+  });
+
+  it('squishLandings: each column packs down; nothing moves when nothing floats', () => {
+    const b = Board.fromRows(['Y...', '....', 'R.b.', '..r.', 'B...']);
+    expect(squishLandings(b)).toEqual({ cells: [{ x: 0, y: 1 }, { x: 0, y: 2 }, { x: 2, y: 0 }, { x: 2, y: 1 }], rows: 2 });
+    const flat = Board.fromRows(['RB..', 'BR..']);
+    expect(squishLandings(flat)).toEqual({ cells: [], rows: 0 });
   });
 
   it('Dizzy-Tick: fills half the Sugar Rush meter, and the next 3 Drops hover until dropped', () => {

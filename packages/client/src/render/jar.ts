@@ -166,6 +166,8 @@ export class JarView extends Container {
   private jigAmp = 0;
   private jigAt = -9;
   private squash = new Map<number, number>();
+  /** Squish-O's slam: cells that dropped, by when they landed (a big, slow, heavy bounce). */
+  private slam = new Map<number, number>();
   private startle = new Map<number, number>();
   private lastPop: { x: number; y: number; t: number } = { x: 0, y: 0, t: -9 };
   private tintColor = 0xffffff;
@@ -483,6 +485,20 @@ export class JarView extends Container {
             const below = game.board.get(p.x, p.y - 1);
             if (below?.kind === 'jelly' && !locked.has((p.y - 1) * W + p.x)) this.oof.set((p.y - 1) * W + p.x, this.now);
           }
+          break;
+        }
+        case 'squishLand': {
+          // everything that dropped lands with a heavy bounce, a puff of dust and an "oof"; the jar wobbles
+          const c = this.cell;
+          for (const p of e.cells) {
+            const k = p.y * W + p.x;
+            this.slam.set(k, this.now);
+            if (game.board.get(p.x, p.y)?.kind === 'jelly') this.oof.set(k, this.now);
+            const below = game.board.get(p.x, p.y - 1);
+            if (p.y === 0 || below) this.fx.burst((p.x + 0.5) * c, (VISIBLE_H - p.y) * c - c * 0.1, 0xd8d0c0, c, 3, 0.6);
+          }
+          this.jiggle(0.06 + Math.min(e.rows, 10) * 0.008);
+          this.kick(4 + Math.min(e.rows, 10), 10);
           break;
         }
         case 'bump':
@@ -1137,6 +1153,18 @@ export class JarView extends Container {
           ay = 0.5;
           rot = Math.sin(t * 50 + key) * 0.06 * cp;
         } else {
+          const sl = this.slam.get(key);
+          if (sl !== undefined) {
+            const a = t - sl;
+            if (a > 0.7) this.slam.delete(key);
+            else {
+              // squashed on impact, then a heavy, slow wobble back
+              const s = a < 0.06 ? 0.42 * (a / 0.06) : 0.42 * Math.exp(-(a - 0.06) * 7) * Math.cos((a - 0.06) * 19);
+              sy *= 1 - s;
+              sx *= 1 + s * 0.7;
+              ay = 1;
+            }
+          }
           const sqKey = this.squash.has(fxKey) ? fxKey : fxAlt;
           const st = this.squash.get(sqKey);
           if (st !== undefined) {

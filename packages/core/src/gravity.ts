@@ -2,19 +2,20 @@ import type { Board } from './board';
 import { H, W } from './constants';
 
 /**
- * Move every unsupported Drop piece down one row. Jellies are anchored and never fall.
+ * Move every unsupported Drop piece down one row. Jellies are anchored and never fall, except during
+ * Squish-O's slam (`jellies`), when they drop like everything else.
  *  - loose 1×1 half: falls if the cell below is empty
  *  - horizontal pair: falls only if BOTH cells below are empty (one supported half holds it up)
  *  - vertical pair: falls as one unit if the cell below its bottom half is empty
  * Processes bottom→top so a stack of loose pieces falls together in one step.
  * Returns true if anything moved.
  */
-export function stepGravity(board: Board): boolean {
+export function stepGravity(board: Board, jellies = false): boolean {
   let moved = false;
   for (let y = 1; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const c = board.get(x, y);
-      if (!c || c.kind === 'jelly') continue;
+      if (!c || (c.kind === 'jelly' && !jellies)) continue;
       switch (c.link) {
         case 'L': // handled by the left half
         case 'D': // handled by the bottom half
