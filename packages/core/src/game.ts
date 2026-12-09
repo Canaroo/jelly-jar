@@ -57,6 +57,7 @@ import {
   toonPower,
   toonTrigger,
   unlinkAll,
+  squishLandings,
 } from './toon';
 import type { ActiveDrop, Attack, Cell, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
 
@@ -88,6 +89,8 @@ export type GameEvent =
   | { type: 'toonFire'; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] }
   /** Squish-O's slam: every Drop pair in the jar came apart (`pairs` of them), so loose halves fall into the gaps. */
   | { type: 'squished'; pairs: number }
+  /** Squish-O's slam is over: everything that dropped has landed (`cells`, where they landed; `rows`, the longest drop). */
+  | { type: 'squishLand'; cells: Pos[]; rows: number }
   /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
   | { type: 'tickBoost'; meter: number; seconds: number }
   | { type: 'won' }
@@ -201,6 +204,10 @@ export class Game {
   private toonBlast: ToonKind | null = null;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
+  /** Squish-O's slam: everything floating is dropping, Jellies too, until it all lands on `squishLand`. */
+  squishFall = false;
+  squishLand: Pos[] = [];
+  squishRows = 0;
   private timer = 1;
   private clearTotal = CLEAR_FRAMES;
   private gravityAcc = 0;
@@ -530,13 +537,19 @@ export class Game {
   // ---------------------------------------------------------------- resolve loop
 
   private stepSettle(): void {
-    if (stepGravity(this.board)) {
+    if (stepGravity(this.board, this.squishFall)) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
       this.version++;
       this.emit({ type: 'fall' });
       return;
     }
     this.toonDropping = false;
+    if (this.squishFall) {
+      // landed: the Jellies are anchored again; any matches it made pop as the next step of the chain
+      this.squishFall = false;
+      this.emit({ type: 'squishLand', cells: this.squishLand, rows: this.squishRows });
+      this.squishLand = [];
+    }
     const m = findMatches(this.board, this.rushing ? RUSH_RUN : undefined);
     if (m.lines.length > 0) {
       this.chain++;
@@ -645,7 +658,14 @@ export class Game {
       this.emit({ type: 'won' });
       return;
     }
-    if (this.toonBlast === 'squish') this.emit({ type: 'squished', pairs: unlinkAll(this.board) });
+    if (this.toonBlast === 'squish') {
+      // the slam: every pair splits, and everything with room under it (Jellies too) drops to the first thing below
+      this.emit({ type: 'squished', pairs: unlinkAll(this.board) });
+      const land = squishLandings(this.board);
+      this.squishFall = land.cells.length > 0;
+      this.squishLand = land.cells;
+      this.squishRows = land.rows;
+    }
     this.phase = 'settling';
     this.timer = this.toonBlast ? TOON_AFTER_FRAMES : FALL_FRAMES;
     this.toonBlast = null;

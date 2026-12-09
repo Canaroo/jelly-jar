@@ -667,6 +667,17 @@ export class AudioEngine {
     this.osc('square', mtof(78), t + 0.16, 0.06, 0.16, this.sfxBus);
   }
 
+  /** Squish-O's slam lands: everything that dropped hits bottom with a deep, heavy thud and a wobble. */
+  squishLand(rows: number): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const big = Math.min(1, 0.5 + rows * 0.06);
+    this.osc('sine', 95, t, 0.6 * big, 0.3, this.sfxBus, { freqEnd: 36 });
+    this.osc('triangle', 60, t, 0.25 * big, 0.22, this.sfxBus, { freqEnd: 30 });
+    this.noise(t, 0.2, 0.18 * big, 'lowpass', 500, this.sfxBus);
+    this.noise(t + 0.02, 0.1, 0.05, 'bandpass', 1400, this.sfxBus);
+  }
+
   garbageLand(): void {
     if (!this.ok()) return;
     const t = this.now;
