@@ -3,4 +3,5 @@ dist
 *.log
 dist-pub
 .DS_Store
-.claude/
+.claude/*
+!.claude/skills/
