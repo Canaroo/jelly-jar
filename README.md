@@ -140,7 +140,7 @@ Presentation only. The rules and their timing are unchanged, except for a short 
   - **UI:** buttons squish on press and boing back on release; setting chips wobble when toggled; the title letters bob and wobble when poked; the score and Jelly count bounce like jelly.
   - **Sound:** soft squelches on moves with a voice per color (Ruby low, Cobalt middle, Amber high), a bloop on turns, a tiny "set" glint on lock.
 - **Jar jiggle:** the whole jar squashes like jelly on hard drops, chains, garbage, wins and losses.
-- **Words:** "Nice!" / "Jiggly!" / "Gelicious!" / "Jam-tastic!" for chains, plus "Double!", "Bye Ruby!", "Speed up!", "Jar-velous!" and "Overflow!". Rapid chains replace each other instead of piling up.
+- **Words:** "Nice!" / "Jiggly!" / "Gelicious!" / "Jam-tastic!" for chains, plus "Double!", "Bye Ruby!" (since 1.43 often "Adiós Ruby!", "See ya, Cobalt!", "Sayonara, Amber!" and other goodbyes instead; long ones shrink to fit), "Speed up!", "Jar-velous!" and "Overflow!". Rapid chains replace each other instead of piling up.
 - **Incoming garbage** droplets have little angry eyes.
 - **Opponent cleared their jar** (versus, since 1.5): a gold flash with spinning rays and a slam-in banner naming the winner covers the other players' screens, their jars grey out and shake, and they hear the lose sting, before the round card.
 - **Touch grab cue:** while a finger holds the Drop, white corner brackets pinch around it, a faint lane shows where it will land and a hairline crosses the jar. The Drop lifts 5%. It fades out on release and changes nothing in the rules.

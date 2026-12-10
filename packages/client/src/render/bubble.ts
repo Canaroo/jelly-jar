@@ -239,3 +239,17 @@ export function pickGreetings(n: number): string[] {
   if (n > 0 && Math.random() < 0.7) out[Math.floor(Math.random() * n)] = 'hi!';
   return out;
 }
+
+/** "Bye Ruby!" when a color is wiped out: plain "Bye" about 40% of the time, otherwise one of these (never twice in a row). */
+const FAREWELLS = ['Bye-bye', 'Adiós', 'Ciao', 'Later,', 'See ya,', 'So long,', 'Toodles,', 'Ta-ta,', 'Cheerio,', 'Sayonara,', 'Au revoir,', 'Aloha,', 'Farewell,'];
+let lastFarewell = '';
+
+export function pickFarewell(name: string): string {
+  let hello = 'Bye';
+  if (Math.random() >= 0.4) {
+    const pool = FAREWELLS.filter((f) => f !== lastFarewell);
+    hello = pool[Math.floor(Math.random() * pool.length)];
+  }
+  lastFarewell = hello;
+  return `${hello} ${name}!`;
+}
