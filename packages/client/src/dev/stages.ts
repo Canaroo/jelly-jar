@@ -184,6 +184,19 @@ export const STAGES: Record<string, Stage> = {
     autoDrop: false,
   },
 
+  // one Jelly left (a random color), nothing about to hit it: to hear what it has to say
+  lastOne: {
+    label: 'Last one',
+    board: () => {
+      const b = new Board();
+      jelly(b, 5, 0, Math.floor(Math.random() * 3) as Color);
+      half(b, 0, 0, Y);
+      return b;
+    },
+    active: { x: 1, y: 12, rot: 0, a: R, b: B },
+    autoDrop: false,
+  },
+
   worried: {
     label: 'Worried',
     board: () => {
