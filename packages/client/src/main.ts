@@ -1,7 +1,7 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -67,6 +67,8 @@ const relayout = () => {
  * Puts the DOM overlays on the jar. Runs after *every* jar layout (window resize, theme change,
  * entering or leaving versus, which resizes the stats box), so level/score can't be left behind.
  */
+/** Space kept between the corner buttons and the screen's sides (edge swipes start there). */
+const EDGE_GAP = 40;
 const placeOverlays = () => {
   // measure where the canvas really is on screen (not offsetTop): entering full screen moves the
   // safe-area padding and the bars without always resizing the arena, which left the score behind
@@ -84,14 +86,22 @@ const placeOverlays = () => {
     hudEl.style.height = `${r.h}px`;
     fitHud();
   } else hudEl.removeAttribute('style');
+  // The corner buttons keep at least EDGE_GAP px from the screen's sides (since 1.45): phones start the
+  // back / app-switch swipe from there, and a thumb aimed at a button that close can set it off instead.
+  const scrL = -ar.left;
+  const scrR = window.innerWidth - ar.left;
+  let dropInset = 6;
+  let rushInset = 6;
   // floating Drop button: the jar's top-right corner, opposite the Rush button, clear of the spawn columns
   const btn = document.getElementById('dropbtn');
   if (btn) {
     const { w } = jar.jarSize;
     const size = Math.round(Math.min(56, Math.max(44, jar.cell * 1.2)));
+    const left = Math.min(ox + jar.x + w - size - 6, scrR - EDGE_GAP - size);
+    dropInset = ox + jar.x + w - left;
     btn.style.width = btn.style.height = `${size}px`;
-    btn.style.left = `${ox + jar.x + w - size - 6}px`;
-    btn.style.top = `${oy + jar.y + 6}px`;
+    btn.style.left = `${left}px`;
+    btn.style.top = `${oy + jar.y + 8}px`;
   }
   // who-sent-it shooting stars: across the top of the jar
   const bl = document.getElementById('blame');
@@ -106,11 +116,13 @@ const placeOverlays = () => {
   const rb = document.getElementById('rushbtn');
   if (rb) {
     const rs = Math.round(Math.min(52, Math.max(44, jar.cell * 1.1)));
+    const left = Math.max(ox + jar.x + 6, scrL + EDGE_GAP);
+    rushInset = left - ox - jar.x + rs;
     rb.style.width = rb.style.height = `${rs}px`;
-    rb.style.left = `${ox + jar.x + 6}px`;
+    rb.style.left = `${left}px`;
     rb.style.top = `${oy + jar.y + 6}px`;
   }
-  cornerSpan = { cols: Math.ceil((6 + 56) / jar.cell), rows: Math.ceil((6 + 56) / jar.cell) };
+  cornerSpan = { cols: Math.ceil(Math.max(dropInset, rushInset, 62) / jar.cell), rows: Math.ceil((8 + 56) / jar.cell) };
 };
 /** How many columns/rows (from each top corner) the corner buttons sit over. */
 let cornerSpan = { cols: 2, rows: 2 };
@@ -485,7 +497,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
   else {
-    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon, finale: true });
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, toon, finale: true });
     game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   }
   hideOverlay();
@@ -846,7 +858,7 @@ function onGameEvents(events: GameEvent[]): void {
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           // (the Toon Blob bag and who's been met carry over too: they used to be dropped here, reshuffling the blobs)
-          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
@@ -924,18 +936,21 @@ let rushShown = '';
 function updateRushButton(inIntro: boolean): void {
   const g = game;
   const live = !!g && mode === 'solo' && g.rushEnabled && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
-  const state = !live ? 'hidden' : g!.rushing ? 'active' : g!.rushReady ? 'ready' : 'filling';
+  const state = !live ? 'hidden' : g!.rushing ? 'active' : g!.rushReady ? 'ready' : g!.rushCooldown > 0 ? 'recharging' : 'filling';
   if (state !== rushShown) {
     rushShown = state;
     rushBtn.classList.toggle('hidden', state === 'hidden');
     rushBtn.classList.toggle('ready', state === 'ready');
     rushBtn.classList.toggle('active', state === 'active');
-    rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : 'Sugar Rush meter');
+    rushBtn.classList.toggle('recharging', state === 'recharging');
+    rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : state === 'recharging' ? 'Sugar Rush recharging' : 'Sugar Rush meter');
   }
   if (!live) return;
-  const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : g!.rushMeter;
+  // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
+  const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;
   rushBtn.style.setProperty('--meter', meter.toFixed(3));
   if (g!.rushing) rushTime.textContent = String(Math.ceil(g!.rushFrames / FPS));
+  else if (state === 'recharging') rushTime.textContent = String(g!.rushCooldown);
 }
 
 app.ticker.add((ticker) => {

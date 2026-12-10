@@ -18,6 +18,7 @@ import {
   levelSpeedFactor,
   spawnHoverFrames,
   lockDelayFrames,
+  RUSH_COOLDOWN_DROPS,
   RUSH_FRAMES,
   SPEEDS,
 } from '../src';
@@ -190,43 +191,43 @@ describe('locking', () => {
 describe('level speed', () => {
   it('rises gradually with level and is capped', () => {
     const at = (level: number) => new Game({ level, speed: 'med', seed: 1 }).rowsPerSec;
-    expect(at(0)).toBeCloseTo(3.2);
+    expect(at(0)).toBeCloseTo(2.85);
     expect(at(9)).toBeGreaterThan(at(0));
     expect(at(10)).toBeGreaterThan(at(9));
-    expect(at(9) / at(0)).toBeCloseTo(1.63);
-    expect(at(19) / at(0)).toBeCloseTo(2.33);
-    expect(levelSpeedFactor(500)).toBe(2.4);
+    expect(at(9) / at(0)).toBeCloseTo(1.54);
+    expect(at(19) / at(0)).toBeCloseTo(2.14);
+    expect(levelSpeedFactor(500)).toBe(2.2);
   });
 });
 
 describe('spawn hover by level', () => {
-  it('shrinks evenly to half by Level 20, never below', () => {
+  it('shrinks evenly to 60% by Level 20, never below', () => {
     expect(spawnHoverFrames('low', 0)).toBe(SPAWN_HOVER_FRAMES.low);
     expect(spawnHoverFrames('low', 1)).toBe(SPAWN_HOVER_FRAMES.low - 1);
-    expect(spawnHoverFrames('low', 19)).toBe(SPAWN_HOVER_FRAMES.low / 2);
-    expect(spawnHoverFrames('hi', 40)).toBe(SPAWN_HOVER_FRAMES.hi / 2);
+    expect(spawnHoverFrames('low', 19)).toBe(SPAWN_HOVER_FRAMES.low * 0.6);
+    expect(spawnHoverFrames('hi', 40)).toBe(Math.round(SPAWN_HOVER_FRAMES.hi * 0.6));
     const g = new Game({ level: 8, speed: 'med', seed: 1, board: boardWith(), scripted: [{ a: R, b: B }] });
     g.step(); // spawn
     expect(g.hoverTimer).toBe(spawnHoverFrames('med', 8));
-    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.med - 8);
+    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.med - 6);
   });
 });
 
 describe('landing grace by level', () => {
-  it('0.8 s on Level 1, evenly down to 0.5 s by Level 20', () => {
+  it('0.8 s on Level 1, evenly down to 0.6 s by Level 20', () => {
     expect(lockDelayFrames(0)).toBe(48);
     expect(lockDelayFrames(9)).toBeLessThan(48);
-    expect(lockDelayFrames(9)).toBeGreaterThan(30);
-    expect(lockDelayFrames(19)).toBe(30);
-    expect(lockDelayFrames(60)).toBe(30);
+    expect(lockDelayFrames(9)).toBeGreaterThan(36);
+    expect(lockDelayFrames(19)).toBe(36);
+    expect(lockDelayFrames(60)).toBe(36);
   });
 
-  it('a Level 20 Drop sets after 0.5 s on the floor', () => {
+  it('a Level 20 Drop sets after 0.6 s on the floor', () => {
     const g = new Game({ level: 19, speed: 'low', seed: 1, board: boardWith(), scripted: [{ a: R, b: B }] });
     g.step();
     g.active = { ...g.active!, y: 0 };
     g.hoverTimer = 0;
-    expect(run(g, 29).some((e) => e.type === 'lock')).toBe(false);
+    expect(run(g, 35).some((e) => e.type === 'lock')).toBe(false);
     expect(run(g, 1).some((e) => e.type === 'lock')).toBe(true);
   });
 });
@@ -417,8 +418,8 @@ describe('input', () => {
 });
 
 describe('Sugar Rush', () => {
-  function rushGame(rows: string[], meter: number, rush = true) {
-    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(rows), scripted: [{ a: R, b: B }, { a: Y, b: Y }], rush, rushMeter: meter });
+  function rushGame(rows: string[], meter: number, rush = true, cooldown = 0) {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(rows), scripted: [{ a: R, b: B }, { a: Y, b: Y }], rush, rushMeter: meter, rushCooldown: cooldown });
     g.step();
     return g;
   }
@@ -474,5 +475,30 @@ describe('Sugar Rush', () => {
     const ev = untilFalling(g);
     expect(g.rushMeter).toBe(1);
     expect(ev.some((e) => e.type === 'rushReady')).toBe(true);
+  });
+
+  it('after a Rush ends, the meter recharges for 20 Drops', () => {
+    const g = rushGame([], 1);
+    run(g, 1, ['rush']);
+    run(g, RUSH_FRAMES + 5);
+    expect(g.rushing).toBe(false);
+    expect(g.rushCooldown).toBe(RUSH_COOLDOWN_DROPS);
+  });
+
+  it('while recharging, pops do not fill the meter; each landed Drop counts down', () => {
+    const g = rushGame(['RRR.....'], 0.5, true, 2);
+    const ev = [...run(g, 1, ['hard', 'hard']), ...untilFalling(g)];
+    expect(ev.some((e) => e.type === 'pop')).toBe(true);
+    expect(g.rushMeter).toBe(0.5);
+    expect(g.rushCooldown).toBe(1);
+    expect(ev.some((e) => e.type === 'rushRecharged')).toBe(false);
+  });
+
+  it('the Drop that finishes the recharge can fill the meter with its own pop', () => {
+    const g = rushGame(['RRR.....'], 0.5, true, 1);
+    const ev = [...run(g, 1, ['hard', 'hard']), ...untilFalling(g)];
+    expect(ev.some((e) => e.type === 'rushRecharged')).toBe(true);
+    expect(g.rushCooldown).toBe(0);
+    expect(g.rushMeter).toBeGreaterThan(0.5);
   });
 });
