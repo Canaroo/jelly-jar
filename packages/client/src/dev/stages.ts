@@ -197,6 +197,21 @@ export const STAGES: Record<string, Stage> = {
     autoDrop: false,
   },
 
+  santa: {
+    label: 'Santa hats',
+    board: () => {
+      const b = new Board();
+      [0, 2, 4, 6].forEach((x, i) => jelly(b, x, 0, ([R, B, Y, R] as Color[])[i]));
+      [1, 3, 5, 7].forEach((x, i) => jelly(b, x, 1, ([Y, R, B, Y] as Color[])[i]));
+      b.get(2, 0)!.hat = true; // covered by the half above: squashed flat
+      half(b, 2, 1, Y);
+      b.get(5, 1)!.hat = true; // open sky: full slouch, until the Drop lands on it
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 5, y: 8, rot: 0, a: R, b: Y },
+    autoDrop: true,
+  },
   worried: {
     label: 'Worried',
     board: () => {

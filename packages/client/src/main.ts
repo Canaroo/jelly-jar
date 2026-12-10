@@ -499,6 +499,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   else {
     game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, toon, finale: true });
     game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+    if (isDecember()) putOnSantaHats(game);
   }
   hideOverlay();
   const changed = applyTheme(level);
@@ -1369,6 +1370,17 @@ function autoJoin(): boolean {
   enterVersus();
   net.send({ t: 'join', code });
   return true;
+}
+
+/** December (local time), or any time on a dev build opened with ?santa. */
+function isDecember(): boolean {
+  return new Date().getMonth() === 11 || (import.meta.env.DEV && new URLSearchParams(location.search).has('santa'));
+}
+
+/** Solo, in December: one or two random Jellies of the level wear a Santa hat (cosmetic; it's saved with the level). */
+function putOnSantaHats(g: Game): void {
+  const jellies = g.board.cells.filter((c, i) => c?.kind === 'jelly' && Math.floor(i / W) < VISIBLE_H);
+  for (let n = Math.random() < 0.5 ? 1 : 2; n > 0 && jellies.length; n--) jellies.splice(Math.floor(Math.random() * jellies.length), 1)[0]!.hat = true;
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …

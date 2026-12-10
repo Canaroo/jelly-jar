@@ -12,6 +12,8 @@ export interface Cell {
   garbage?: boolean;
   /** A Toon Blob (kind 'half', always loose): colorless, never part of a match; color is meaningless. */
   toon?: ToonKind;
+  /** Cosmetic only (December, solo): this Jelly wears a Santa hat. Travels with the Jelly and is saved with it. */
+  hat?: boolean;
 }
 
 /**

@@ -6,7 +6,7 @@ import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
-import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, star, type Look, type Mood } from './jelly';
+import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
 import { DISPLAY_FONT, candyCard } from './theme';
 
@@ -187,6 +187,8 @@ export class JarView extends Container {
   private shakeMag = 0;
   private jigAmp = 0;
   private jigAt = -9;
+  /** Santa hats to draw once every cell is down: x, y, sx, sy, rot, ay, key, side, squashed. */
+  private hats: number[][] = [];
   private squash = new Map<number, number>();
   /** Squish-O's slam: cells that dropped, by when they landed (a big, slow, heavy bounce). */
   private slam = new Map<number, number>();
@@ -1718,6 +1720,8 @@ export class JarView extends Container {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           const rpc = repaint.get(key);
           drawJelly(g, rpc && showAge < rpc.at ? rpc.was : cell.color, c, t, isClearing ? (finAge >= 0 ? Math.max(0, (finAge - (FIN_S - 0.3)) / 0.3) * T.flash : flash) : 0, mood, key, look);
+          // drawn after every cell, so the piece above can't hide it; something on it (or a Drop about to land) squashes it flat
+          if (cell.hat) this.hats.push([px + dx, py + dy, sx, sy, rot, ay, key, (key >> 1) % 2 ? 1 : -1, game.board.get(x, y + 1) || (game.active && dropCells(game.active).some((p) => p.x === x && p.y > y && p.y <= y + 2)) ? 1 : 0]);
           if (bored === 'gum') this.drawGum(g, c, boredAge);
         } else {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, pair ? pair.ax : 0.5, pair ? pair.ay : ay);
@@ -1738,6 +1742,11 @@ export class JarView extends Container {
         }
         g.resetTransform();
       }
+    }
+    for (const [hx, hy, hsx, hsy, hrot, hay, hkey, hside, hsq] of this.hats.splice(0)) {
+      placeUnit(g, hx, hy, c, hsx, hsy, hrot, 0.5, hay);
+      santaHat(g, c, t, hkey, hside, !!hsq);
+      g.resetTransform();
     }
     const aftermath = this.toonAwe ? (this.now - this.toonAwe.at) / (TOON_AFTER_FRAMES / FPS) : 9;
     if (aftermath < 1.3 && !findToon(game.board)) this.spotlight(g, this.px(this.toonAwe!.x) + c / 2, this.py(this.toonAwe!.y) + c / 2, 1 - aftermath / 1.3, 0xffd34d, t);
