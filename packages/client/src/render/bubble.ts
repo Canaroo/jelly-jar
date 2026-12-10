@@ -253,3 +253,70 @@ export function pickFarewell(name: string): string {
   lastFarewell = hello;
   return `${hello} ${name}!`;
 }
+
+/**
+ * What the last Jelly of a solo level says to you, once, as it realises it's on its own (1.44).
+ * Ruby is a cocky trash-talker, Cobalt a nervous bargainer, Amber a citrus-pun goofball.
+ */
+export const LAST_ONE_LINES: readonly (readonly string[])[] = [
+  [
+    'You call that aiming?',
+    'Come at me!',
+    "I've survived worse jars.",
+    'Last one standing, baby!',
+    'Miss me? You will.',
+    "You'll never match me!",
+    'Nice try. Not.',
+    "I'm the main character.",
+    'Is that all you got?',
+    'Bring it, pill-pusher!',
+    "I don't do \"popped\".",
+    'Ruby rules this jar!',
+  ],
+  [
+    'Please, I have a family!',
+    "Let's talk about this…",
+    "I'll do your homework!",
+    'Spare me? Pretty please?',
+    "I'm too young to pop!",
+    'What if I just… leave?',
+    'I could be red! Look! …No?',
+    'Five more minutes?',
+    "I'll give you 100 points!",
+    "We're friends, right? Right?",
+    "It's not my fault I'm blue!",
+    'Mercy! I bruise easily!',
+  ],
+  [
+    "Orange you glad I'm here?",
+    'Lemon think about it…',
+    'Jelly good to see you!',
+    'Zest in peace? Not yet!',
+    'Peel free to miss!',
+    "I'm sweet on you!",
+    'Knock knock! …Hello?',
+    "Citrus-ly? Me? Now?",
+    'Squeeze me, coming through!',
+    "Things are looking a-peel-ing!",
+    "Don't be so sour!",
+    "I'm the zest-ival finale!",
+  ],
+];
+
+const lastOneDeck: string[][] = [[], [], []];
+const lastOneLast = ['', '', ''];
+
+/** Dealt per color like the other lines: all of them before any repeat, never the same twice in a row. */
+export function pickLastOneLine(color: number): string {
+  const d = lastOneDeck[color];
+  if (!d.length) {
+    d.push(...LAST_ONE_LINES[color]);
+    for (let i = d.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [d[i], d[j]] = [d[j], d[i]];
+    }
+    if (d[d.length - 1] === lastOneLast[color]) [d[0], d[d.length - 1]] = [d[d.length - 1], d[0]];
+  }
+  lastOneLast[color] = d.pop()!;
+  return lastOneLast[color];
+}

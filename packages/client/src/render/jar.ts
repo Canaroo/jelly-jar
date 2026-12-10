@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
+import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastOneLine, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
@@ -121,6 +121,10 @@ export class JarView extends Container {
   private ghostGroup = 0;
   /** The last Jelly says its last words (for its voice). */
   onLastWords?: (color: Color, text: string, seconds: number) => void;
+  /** The last Jelly of a solo level taunts or pleads with you, once: returns how long its babble lasts (0 if silent). */
+  onLastOne?: (color: Color, text: string) => number;
+  /** When the last Jelly said its piece this level (-1 = not yet). */
+  private lastOneSaidAt = -1;
   /** Dizzy-Tick: the pocket-watch pill above the jar mouth (×3, ×2, ×1 hovering Drops left). */
   private readonly tickPill = new Container();
   private readonly tickPillBg = new Graphics();
@@ -345,6 +349,7 @@ export class JarView extends Container {
     this.fx.clear();
     this.bubble.hush();
     this.finale = null;
+    this.lastOneSaidAt = -1;
     this.squash.clear();
     this.shine.clear();
     this.ripple.clear();
@@ -1209,6 +1214,17 @@ export class JarView extends Container {
           }
         }
       if (this.lastOneAt < 0) this.lastOneAt = t;
+      // solo only (versus jars stay quiet): once it's had a moment to notice it's alone, it says its piece
+      if (lonePos && game.finale && this.lastOneSaidAt < 0 && t - this.lastOneAt > 0.4 && game.phase === 'falling' && !findToon(game.board)) {
+        this.lastOneSaidAt = t;
+        const line = pickLastOneLine(lonePos.color);
+        const said = this.onLastOne?.(lonePos.color, line) || line.length * 0.05;
+        this.bubble.say(line, 2.8, { typeSeconds: said * 0.9 });
+      }
+      if (lonePos && this.lastOneSaidAt >= 0 && t - this.lastOneSaidAt < 3.2) {
+        const c = this.cell;
+        this.bubbleAt = { x: this.px(lonePos.x) + c / 2, y: this.py(lonePos.y) + c / 2 - c * 0.62, h: c * 1.1 };
+      }
     } else this.lastOneAt = -1;
     const loneRamp = this.lastOneAt < 0 ? 0 : Math.min(1, (t - this.lastOneAt) / 0.8);
     // nervousness rises as the falling Drop gets close (1 = calm-ish, 2 = terrified)

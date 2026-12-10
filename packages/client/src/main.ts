@@ -700,6 +700,7 @@ jar.firstMeet = (kind) => {
   return true;
 };
 jar.onLastWords = (color, text, seconds) => void audio.jellyTalk(color, text, seconds);
+jar.onLastOne = (color, text) => audio.jellyTalk(color, text, 1.4);
 jar.onHi = (color, word) => void audio.jellyTalk(color, word, Math.min(0.5, 0.2 + word.length * 0.035));
 jar.onBored = (act, color) => {
   if (act === 'yawn') audio.yawn(color);
