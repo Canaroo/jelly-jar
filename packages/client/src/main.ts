@@ -479,8 +479,8 @@ function startLevel(level: number, saved: Game | null = null): void {
   settings.level = level;
   staged = false;
   run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
-  // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all six in turn.
-  // Neither repeats the one before it: the first differs from the last blob earned, the second from the first.
+  // Level 5+: this level's Toon Blobs (TOON_PER_LEVEL), dealt from a shuffled bag so you meet all six in turn.
+  // None repeats the one before it: the first differs from the last blob earned, each later one from the one before.
   let toon: ToonKind[] | null = null;
   if (level >= TOON_MIN_LEVEL && !saved) {
     let bag = run.toonBag?.length ? [...run.toonBag] : [];

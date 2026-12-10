@@ -55,6 +55,7 @@ import {
   TOON_PER_LEVEL,
   TOON_RUN,
   TOON_RUSH_RUN,
+  TOON_SKIP_FROM,
   copyCatRepaint,
   findToon,
   pickToonColumn,
@@ -209,6 +210,8 @@ export class Game {
   readonly toonKinds: readonly ToonKind[];
   /** How many this level has earned so far (at most TOON_PER_LEVEL). */
   toonsEarned = 0;
+  /** A free combo has been let pass since the second blob went off; the next one earns the third (see TOON_SKIP_FROM). */
+  toonSkipped = false;
   /** Dizzy-Tick: Drops still to hover until dropped, counting the current one if it is one of them. */
   tickHover = 0;
   /** The current Drop is a Dizzy-Tick hover Drop. */
@@ -220,6 +223,8 @@ export class Game {
   private garbageRng: Rng;
   private toonRng: Rng;
   private toonPending = false;
+  /** This Drop's chain already let a combo pass, so its later steps can't earn the blob straight away. */
+  private toonSkipChain = false;
   /** The clear in progress is this Toon Blob's blast (the board holds a moment afterwards). */
   private toonBlast: ToonKind | null = null;
   /** The blob is on its way down: it falls slower (parachute). */
@@ -556,6 +561,7 @@ export class Game {
     this.cycleLines = [];
     this.cycleJellies = 0;
     this.chain = 0;
+    this.toonSkipChain = false;
     this.garbageDroppedThisCycle = false;
     this.phase = 'settling';
     this.timer = 1;
@@ -583,10 +589,17 @@ export class Game {
       this.chain++;
       // One blob at a time: the next can only be earned once the last has gone off
       const next = this.toonKinds[this.toonsEarned];
-      if (next && this.chain >= 2 && !this.toonPending && !findToon(this.board)) {
-        this.toonsEarned++;
-        this.toonPending = true;
-        this.emit({ type: 'toonEarned', kind: next });
+      // From the third on, the first free combo is let pass and the one after it earns the blob
+      if (next && this.chain >= 2 && !this.toonPending && !this.toonSkipChain && !findToon(this.board)) {
+        if (this.toonsEarned >= TOON_SKIP_FROM && !this.toonSkipped) {
+          this.toonSkipped = true;
+          this.toonSkipChain = true;
+        } else {
+          this.toonsEarned++;
+          this.toonSkipped = false;
+          this.toonPending = true;
+          this.emit({ type: 'toonEarned', kind: next });
+        }
       }
       this.cycleLines.push(...m.lines.map((l) => l.color));
       let jellies = 0;
