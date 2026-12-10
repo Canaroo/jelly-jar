@@ -405,7 +405,32 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 #rushbtn.active .spin { animation: lollispin 0.6s linear infinite; }
 #rushbtn.active .lolli { animation: lollijitter 0.22s linear infinite; }
 #rushbtn.active .sparks i { animation: lollispark 0.8s ease-out infinite; }
-#rushbtn.active .rush-time { opacity: 1; }
+/* the time left: a big pink badge under Lolli, like the RUSH! tag, readable at a glance */
+#rushbtn.active .rush-time {
+  opacity: 1;
+  top: calc(100% + 4px);
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #ff7ad9;
+  border: 2px solid #fff;
+  font-size: 19px;
+  line-height: 1.15;
+  letter-spacing: 0.5px;
+  text-shadow: 0 0 2px #0b1020, 0 1px 0 #0b1020;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.3), 0 0 10px rgb(255 122 217 / 0.6);
+}
+/* last 5 s: it pulses on every second; last 3: red and white, bigger, and it shakes */
+#rushbtn.active .rush-time.beat { animation: rushbeat 0.45s ease-out; }
+#rushbtn.active.final3 .rush-time {
+  background: repeating-linear-gradient(45deg, #ff2a55 0 6px, #ff6a85 6px 12px);
+  font-size: 24px;
+  padding: 0 12px;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.3), 0 0 14px rgb(255 42 85 / 0.8);
+}
+#rushbtn.active.final3 .rush-time.beat { animation: rushbeat 0.45s ease-out, rushshake 0.3s linear 0.45s infinite; }
+#rushbtn.active.final3 .rush-time:not(.beat) { animation: rushshake 0.3s linear infinite; }
+@keyframes rushbeat { 0% { transform: translateX(-50%) scale(1.45); } 60% { transform: translateX(-50%) scale(0.95); } 100% { transform: translateX(-50%) scale(1); } }
+@keyframes rushshake { 0%, 100% { transform: translateX(-50%) rotate(0); } 25% { transform: translateX(calc(-50% - 2px)) rotate(-4deg); } 75% { transform: translateX(calc(-50% + 2px)) rotate(4deg); } }
 /* after a Rush: grey and dozing while the colour creeps back */
 #rushbtn.recharging .spin { filter: grayscale(1) brightness(0.8); border-color: rgb(191 200 230 / 0.7); }
 #rushbtn.recharging .stick { filter: grayscale(1) brightness(0.8); }
@@ -414,6 +439,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 /* Jellies or a Drop underneath: see through it (still tappable) */
 #rushbtn.under:not(.hidden) { opacity: 0.3; }
 #rushbtn.ready.under:not(.hidden) { opacity: 0.6; }
+#rushbtn.active.under:not(.hidden) { opacity: 0.75; } /* the time left stays readable */
 #dropbtn.under:not(.hidden) { opacity: 0.3; }
 @keyframes lolliwobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg) scale(1.05); } }
 @keyframes lollijitter { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(1px, -2px) rotate(3deg); } 50% { transform: translate(-1px, 0) rotate(-3deg); } 75% { transform: translate(1px, -2px) rotate(2deg); } 100% { transform: translate(0, 0) rotate(0); } }
@@ -421,7 +447,7 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 @keyframes lollispark { 0% { opacity: 0; transform: scale(0.2) rotate(0); } 40% { opacity: 1; transform: scale(1) rotate(45deg); } 100% { opacity: 0; transform: scale(0.3) rotate(90deg); } }
 @keyframes lollisnore { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -12px) scale(1.1); } }
 @media (prefers-reduced-motion: reduce) {
-  #rushbtn .lolli, #rushbtn .spin, #rushbtn .sparks i, #rushbtn .zz { animation: none !important; }
+  #rushbtn .lolli, #rushbtn .spin, #rushbtn .sparks i, #rushbtn .zz, #rushbtn .rush-time { animation: none !important; }
   #rushbtn.ready .sparks i { opacity: 1; }
 }
 

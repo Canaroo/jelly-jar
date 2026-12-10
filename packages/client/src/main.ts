@@ -933,6 +933,8 @@ function rushFirstFill(g: Game): void {
 let rushHinted = false;
 
 let rushShown = '';
+/** The Rush second last shown (the final countdown ticks once per second). */
+let rushSecs = -1;
 function updateRushButton(inIntro: boolean): void {
   const g = game;
   const live = !!g && mode === 'solo' && g.rushEnabled && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
@@ -949,8 +951,26 @@ function updateRushButton(inIntro: boolean): void {
   // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
   const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;
   rushBtn.style.setProperty('--meter', meter.toFixed(3));
-  if (g!.rushing) rushTime.textContent = String(Math.ceil(g!.rushFrames / FPS));
-  else if (state === 'recharging') rushTime.textContent = String(g!.rushCooldown);
+  if (g!.rushing) {
+    // a big badge under Lolli; the last 5 s pulse with a tick, the last 3 go red and shake
+    const secs = Math.ceil(g!.rushFrames / FPS);
+    if (secs !== rushSecs) {
+      rushSecs = secs;
+      rushTime.textContent = secs <= 3 ? String(secs) : `${secs}s`;
+      rushBtn.classList.toggle('final', secs <= 5);
+      rushBtn.classList.toggle('final3', secs <= 3);
+      if (secs <= 5) {
+        rushTime.classList.remove('beat');
+        void rushTime.offsetWidth; // restart the pulse
+        rushTime.classList.add('beat');
+        if (!paused) audio.rushTick(secs <= 3);
+      }
+    }
+  } else {
+    rushSecs = -1;
+    rushBtn.classList.remove('final', 'final3');
+    if (state === 'recharging') rushTime.textContent = String(g!.rushCooldown);
+  }
 }
 
 app.ticker.add((ticker) => {
