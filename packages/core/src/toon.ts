@@ -16,11 +16,11 @@ export const TOON_PER_LEVEL = 2;
 /** Run length that sets a blob off; during a Sugar Rush runs of 3 already pop, so 2 does it. */
 export const TOON_RUN = 3;
 export const TOON_RUSH_RUN = 2;
-/** Frames the jar holds while the blob appears at the mouth, then per row of its parachute fall. */
-export const TOON_ENTRY_FRAMES = 30;
+/** Frames the jar holds while the blob appears at the mouth (long enough to read its arrival line; 30 before 1.41), then per row of its parachute fall. */
+export const TOON_ENTRY_FRAMES = 75;
 export const TOON_FALL_FRAMES = 5;
-/** Frames of the blob's big moment before its cells pop (1.6 s): the build-up is the show. */
-export const TOON_FIRE_FRAMES = 96;
+/** Frames of the blob's big moment before its cells pop (2.1 s; 1.6 s before 1.41): it says its line, then the build-up is the show. */
+export const TOON_FIRE_FRAMES = 126;
 /** Frames the board holds after the blast, holes and all, so the awed Jellies can be seen before things fall. */
 export const TOON_AFTER_FRAMES = 60;
 /** The blob is a wildcard: it plus this many Jellies of one color in a straight line through it sets it off. */

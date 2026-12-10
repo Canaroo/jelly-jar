@@ -10,6 +10,16 @@ import { INK, mix, star } from './jelly';
  * Squish-O a smug gunmetal squeezebox with brass plates, Dizzy-Tick a pewter twin-bell alarm clock with spiral eyes,
  * Copy-Cat a striped mime chameleon in a beret whose eyes take on the color around it.
  */
+/** What each blob does, in a few words: its name tag the first time it shows up in a run (1.41). */
+export const TOON_DOES: Record<ToonKind, string> = {
+  boom: 'blasts everything around it',
+  zap: 'zaps its whole row and column',
+  slick: 'makes one color vanish',
+  squish: 'slams the whole jar down',
+  tick: 'freezes time for 3 Drops',
+  copy: 'paints its neighbours one color',
+};
+
 export const TOON_NAME: Record<ToonKind, string> = { boom: 'Boom-Boom', zap: 'Zap-Zany', slick: 'Ka-Poof', squish: 'Squish-O', tick: 'Dizzy-Tick', copy: 'Copy-Cat' };
 export const TOON_TINT: Record<ToonKind, number> = { boom: 0xff6a3d, zap: 0x7cf0ff, slick: 0xd9b8ff, squish: 0xe2b664, tick: 0x9ff3e0, copy: 0x9dffb0 };
 

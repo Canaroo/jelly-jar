@@ -22,6 +22,8 @@ export interface RunSave {
   /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
   toonBag?: ToonKind[];
   toonLast?: ToonKind;
+  /** Toon Blobs already met this run (each wears a name tag the first time it shows up). */
+  toonsMet?: ToonKind[];
   /**
    * The level in progress, frozen exactly (Save & exit, or the app going to the background).
    * Continue picks up from it once, then it's gone: a save can't be reloaded to undo a mistake.
@@ -80,6 +82,7 @@ export function loadRun(): RunSave | null {
     rush: typeof r.rush === 'number' ? Math.max(0, Math.min(1, r.rush)) : 0,
     toonBag: Array.isArray(r.toonBag) ? r.toonBag.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
     toonLast: TOON_KINDS.includes(r.toonLast as ToonKind) ? r.toonLast : undefined,
+    toonsMet: Array.isArray(r.toonsMet) ? r.toonsMet.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
     game: r.game && typeof r.game === 'object' && (r.game as GameSnapshot).fields?.level === r.level ? r.game : undefined,
   };
 }

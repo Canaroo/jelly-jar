@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { T } from '../tuning';
-import { easeOutBack } from './jelly';
+import { easeOutBack, star } from './jelly';
 import { DISPLAY_FONT } from './theme';
 
 interface Droplet {
@@ -76,6 +76,13 @@ interface Confetto {
   star: boolean;
 }
 
+/**
+ * How a popped Jelly's ghost leaves (1.41): most just float up waving; now and then one wears a halo, tips a little
+ * top hat, or zooms up and bonks its head on the jar lid. The last Jelly's ghost does a loop-de-loop, turns back,
+ * waves and blows the jar a kiss.
+ */
+export type GhostStyle = 'plain' | 'halo' | 'hat' | 'bonk' | 'finale';
+
 interface Ghost {
   x: number;
   y: number;
@@ -83,7 +90,37 @@ interface Ghost {
   life: number;
   max: number;
   seed: number;
+  style: GhostStyle;
+  /** Ghosts that popped together hold hands on the way up (same group id, neighbours by x). */
+  group: number;
+  /** Where it was last drawn (for the hand-holding). */
+  gx: number;
+  gy: number;
+  /** In a hand-holding line: where it moves to (side by side, at the group's height) and its place in the line. */
+  lineX: number;
+  lineY: number;
+  slot: number;
 }
+
+interface Heart {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  size: number;
+}
+
+/** A little cartoon heart centred at (x, y). */
+function drawHeart(g: Graphics, x: number, y: number, size: number, color: number, alpha: number): void {
+  const r = size * 0.3;
+  g.circle(x - r, y - r * 0.3, r).fill({ color, alpha });
+  g.circle(x + r, y - r * 0.3, r).fill({ color, alpha });
+  g.poly([x - r * 1.95, y - r * 0.05, x + r * 1.95, y - r * 0.05, x, y + r * 2.1]).fill({ color, alpha });
+}
+
+const GHOST_LIFE: Record<GhostStyle, number> = { plain: 1.6, halo: 1.8, hat: 1.9, bonk: 2.4, finale: 2.8 };
 
 interface Bubble {
   x: number;
@@ -121,6 +158,8 @@ export class Fx {
   private rings: Ring[] = [];
   private confetti: Confetto[] = [];
   private ghosts: Ghost[] = [];
+  private hearts: Heart[] = [];
+  private time = 0;
   private flashColor = 0xffffff;
   private flashLife = 0;
   private flashMax = 1;
@@ -212,9 +251,19 @@ export class Fx {
   }
 
   /** A popped Jelly's little ghost floats up, swaying and waving goodbye. */
-  ghost(x: number, y: number, color: number): void {
+  /**
+   * A popped Jelly's ghost. Ghosts in the same `group` (popped together) line up side by side at (lineX, lineY),
+   * `slot` along the line, and float up holding hands.
+   */
+  ghost(x: number, y: number, color: number, style: GhostStyle = 'plain', group = 0, seed = Math.random() * 6, line?: { x: number; y: number; slot: number }): void {
     if (this.ghosts.length > 14) this.ghosts.shift();
-    this.ghosts.push({ x, y, color, life: 1.6, max: 1.6, seed: Math.random() * 6 });
+    const life = GHOST_LIFE[style] + (group ? 0.4 : 0);
+    this.ghosts.push({ x, y, color, life, max: life, seed, style, group, gx: x, gy: y, lineX: line?.x ?? x, lineY: line?.y ?? y, slot: line?.slot ?? 0 });
+  }
+
+  /** A blown kiss: a little heart that drifts off and fades. */
+  heart(x: number, y: number, vx: number, vy: number, size: number): void {
+    this.hearts.push({ x, y, vx, vy, life: 1.3, max: 1.3, size });
   }
 
   /** Whole-jar flash. */
@@ -293,6 +342,133 @@ export class Fx {
     this.words.push({ tag, box, letters, life, max: life, y0: y, slam });
   }
 
+  private drawGhost(o: Graphics, gh: Ghost, dt: number, cell: number): void {
+    gh.life -= dt;
+    const age = gh.max - gh.life;
+    const r = cell * 0.3;
+    let a = Math.min(1, age / 0.15) * Math.min(1, gh.life / 0.5) * 0.8;
+    // where it is: drifting up with a lazy sway (ghosts that hold hands sway in step)
+    let gx = gh.x + Math.sin(age * 4 + gh.seed) * cell * 0.22;
+    let gy = gh.y - age * cell * 1.5 - Math.min(1, age / 0.2) * cell * 0.3;
+    if (gh.group) {
+      // join the line: slide over to its place, then everyone floats up together, bobbing in turn like a conga
+      const j = 1 - (1 - Math.min(1, age / 0.45)) ** 3;
+      const x0 = gh.x + (gh.lineX - gh.x) * j;
+      const y0 = gh.y + (gh.lineY - gh.y) * j;
+      gx = x0 + Math.sin(age * 4 + gh.seed) * cell * 0.22;
+      gy = y0 - age * cell * 1.3 - Math.min(1, age / 0.2) * cell * 0.3 - Math.abs(Math.sin(age * 7 + gh.slot * 1.4)) * cell * 0.18 * j;
+    }
+    let sx = 1;
+    let sy = 1;
+    let tilt = 0;
+    let wave = Math.sin(age * 16) * 0.6;
+    let armUp = true;
+    let eyes: 'happy' | 'dizzy' | 'shut' = 'happy';
+    let hat = gh.style === 'hat';
+    let hatLift = 0;
+    if (gh.style === 'bonk') {
+      // zooms up, bonks its head on the jar lid, sees stars, rubs its head and drifts off sideways
+      // it speeds up as it goes: rise = v·t + a·t² (cells), so it reaches the lid from anywhere in about 1.3 s
+      const top = r * 1.2;
+      const v = cell * 2;
+      const acc = cell * 7;
+      const rise = gh.y - (v * age + acc * age * age);
+      if (rise > top) gy = rise;
+      else {
+        const hitAt = (-v + Math.sqrt(v * v + 4 * acc * (gh.y - top))) / (2 * acc);
+        const since = age - hitAt;
+        gy = top + Math.min(since, 0.25) * cell * 0.6;
+        gx = gh.x + Math.sin(hitAt * 4 + gh.seed) * cell * 0.22 + Math.max(0, since - 0.7) * cell * 1.2 * (gh.seed > 3 ? 1 : -1);
+        const sq = Math.exp(-since * 9) * Math.cos(since * 30);
+        sy = 1 - 0.3 * sq;
+        sx = 1 + 0.25 * sq;
+        eyes = since < 0.7 ? 'dizzy' : 'shut';
+        wave = -2.2 + Math.sin(since * 22) * 0.35; // rubbing its head
+        for (let k = 0; k < 3 && since < 1; k++) {
+          const ang = since * 7 + (k * Math.PI * 2) / 3;
+          star(o, gx + Math.cos(ang) * r * 1.1, gy - r * 1.05 + Math.sin(ang) * r * 0.35, r * 0.28, 0xffe066, a * (1 - since));
+        }
+      }
+    } else if (gh.style === 'hat') {
+      // a dapper little top hat, lifted politely on the way up
+      const tip = age > 0.45 && age < 1.05 ? Math.sin(((age - 0.45) / 0.6) * Math.PI) : 0;
+      hatLift = tip;
+      armUp = tip > 0;
+      wave = -1.9 + tip * 0.3;
+    } else if (gh.style === 'finale') {
+      // up a little, a loop-de-loop, then it turns back to face the jar, waves and blows a kiss, then floats away
+      // bigger than the others, and it floats up to the middle of the jar to take its bow
+      sx = sy = 1.6;
+      const up = Math.min(1, age / 0.45);
+      const base = gh.y - (1 - (1 - up) * (1 - up)) * Math.min(cell * 4, Math.max(0, gh.y - cell * 5));
+      if (age < 0.45) gy = base;
+      else if (age < 1.25) {
+        const th = ((age - 0.45) / 0.8) * Math.PI * 2;
+        const R = cell * 1.1;
+        gx = gh.x + Math.sin(th) * R;
+        gy = base - (1 - Math.cos(th)) * R;
+        tilt = th;
+      } else if (age < 2.1) {
+        gx = gh.x + Math.sin((age - 1.25) * 3) * cell * 0.08;
+        gy = base - Math.sin(Math.min(1, (age - 1.25) / 0.3) * Math.PI * 0.5) * cell * 0.2;
+        wave = age < 1.7 ? Math.sin(age * 18) * 0.9 : -2.6; // a big wave, then a hand to its lips
+        if (age >= 1.7 && age - dt < 1.7) for (let k = 0; k < 4; k++) this.heart(gx + r, gy, (k - 1.5) * cell * 0.8, cell * (0.3 + k * 0.15), r * 0.9);
+        eyes = age >= 1.7 && age < 1.95 ? 'shut' : 'happy';
+      } else {
+        gx = gh.x + Math.sin((age - 1.25) * 3) * cell * 0.08;
+        gy = base - cell * 0.2 - (age - 2.1) * cell * 2.4;
+      }
+      a = Math.min(1, age / 0.15) * Math.min(1, gh.life / 0.5) * 0.9;
+    }
+    gh.gx = gx;
+    gh.gy = gy;
+    const body = lighten(gh.color, 0.55);
+    o.setTransform(Math.cos(tilt) * sx, Math.sin(tilt) * sx, -Math.sin(tilt) * sy, Math.cos(tilt) * sy, gx, gy);
+    // head and body with a wavy hem
+    o.circle(0, 0, r).fill({ color: body, alpha: a });
+    o.rect(-r, 0, r * 2, r * 0.9).fill({ color: body, alpha: a });
+    for (let k = 0; k < 3; k++) o.circle(-r + r / 3 + (k * 2 * r) / 3, r * 0.9 + Math.sin(age * 12 + k * 2) * r * 0.08, r / 3).fill({ color: body, alpha: a });
+    // waving arm (or the one doing the hat-tip, the head-rub or the kiss)
+    if (armUp) {
+      const ax = r * 0.95;
+      const ay = r * 0.15;
+      o.moveTo(ax, ay).lineTo(ax + Math.cos(-1.2 + wave) * r * 0.75, ay + Math.sin(-1.2 + wave) * r * 0.75).stroke({ width: r * 0.32, color: body, alpha: a, cap: 'round' });
+    }
+    // face
+    if (eyes === 'dizzy') {
+      for (const ex of [-0.35, 0.35]) {
+        const cx = ex * r;
+        const cy = -r * 0.1;
+        const e = r * 0.12;
+        o.moveTo(cx - e, cy - e).lineTo(cx + e, cy + e).moveTo(cx + e, cy - e).lineTo(cx - e, cy + e).stroke({ width: r * 0.08, color: 0x0b1020, alpha: a, cap: 'round' });
+      }
+      o.circle(0, r * 0.28, r * 0.1).fill({ color: 0x0b1020, alpha: a });
+    } else {
+      if (eyes === 'shut')
+        for (const ex of [-0.35, 0.35]) o.moveTo(ex * r - r * 0.12, -r * 0.08).quadraticCurveTo(ex * r, -r * 0.18, ex * r + r * 0.12, -r * 0.08).stroke({ width: r * 0.08, color: 0x0b1020, alpha: a, cap: 'round' });
+      else {
+        o.circle(-r * 0.35, -r * 0.1, r * 0.11).fill({ color: 0x0b1020, alpha: a });
+        o.circle(r * 0.35, -r * 0.1, r * 0.11).fill({ color: 0x0b1020, alpha: a });
+      }
+      o.moveTo(Math.cos(0.2) * r * 0.22, r * 0.12 + Math.sin(0.2) * r * 0.22);
+      o.arc(0, r * 0.12, r * 0.22, 0.2, Math.PI - 0.2).stroke({ width: r * 0.09, color: 0x0b1020, alpha: a });
+    }
+    if (gh.style === 'halo') {
+      const shim = 0.75 + 0.25 * Math.sin(age * 9);
+      o.ellipse(0, -r * 1.35, r * 0.62, r * 0.2).stroke({ width: r * 0.16, color: 0xffd84a, alpha: a * shim });
+    }
+    if (hat) {
+      // brim and crown, raised and tilted for the tip
+      const hy = -r * 0.85 - hatLift * r * 0.55;
+      const ht = -hatLift * 0.35;
+      o.setTransform(Math.cos(tilt + ht) * sx, Math.sin(tilt + ht) * sx, -Math.sin(tilt + ht) * sy, Math.cos(tilt + ht) * sy, gx + Math.cos(tilt) * r * 0.1 * hatLift, gy + hy);
+      o.roundRect(-r * 0.7, -r * 0.08, r * 1.4, r * 0.16, r * 0.08).fill({ color: 0x1a1030, alpha: a });
+      o.rect(-r * 0.45, -r * 0.75, r * 0.9, r * 0.7).fill({ color: 0x1a1030, alpha: a });
+      o.rect(-r * 0.45, -r * 0.24, r * 0.9, r * 0.13).fill({ color: 0xff2a55, alpha: a });
+    }
+    o.resetTransform();
+  }
+
   clear(): void {
     this.droplets = [];
     this.stains = [];
@@ -300,6 +476,7 @@ export class Fx {
     this.rings = [];
     this.confetti = [];
     this.ghosts = [];
+    this.hearts = [];
     this.flashLife = 0;
     for (const p of this.texts) p.text.destroy();
     this.texts = [];
@@ -308,6 +485,7 @@ export class Fx {
   }
 
   update(dt: number, cell: number, intensity: number): void {
+    this.time += dt;
     const g = cell * 22; // gravity px/s²
 
     // under: stains + bubbles
@@ -383,32 +561,35 @@ export class Fx {
       }
     }
     this.confetti = this.confetti.filter((p) => p.life > 0);
-    for (const gh of this.ghosts) {
-      gh.life -= dt;
-      const age = gh.max - gh.life;
-      const a = Math.min(1, age / 0.15) * Math.min(1, gh.life / 0.5) * 0.8;
-      const r = cell * 0.3;
-      const gx = gh.x + Math.sin(age * 4 + gh.seed) * cell * 0.22;
-      const gy = gh.y - age * cell * 1.5 - Math.min(1, age / 0.2) * cell * 0.3;
-      const body = lighten(gh.color, 0.55);
-      // head and body with a wavy hem
-      o.circle(gx, gy, r).fill({ color: body, alpha: a });
-      o.rect(gx - r, gy, r * 2, r * 0.9).fill({ color: body, alpha: a });
-      for (let k = 0; k < 3; k++) {
-        const hx = gx - r + r / 3 + (k * 2 * r) / 3;
-        o.circle(hx, gy + r * 0.9 + Math.sin(age * 12 + k * 2) * r * 0.08, r / 3).fill({ color: body, alpha: a });
+    for (const gh of this.ghosts) this.drawGhost(o, gh, dt, cell);
+    // ghosts that popped together hold hands: a little arm reaching to the next one along
+    const groups = new Map<number, Ghost[]>();
+    for (const gh of this.ghosts) if (gh.group) groups.set(gh.group, [...(groups.get(gh.group) ?? []), gh]);
+    for (const line of groups.values()) {
+      line.sort((a, b) => a.gx - b.gx);
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1];
+        const b = line[i];
+        const r = cell * 0.3;
+        if (Math.hypot(b.gx - a.gx, b.gy - a.gy) > cell * 3.2) continue;
+        const al = Math.min(a.life, b.life, 0.5) * 1.6 * 0.8;
+        const ax = a.gx + r * 0.9;
+        const bx = b.gx - r * 0.9;
+        const my = (a.gy + b.gy) / 2 + r * 0.25 + Math.sin(this.time * 8 + a.seed) * r * 0.15;
+        o.moveTo(ax, a.gy + r * 0.2).quadraticCurveTo((ax + bx) / 2, my + r * 0.35, bx, b.gy + r * 0.2).stroke({ width: r * 0.28, color: lighten(a.color, 0.55), alpha: al, cap: 'round' });
       }
-      // waving arm
-      const wave = Math.sin(age * 16) * 0.6;
-      const ax = gx + r * 0.95;
-      const ay = gy + r * 0.15;
-      o.moveTo(ax, ay).lineTo(ax + Math.cos(-1.2 + wave) * r * 0.75, ay + Math.sin(-1.2 + wave) * r * 0.75).stroke({ width: r * 0.32, color: body, alpha: a, cap: 'round' });
-      // happy face
-      o.circle(gx - r * 0.35, gy - r * 0.1, r * 0.11).fill({ color: 0x0b1020, alpha: a });
-      o.circle(gx + r * 0.35, gy - r * 0.1, r * 0.11).fill({ color: 0x0b1020, alpha: a });
-      o.moveTo(gx + Math.cos(0.2) * r * 0.22, gy + r * 0.12 + Math.sin(0.2) * r * 0.22);
-      o.arc(gx, gy + r * 0.12, r * 0.22, 0.2, Math.PI - 0.2).stroke({ width: r * 0.09, color: 0x0b1020, alpha: a });
     }
+    for (const h of this.hearts) {
+      h.life -= dt;
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      h.vy -= cell * 0.6 * dt;
+      const age = h.max - h.life;
+      const a = Math.min(1, age / 0.1) * Math.min(1, h.life / 0.4);
+      const sz = h.size * (0.6 + Math.min(1, age / 0.25) * 0.4) * (1 + Math.sin(age * 14) * 0.06);
+      drawHeart(o, h.x, h.y, sz, 0xff5c8a, a);
+    }
+    this.hearts = this.hearts.filter((h) => h.life > 0);
     this.ghosts = this.ghosts.filter((gh) => gh.life > 0);
     if (this.flashLife > 0) {
       this.flashLife -= dt;
