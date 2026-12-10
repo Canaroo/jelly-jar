@@ -19,6 +19,8 @@ export interface RunSave {
   banked: number;
   /** Sugar Rush meter carried between levels, 0→1. */
   rush?: number;
+  /** Drops left in the Sugar Rush recharge (1.45+). */
+  rushCooldown?: number;
   /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
   toonBag?: ToonKind[];
   toonLast?: ToonKind;
@@ -80,6 +82,7 @@ export function loadRun(): RunSave | null {
     speed: r.speed as SpeedSetting,
     banked: typeof r.banked === 'number' ? r.banked : 0,
     rush: typeof r.rush === 'number' ? Math.max(0, Math.min(1, r.rush)) : 0,
+    rushCooldown: typeof r.rushCooldown === 'number' ? Math.max(0, Math.min(99, Math.round(r.rushCooldown))) : 0,
     toonBag: Array.isArray(r.toonBag) ? r.toonBag.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
     toonLast: TOON_KINDS.includes(r.toonLast as ToonKind) ? r.toonLast : undefined,
     toonsMet: Array.isArray(r.toonsMet) ? r.toonsMet.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,

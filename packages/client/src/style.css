@@ -392,6 +392,11 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 #rushbtn.active .rush-icon { opacity: 0; }
 #rushbtn.active .rush-time { opacity: 1; bottom: 50%; transform: translate(-50%, 50%); font-size: 15px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
 @keyframes rushstripes { to { background-position: 0 0, 34px 0; } }
+/* after a Rush: recharging, greyed out, a grey fill creeping up and the Drops left in the middle */
+#rushbtn.recharging { border-color: rgb(191 200 230 / 0.45); }
+#rushbtn.recharging .rush-fill { background: linear-gradient(to top, rgb(191 200 230 / 0.45) calc(var(--meter, 0) * 100%), transparent 0); }
+#rushbtn.recharging .rush-icon { opacity: 0.25; }
+#rushbtn.recharging .rush-time { opacity: 0.9; bottom: 50%; transform: translate(-50%, 50%); font-size: 13px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
 
 /* "Buttons" setting: an on-screen controller under the jar, laid out like a game pad: a cross d-pad
    on the left, rotate buttons and Drop on the right. Off (the default), the row is gone and the jar

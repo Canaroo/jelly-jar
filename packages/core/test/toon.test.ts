@@ -286,6 +286,17 @@ describe('the new blobs', () => {
     expect(squishLandings(flat)).toEqual({ cells: [], rows: 0 });
   });
 
+  it('Dizzy-Tick: cuts a Sugar Rush recharge short, then fills the meter', () => {
+    const b = Board.fromRows(['.......B', '.RRR....']);
+    toonAt(b, 0, 0, 'tick');
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: b, rush: true, rushMeter: 0.1, rushCooldown: 12, toon: 'tick' });
+    const ev = untilFalling(g);
+    const boost = ev.find((e) => e.type === 'tickBoost') as { recharged: boolean } | undefined;
+    expect(boost?.recharged).toBe(true);
+    expect(g.rushCooldown).toBe(0);
+    expect(g.rushMeter).toBeGreaterThanOrEqual(0.6);
+  });
+
   it('Dizzy-Tick: fills half the Sugar Rush meter, and the next 3 Drops hover until dropped', () => {
     const b = Board.fromRows(['.......B', '.RRR....']);
     toonAt(b, 0, 0, 'tick');

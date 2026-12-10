@@ -1,7 +1,7 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -485,7 +485,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
   else {
-    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon, finale: true });
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, toon, finale: true });
     game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   }
   hideOverlay();
@@ -846,7 +846,7 @@ function onGameEvents(events: GameEvent[]): void {
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           // (the Toon Blob bag and who's been met carry over too: they used to be dropped here, reshuffling the blobs)
-          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
@@ -924,18 +924,21 @@ let rushShown = '';
 function updateRushButton(inIntro: boolean): void {
   const g = game;
   const live = !!g && mode === 'solo' && g.rushEnabled && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
-  const state = !live ? 'hidden' : g!.rushing ? 'active' : g!.rushReady ? 'ready' : 'filling';
+  const state = !live ? 'hidden' : g!.rushing ? 'active' : g!.rushReady ? 'ready' : g!.rushCooldown > 0 ? 'recharging' : 'filling';
   if (state !== rushShown) {
     rushShown = state;
     rushBtn.classList.toggle('hidden', state === 'hidden');
     rushBtn.classList.toggle('ready', state === 'ready');
     rushBtn.classList.toggle('active', state === 'active');
-    rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : 'Sugar Rush meter');
+    rushBtn.classList.toggle('recharging', state === 'recharging');
+    rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : state === 'recharging' ? 'Sugar Rush recharging' : 'Sugar Rush meter');
   }
   if (!live) return;
-  const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : g!.rushMeter;
+  // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
+  const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;
   rushBtn.style.setProperty('--meter', meter.toFixed(3));
   if (g!.rushing) rushTime.textContent = String(Math.ceil(g!.rushFrames / FPS));
+  else if (state === 'recharging') rushTime.textContent = String(g!.rushCooldown);
 }
 
 app.ticker.add((ticker) => {

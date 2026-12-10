@@ -26,6 +26,7 @@ import {
   OVERTIME_HOVER_FRAMES,
   SPAWN_HOVER_FRAMES,
   HOVER_MIN_SHARE,
+  RUSH_COOLDOWN_DROPS,
   RUSH_FRAMES,
   RUSH_GRAVITY,
   RUSH_PER_CHAIN,
@@ -85,6 +86,8 @@ export type GameEvent =
   | { type: 'rushReady' }
   | { type: 'rushStart' }
   | { type: 'rushEnd' }
+  /** The meter finished recharging after a Rush and can fill again (Dizzy-Tick cutting it short says so on tickBoost instead). */
+  | { type: 'rushRecharged' }
   /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
   | { type: 'toonEarned'; kind: ToonKind }
   | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
@@ -95,7 +98,7 @@ export type GameEvent =
   /** Squish-O's slam is over: everything that dropped has landed (`cells`, where they landed; `rows`, the longest drop). */
   | { type: 'squishLand'; cells: Pos[]; rows: number }
   /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
-  | { type: 'tickBoost'; meter: number; seconds: number }
+  | { type: 'tickBoost'; meter: number; seconds: number; recharged: boolean }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -119,6 +122,8 @@ export interface GameOptions {
   rush?: boolean;
   /** Meter carried over from the previous level of the run, 0→1. */
   rushMeter?: number;
+  /** Drops left before the meter can fill again, carried over from the previous level of the run. */
+  rushCooldown?: number;
   /**
    * Solo, Level 5+: the Toon Blobs this level can earn, in order (null/omitted: none). Up to
    * TOON_PER_LEVEL; a repeat of the one before it is skipped, so the same blob never comes twice in a row.
@@ -196,6 +201,8 @@ export class Game {
   readonly rushEnabled: boolean;
   /** Sugar Rush meter, 0→1; full means a Rush is ready to use. */
   rushMeter = 0;
+  /** Drops left before the meter can fill again after a Rush (0 = it can fill). */
+  rushCooldown = 0;
   /** Frames left in the current Rush (0 = not rushing). */
   rushFrames = 0;
   /** The Toon Blobs this level can earn, in order (empty: none here). */
@@ -250,6 +257,7 @@ export class Game {
     this.rushEnabled = !!opts.rush;
     this.finale = !!opts.finale;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
+    this.rushCooldown = this.rushEnabled ? Math.max(0, Math.min(RUSH_COOLDOWN_DROPS, Math.round(opts.rushCooldown ?? 0))) : 0;
     const kinds: ToonKind[] = [];
     for (const k of opts.level >= TOON_MIN_LEVEL ? [opts.toon ?? []].flat() : []) {
       if (kinds.length < TOON_PER_LEVEL && k !== kinds[kinds.length - 1]) kinds.push(k);
@@ -317,7 +325,7 @@ export class Game {
   }
 
   private fillRush(amount: number): void {
-    if (!this.rushEnabled || this.rushing || this.rushMeter >= 1) return;
+    if (!this.rushEnabled || this.rushing || this.rushCooldown > 0 || this.rushMeter >= 1) return;
     this.rushMeter = Math.min(1, this.rushMeter + amount);
     if (this.rushMeter >= 1) this.emit({ type: 'rushReady' });
   }
@@ -383,6 +391,7 @@ export class Game {
       input = { ...input, cmds: input.cmds.filter((c) => c !== 'rush') };
     }
     if (this.rushFrames > 0 && this.phase !== 'won' && this.phase !== 'lost' && --this.rushFrames === 0) {
+      this.rushCooldown = RUSH_COOLDOWN_DROPS;
       this.version++;
       this.emit({ type: 'rushEnd' });
     }
@@ -539,6 +548,7 @@ export class Game {
       this.tickHover = Math.max(0, this.tickHover - 1);
     }
     this.emit({ type: 'lock', cells: halves.map(({ x, y }) => ({ x, y })) });
+    if (this.rushCooldown > 0 && !this.rushing && --this.rushCooldown === 0) this.emit({ type: 'rushRecharged' });
     if (this.piecesLocked % PIECES_PER_SPEEDUP === 0) {
       this.speedStep++;
       this.emit({ type: 'speedUp', step: this.speedStep });
@@ -649,7 +659,13 @@ export class Game {
     this.tickHover = TICK_HOVER_DROPS;
     let meter = 0;
     let seconds = 0;
+    let recharged = false;
     if (this.rushEnabled) {
+      // it cuts a recharge short: the meter can fill again right away
+      if (this.rushCooldown > 0 && !this.rushing) {
+        this.rushCooldown = 0;
+        recharged = true; // said by the tickBoost event (no separate rushRecharged)
+      }
       if (this.rushing) {
         const was = this.rushFrames;
         this.rushFrames = Math.min(RUSH_FRAMES, this.rushFrames + TICK_RUSH_FRAMES);
@@ -660,7 +676,7 @@ export class Game {
         meter = this.rushMeter - was;
       }
     }
-    this.emit({ type: 'tickBoost', meter, seconds });
+    this.emit({ type: 'tickBoost', meter, seconds, recharged });
   }
 
   private finishClear(): void {

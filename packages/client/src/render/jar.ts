@@ -764,13 +764,16 @@ export class JarView extends Container {
           break;
         case 'tickBoost':
           // shown once the alarm goes off, so it doesn't step on the catchphrase
-          if (e.meter > 0 || e.seconds > 0) {
-            const word = e.seconds > 0 ? `Rush +${Math.round(e.seconds)} s!` : 'Rush boost!';
+          if (e.meter > 0 || e.seconds > 0 || e.recharged) {
+            const word = e.seconds > 0 ? `Rush +${Math.round(e.seconds)} s!` : e.recharged ? 'Rush recharged!' : 'Rush boost!';
             this.later(FIRE_S + 0.25, () => this.fx.wordPopup(word, mid, VISIBLE_H * c * 0.22, c * 0.6, [0xff7ad9, 0xffffff, 0x9ff3e0], 1.4, 'rush'));
           }
           break;
         case 'rushEnd':
           this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
+          break;
+        case 'rushRecharged':
+          this.fx.wordPopup('Rush recharged', mid, VISIBLE_H * c * 0.3, c * 0.5, [0xff9fe0, 0xffffff], 1.1, 'rush');
           break;
         case 'speedUp':
           this.fx.wordPopup('Speed up!', mid, VISIBLE_H * c * 0.35, c * 0.75, [0x8fd3ff, 0xffffff]);
