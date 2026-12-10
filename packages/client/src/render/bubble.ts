@@ -107,6 +107,11 @@ export class SpeechBubble extends Container {
   private tagColor = 0xffffff;
   private life = 0;
   private max = 1;
+  /** Stepping aside from the falling Drop (eased), and how faded it is when it can't (0→1). */
+  private bx = NaN;
+  private dim = 0;
+  /** Seconds it has waited, faded, for a Drop to pass (its clock stops meanwhile, so the line isn't missed). */
+  private waited = 0;
 
   constructor() {
     super();
@@ -126,6 +131,9 @@ export class SpeechBubble extends Container {
     this.full = stage ? stage[1] : text;
     this.words.text = this.full;
     this.typeS = reducedMotion?.matches ? 0 : Math.max(0, opts.typeSeconds ?? 0);
+    this.bx = NaN;
+    this.dim = 0;
+    this.waited = 0;
     this.hasTag = !!opts.tag;
     this.tagText.text = opts.tag?.text ?? '';
     this.tagColor = opts.tag?.color ?? 0xffffff;
@@ -144,9 +152,16 @@ export class SpeechBubble extends Container {
    * pixels; `viewW` and `cell` keep it inside the jar and size the text. Above the speaker when there is
    * room, else below it, with the tail pointing at the speaker either way.
    */
-  update(dt: number, x: number, y: number, size: number, viewW: number, cell: number): void {
+  /**
+   * `lane`: during live play, the falling Drop's columns from the top of the jar down to where it will land
+   * (same coordinates as x/y). The bubble steps sideways out of it, or fades right down if there's no room,
+   * so it never hides the Drop or its landing spot.
+   */
+  update(dt: number, x: number, y: number, size: number, viewW: number, cell: number, lane: { x0: number; x1: number; y1: number } | null = null): void {
     if (!this.visible) return;
-    this.life -= dt;
+    // faded out of a falling Drop's way: hold the line (and its typing) until it's back, up to 4 s
+    if (this.dim > 0.5 && this.waited < 4) this.waited += dt;
+    else this.life -= dt;
     if (this.life <= 0) {
       this.hush();
       return;
@@ -156,26 +171,60 @@ export class SpeechBubble extends Container {
     const fs = Math.max(15, Math.round(cell * 0.5));
     const st = this.words.style;
     if (st.fontSize !== fs) st.fontSize = fs;
-    const wrap = Math.max(cell * 3.4, Math.min(viewW - cell * 0.5, cell * 6.2));
-    if (st.wordWrapWidth !== wrap) st.wordWrapWidth = wrap;
-    // measure the whole line (so the bubble doesn't grow as it types), then show the words said so far
-    this.words.text = this.full;
     const padX = fs * 0.6;
     const padY = fs * 0.42;
-    const w = this.words.width + padX * 2;
-    const h = this.words.height + padY * 2;
+    const tail = fs * 0.55;
+    const gap = cell * 0.08;
+    const tagH = this.hasTag ? fs * 1.05 : 0;
+    // measure the whole line (so the bubble doesn't grow as it types) at a given wrap width
+    const lay = (wrap: number) => {
+      if (st.wordWrapWidth !== wrap) st.wordWrapWidth = wrap;
+      this.words.text = this.full;
+      const w = this.words.width + padX * 2;
+      const h = this.words.height + padY * 2;
+      const above = y - gap - tail - h - tagH * 0.6 >= -cell * 0.2;
+      return { w, h, above, by: above ? y - gap - tail - h : y + size + gap + tail };
+    };
+    let L = lay(Math.max(cell * 3.4, Math.min(viewW - cell * 0.5, cell * 6.2)));
+    const centred = (w: number) => Math.min(Math.max(x - w / 2, 2), Math.max(2, viewW - w - 2));
+    let target = centred(L.w);
+    let dim = 0;
+    const lw0 = Math.max(2.5, fs * 0.17);
+    // live play: keep out of the falling Drop's lane. Step to whichever side is nearer; if the bubble is too
+    // wide for either side, re-wrap it narrower to fit the roomier side; if even that won't do, fade right down.
+    if (lane && L.by - (this.hasTag ? fs * 1.2 : 0) < lane.y1 && L.by + L.h + tail + lw0 > 0) {
+      const m = cell * 0.12; // a little air between the bubble and the lane
+      const hits = (l: number, w: number) => l < lane.x1 + m && l + w > lane.x0 - m;
+      if (hits(target, L.w)) {
+        const roomL = lane.x0 - m - 2;
+        const roomR = viewW - 2 - (lane.x1 + m);
+        const leftOf = (w: number) => lane.x0 - m - w;
+        const canL = L.w <= roomL;
+        const canR = L.w <= roomR;
+        if (canL && (!canR || target - leftOf(L.w) <= lane.x1 + m - target)) target = leftOf(L.w);
+        else if (canR) target = lane.x1 + m;
+        else {
+          const room = Math.max(roomL, roomR);
+          const N = room - padX * 2 >= cell * 2.2 ? lay(room - padX * 2) : null;
+          if (N && N.w <= room) {
+            L = N;
+            target = roomL >= roomR ? leftOf(N.w) : lane.x1 + m;
+          } else {
+            L = lay(Math.max(cell * 3.4, Math.min(viewW - cell * 0.5, cell * 6.2)));
+            dim = 1;
+          }
+        }
+      }
+    }
+    const { w, h, above, by } = L;
     if (this.typeS > 0 && age < this.typeS) {
       // whole words, one after another (word wrap is the same for the start of a line, so nothing moves)
       const ws = this.full.split(' ');
       this.words.text = ws.slice(0, Math.min(ws.length, 1 + Math.floor((ws.length * age) / this.typeS))).join(' ');
     }
-    const tail = fs * 0.55;
-    const gap = cell * 0.08;
-    const tagH = this.hasTag ? fs * 1.05 : 0;
-    const above = y - gap - tail - h - tagH * 0.6 >= -cell * 0.2;
-    void tagH;
-    const by = above ? y - gap - tail - h : y + size + gap + tail;
-    const bx = Math.min(Math.max(x - w / 2, 2), Math.max(2, viewW - w - 2));
+    this.bx = Number.isNaN(this.bx) ? target : this.bx + (target - this.bx) * Math.min(1, dt * 10);
+    this.dim += (dim - this.dim) * Math.min(1, dt * 8);
+    const bx = this.bx;
     const tx = Math.min(Math.max(x, bx + fs * 0.9), bx + w - fs * 0.9);
     const lw = Math.max(2.5, fs * 0.17);
 
@@ -213,9 +262,9 @@ export class SpeechBubble extends Container {
     const k = still || age >= POP_S ? 1 : easeOutBack(age / POP_S);
     this.pivot.set(tx, tip);
     this.position.set(tx, tip);
-    this.scale.set(k);
+    this.scale.set(k * (1 - 0.1 * this.dim));
     this.rotation = still ? 0 : Math.sin(age * 9) * 0.035 * Math.max(0, 1 - age / 0.6);
-    this.alpha = Math.min(1, this.life / FADE_S, still ? age / POP_S + 0.2 : 1);
+    this.alpha = Math.min(1, this.life / FADE_S, still ? age / POP_S + 0.2 : 1) * (1 - 0.8 * this.dim);
   }
 }
 

@@ -1729,7 +1729,15 @@ export class JarView extends Container {
     this.renderToon(g, game, t, dt, dropCenter);
     this.renderFinale(game, finAge, t);
     const b = this.bubbleAt;
-    this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c);
+    // while a Drop is falling, the bubble keeps out of its lane (from the top down to where it will land)
+    let lane: { x0: number; x1: number; y1: number } | null = null;
+    const land = game.phase === 'falling' ? game.ghost : null;
+    if (land) {
+      const xs = dropCells(land).map((p) => p.x);
+      const low = Math.min(...dropCells(land).map((p) => p.y));
+      lane = { x0: this.px(Math.min(...xs)) * this.stretch, x1: this.px(Math.max(...xs) + 1) * this.stretch, y1: this.py(low) + c };
+    }
+    this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c, lane);
     this.renderTickPill(game, t);
 
     if (inIntro && appeared > this.plipped) {

@@ -253,14 +253,15 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 #dropbtn {
   position: absolute;
   z-index: 3;
+  padding: 0;
+  display: grid;
+  place-items: center;
   border-radius: 50%;
-  border: 2px solid color-mix(in srgb, var(--accent, #9fd3ff) 70%, transparent);
-  background: rgb(10 14 30 / 0.35);
+  border: 2px solid color-mix(in srgb, var(--accent, #9fd3ff) 45%, transparent);
+  background: rgb(10 14 30 / 0.3);
   color: rgb(255 255 255 / 0.85);
-  font-size: 26px;
-  font-weight: 800;
   line-height: 1;
-  opacity: 0.7;
+  opacity: 0.8;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -276,15 +277,31 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   transform: scale(0.8);
 }
 
-/* hold-to-drop: a ring fills round the edge (--fill 0→1, set from main.ts) */
+/* since 1.45 a glossy jelly droplet with a chevron: it squishes down as you hold (--fill 0→1, set from main.ts) */
+#dropbtn .drop-ico {
+  width: 68%;
+  height: 68%;
+  overflow: visible;
+  transform: translateY(calc(var(--fill, 0) * 2px)) scale(calc(1 + var(--fill, 0) * 0.12), calc(1 - var(--fill, 0) * 0.16));
+  transform-origin: 50% 85%;
+}
+#dropbtn .drop-ico .body { fill: #7cc4ff; stroke: #0b1020; stroke-width: 2; }
+#dropbtn .drop-ico .shine { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; opacity: 0.7; }
+#dropbtn .drop-ico .chev { fill: none; stroke: #0b1020; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+#dropbtn.fired .drop-ico { animation: drophop 320ms ease-out; }
+@keyframes drophop { 0% { transform: scale(1.18, 0.8) translateY(3px); } 45% { transform: scale(0.92, 1.1) translateY(-4px); } 100% { transform: none; } }
+
+/* hold-to-drop: a candy-striped ring fills round the edge */
 #dropbtn::before {
   content: '';
   position: absolute;
   inset: -5px;
   border-radius: 50%;
-  background: conic-gradient(#fff calc(var(--fill, 0) * 1turn), transparent 0);
-  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  background: repeating-conic-gradient(#fff 0 9deg, #7cc4ff 9deg 18deg);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)), conic-gradient(#000 calc(var(--fill, 0) * 1turn), transparent 0);
+  mask-composite: intersect;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)), conic-gradient(#000 calc(var(--fill, 0) * 1turn), transparent 0);
+  -webkit-mask-composite: source-in;
   pointer-events: none;
 }
 
@@ -301,44 +318,58 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   100% { transform: scale(1); box-shadow: 0 0 0 14px rgb(255 255 255 / 0); }
 }
 
-/* Sugar Rush meter (solo): tucked into the jar's top-left corner, out of the stack's way.
-   --meter 0→1: how full (or, during a Rush, how much time is left). */
+/* Sugar Rush meter (solo), since 1.45 "Lolli": a swirl lollipop with a face, tucked into the jar's top-left corner.
+   --meter 0→1: how full (or, during a Rush, the time left; while recharging, how far along). States: filling (no
+   class), .ready, .active (Rush running), .recharging. */
 #rushbtn {
   position: absolute;
   z-index: 3;
   padding: 0;
-  border-radius: 50%;
-  border: 2px solid rgb(255 122 217 / 0.6);
-  background: rgb(10 14 30 / 0.2);
+  border: 0;
+  background: none;
   color: #fff;
-  opacity: 0.55; /* see-through while filling: it sits over the top-left cell */
+  opacity: 0.8;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  backdrop-filter: blur(2px);
-  transition: opacity 160ms, transform 120ms, border-color 160ms;
+  transition: opacity 160ms, transform 120ms;
 }
 #rushbtn.hidden { opacity: 0; pointer-events: none; transform: scale(0.8); }
-/* a 6px larger touch target than the drawn circle */
+/* a 6px larger touch target than the drawn lollipop */
 #rushbtn::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
-#rushbtn .rush-fill {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: linear-gradient(to top, #ff7ad9 calc(var(--meter, 0) * 100%), transparent 0);
-  opacity: 0.75;
-  transition: background 200ms;
+#rushbtn .lolli { position: absolute; inset: 0; transform-origin: 50% 95%; }
+#rushbtn .stick {
+  position: absolute; left: 50%; top: 62%; width: 9%; height: 42%;
+  transform: translateX(-50%); border-radius: 99px; background: #f3e9d2; box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.18);
 }
-#rushbtn .rush-icon {
-  position: relative;
-  width: 62%;
-  height: 62%;
-  fill: #fff;
-  stroke: none;
-  opacity: 0.55;
+#rushbtn .candy { position: absolute; left: 12%; top: 0; width: 76%; height: 76%; }
+#rushbtn .spin { position: absolute; inset: 0; border-radius: 50%; background: rgb(255 122 217 / 0.2); border: 2px solid #fff; box-shadow: 0 2px 0 rgb(0 0 0 / 0.3); overflow: hidden; }
+/* candy stripes, filled in round the swirl like a clock hand */
+#rushbtn .disc {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(45deg, #ff7ad9 0 5px, #fff 5px 9px);
+  -webkit-mask: conic-gradient(#000 calc(var(--meter, 0) * 1turn), transparent 0);
+  mask: conic-gradient(#000 calc(var(--meter, 0) * 1turn), transparent 0);
 }
-#rushbtn .rush-icon .swirl { fill: none; stroke: #ff7ad9; stroke-width: 2; stroke-linecap: round; }
+#rushbtn svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#rushbtn .swirl path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; opacity: 0.55; }
+#rushbtn .face { fill: #0b1020; }
+#rushbtn .face .ln { fill: none; stroke: #0b1020; stroke-width: 1.7; stroke-linecap: round; }
+#rushbtn .face g { display: none; }
+#rushbtn .face .f-calm { display: inline; }
+#rushbtn.ready .face .f-calm, #rushbtn.active .face .f-calm, #rushbtn.recharging .face .f-calm { display: none; }
+#rushbtn.ready .face .f-grin, #rushbtn.active .face .f-wild, #rushbtn.recharging .face .f-sleep { display: inline; }
+#rushbtn .sparks i {
+  position: absolute; width: 9px; height: 9px; opacity: 0;
+  background: #ffe27a; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+#rushbtn .sparks i:nth-child(1) { left: -8%; top: 2%; }
+#rushbtn .sparks i:nth-child(2) { right: -10%; top: 12%; background: #fff; animation-delay: 0.3s !important; }
+#rushbtn .sparks i:nth-child(3) { right: -4%; top: 58%; animation-delay: 0.6s !important; }
+#rushbtn .sparks i:nth-child(4) { left: -10%; top: 52%; background: #fff; animation-delay: 0.9s !important; }
+#rushbtn .zz { position: absolute; right: -14%; top: -12%; font-weight: 900; font-size: 11px; color: #cfd5f2; opacity: 0; }
+#rushbtn .zz i { font-style: normal; font-size: 8px; margin-left: 2px; vertical-align: 6px; }
 #rushbtn .rush-tag,
 #rushbtn .rush-time {
   position: absolute;
@@ -360,43 +391,39 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
   opacity: 0;
   transition: opacity 160ms;
 }
-#rushbtn .rush-time { bottom: 4px; font-size: 11px; opacity: 0; }
-/* full: it glows, bounces and says so */
-#rushbtn.ready { opacity: 1; border-color: #fff; animation: rushready 1.8s ease-in-out infinite, rushglow 1.8s ease-in-out infinite; }
-#rushbtn.ready .rush-fill { opacity: 0.9; }
-#rushbtn.ready .rush-icon { opacity: 1; }
+/* the seconds (Rush) or Drops (recharging) left, on the stick */
+#rushbtn .rush-time { top: 78%; font-size: 12px; color: #fff; text-shadow: 0 0 2px #0b1020, 0 1px 2px #0b1020; opacity: 0; }
+
+/* full: it grins, wobbles on its stick, sparkles and says so */
+#rushbtn.ready { opacity: 1; }
+#rushbtn.ready .lolli { animation: lolliwobble 0.9s ease-in-out infinite; }
+#rushbtn.ready .spin { box-shadow: 0 0 10px 3px rgb(255 122 217 / 0.7), 0 2px 0 rgb(0 0 0 / 0.3); }
+#rushbtn.ready .sparks i { animation: lollispark 1.2s ease-out infinite; }
+#rushbtn.ready .rush-tag { opacity: 1; }
+/* during a Rush: the candy spins like mad, it can't sit still, and counts down on its stick */
+#rushbtn.active { opacity: 1; }
+#rushbtn.active .spin { animation: lollispin 0.6s linear infinite; }
+#rushbtn.active .lolli { animation: lollijitter 0.22s linear infinite; }
+#rushbtn.active .sparks i { animation: lollispark 0.8s ease-out infinite; }
+#rushbtn.active .rush-time { opacity: 1; }
+/* after a Rush: grey and dozing while the colour creeps back */
+#rushbtn.recharging .spin { filter: grayscale(1) brightness(0.8); border-color: rgb(191 200 230 / 0.7); }
+#rushbtn.recharging .stick { filter: grayscale(1) brightness(0.8); }
+#rushbtn.recharging .rush-time { opacity: 0.9; font-size: 11px; }
+#rushbtn.recharging .zz { animation: lollisnore 2.2s ease-out infinite; }
 /* Jellies or a Drop underneath: see through it (still tappable) */
 #rushbtn.under:not(.hidden) { opacity: 0.3; }
 #rushbtn.ready.under:not(.hidden) { opacity: 0.6; }
 #dropbtn.under:not(.hidden) { opacity: 0.3; }
-#rushbtn.ready .rush-tag { opacity: 1; }
-@keyframes rushready {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 6px 2px rgb(255 122 217 / 0.55), 0 0 0 0 rgb(255 122 217 / 0.8); }
-  50% { transform: scale(1.08); box-shadow: 0 0 18px 6px rgb(255 122 217 / 0.75), 0 0 0 12px rgb(255 122 217 / 0); }
+@keyframes lolliwobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg) scale(1.05); } }
+@keyframes lollijitter { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(1px, -2px) rotate(3deg); } 50% { transform: translate(-1px, 0) rotate(-3deg); } 75% { transform: translate(1px, -2px) rotate(2deg); } 100% { transform: translate(0, 0) rotate(0); } }
+@keyframes lollispin { to { transform: rotate(1turn); } }
+@keyframes lollispark { 0% { opacity: 0; transform: scale(0.2) rotate(0); } 40% { opacity: 1; transform: scale(1) rotate(45deg); } 100% { opacity: 0; transform: scale(0.3) rotate(90deg); } }
+@keyframes lollisnore { 0% { opacity: 0; transform: translate(0, 0) scale(0.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -12px) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) {
+  #rushbtn .lolli, #rushbtn .spin, #rushbtn .sparks i, #rushbtn .zz { animation: none !important; }
+  #rushbtn.ready .sparks i { opacity: 1; }
 }
-/* ready: a soft pink halo that breathes with the pulse */
-@keyframes rushglow {
-  0%, 100% { filter: drop-shadow(0 0 3px rgb(255 160 230 / 0.6)); }
-  50% { filter: drop-shadow(0 0 9px rgb(255 160 230 / 0.95)); }
-}
-/* during a Rush: candy stripes, draining with the time left */
-#rushbtn.active { opacity: 1; border-color: #fff; }
-#rushbtn.active .rush-fill {
-  opacity: 1;
-  background:
-    linear-gradient(to top, transparent calc(var(--meter, 0) * 100%), rgb(10 14 30 / 0.55) 0),
-    repeating-linear-gradient(45deg, #ff7ad9 0 6px, #fff 6px 12px);
-  background-size: 100% 100%, 34px 34px;
-  animation: rushstripes 0.6s linear infinite;
-}
-#rushbtn.active .rush-icon { opacity: 0; }
-#rushbtn.active .rush-time { opacity: 1; bottom: 50%; transform: translate(-50%, 50%); font-size: 15px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
-@keyframes rushstripes { to { background-position: 0 0, 34px 0; } }
-/* after a Rush: recharging, greyed out, a grey fill creeping up and the Drops left in the middle */
-#rushbtn.recharging { border-color: rgb(191 200 230 / 0.45); }
-#rushbtn.recharging .rush-fill { background: linear-gradient(to top, rgb(191 200 230 / 0.45) calc(var(--meter, 0) * 100%), transparent 0); }
-#rushbtn.recharging .rush-icon { opacity: 0.25; }
-#rushbtn.recharging .rush-time { opacity: 0.9; bottom: 50%; transform: translate(-50%, 50%); font-size: 13px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
 
 /* "Buttons" setting: an on-screen controller under the jar, laid out like a game pad: a cross d-pad
    on the left, rotate buttons and Drop on the right. Off (the default), the row is gone and the jar
