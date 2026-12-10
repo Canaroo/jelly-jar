@@ -81,6 +81,36 @@ export const STAGES: Record<string, Stage> = {
     autoDrop: true,
   },
 
+  // the last Jelly on the board, two Red halves beside it: the Drop's Red makes 4 and it takes its final bow
+  finale: {
+    label: 'Final bow',
+    board: () => {
+      const b = new Board();
+      half(b, 0, 0, R);
+      half(b, 1, 0, R);
+      jelly(b, 2, 0, R);
+      return b;
+    },
+    active: { x: 3, y: 12, rot: 0, a: R, b: Y },
+    autoDrop: true,
+  },
+
+  // one Jelly pops on its own, the rest stay: to watch a single ghost leave
+  onePop: {
+    label: 'One ghost',
+    board: () => {
+      const b = new Board();
+      half(b, 0, 0, R);
+      half(b, 1, 0, R);
+      jelly(b, 2, 0, R);
+      jelly(b, 6, 0, B);
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 3, y: 12, rot: 0, a: R, b: Y },
+    autoDrop: true,
+  },
+
   chain2: {
     label: '2-chain',
     board: () => {

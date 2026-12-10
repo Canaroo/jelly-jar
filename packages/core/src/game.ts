@@ -1,6 +1,7 @@
 import { Board } from './board';
 import {
   CLEAR_FRAMES,
+  FINALE_FRAMES,
   DANGER_ROW,
   FALL_FRAMES,
   FPS,
@@ -73,7 +74,7 @@ export type GameEvent =
   | { type: 'rotate'; quick: boolean }
   | { type: 'hardDrop'; rows: number }
   | { type: 'lock'; cells: Pos[] }
-  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number }
+  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number; finale?: boolean }
   | { type: 'pop'; cells: PoppedCell[] }
   | { type: 'fall' }
   | { type: 'settled' }
@@ -123,6 +124,8 @@ export interface GameOptions {
    * TOON_PER_LEVEL; a repeat of the one before it is skipped, so the same blob never comes twice in a row.
    */
   toon?: ToonKind | readonly ToonKind[] | null;
+  /** Solo: the pop that clears the last Jellies is a slow final bow (FINALE_FRAMES). Off in versus, where every frame counts. */
+  finale?: boolean;
 }
 
 /** Bumped when the saved shape changes; an older save is dropped instead of loaded wrongly. */
@@ -220,6 +223,10 @@ export class Game {
   squishRows = 0;
   private timer = 1;
   private clearTotal = CLEAR_FRAMES;
+  /** Slow final bows on (see GameOptions.finale). */
+  finale = false;
+  /** The clear running now is the final bow: it pops the last Jellies. */
+  finaleNow = false;
   private gravityAcc = 0;
   /** Frames the current Drop still hovers at the top before gravity starts. */
   hoverTimer = 0;
@@ -241,6 +248,7 @@ export class Game {
     this.jellies = this.board.countJellies();
     this.startJellies = this.jellies;
     this.rushEnabled = !!opts.rush;
+    this.finale = !!opts.finale;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
     const kinds: ToonKind[] = [];
     for (const k of opts.level >= TOON_MIN_LEVEL ? [opts.toon ?? []].flat() : []) {
@@ -582,9 +590,10 @@ export class Game {
       this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
       this.clearingCells = m.cells;
       this.phase = 'clearing';
-      this.timer = this.clearTotal = CLEAR_FRAMES;
+      this.finaleNow = this.finale && jellies >= this.jellies;
+      this.timer = this.clearTotal = this.finaleNow ? FINALE_FRAMES : CLEAR_FRAMES;
       this.version++;
-      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies });
+      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, ...(this.finaleNow ? { finale: true } : {}) });
       return;
     }
     if (this.fireToon()) return;

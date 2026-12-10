@@ -22,6 +22,8 @@ export const SPAWN_HOVER_FRAMES = { low: 40, med: 36, hi: 24 } as const; // ≈ 
 export const HOVER_MIN_SHARE = 0.5;
 export const OVERTIME_HOVER_FRAMES = 12; // versus overtime: 0.2 s, so close matches still end
 export const CLEAR_FRAMES = 13; // ~220 ms pop
+/** The last Jelly's final bow (solo, 1.41+): the pop that clears the jar takes this long instead (1.6 s). */
+export const FINALE_FRAMES = 96;
 export const FALL_FRAMES = 3; // 50 ms per cell = 20 cells/sec cascade fall
 export const QUICK_TURN_FRAMES = 15; // 250 ms double-tap window for the 180° swap
 export const INPUT_BUFFER_FRAMES = 8; // ~133 ms: inputs pressed during clears/spawn carry into the next Drop

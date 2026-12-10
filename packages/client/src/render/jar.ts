@@ -1,7 +1,8 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { SpeechBubble, TOON_ARRIVAL, pickLine } from './bubble';
-import { TOON_TINT, drawParachute, drawToon } from './toon';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { SpeechBubble, TOON_ARRIVAL, pickLastWords, pickLine } from './bubble';
+import type { GhostStyle } from './fx';
+import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
@@ -46,6 +47,11 @@ const DANGER = 0xff2a55;
 /** A Toon Blob's show, in seconds: the whole build-up before the blast, and its opening startled crouch. */
 const FIRE_S = TOON_FIRE_FRAMES / FPS;
 const CROUCH_S = 0.35;
+/** The blob says its catchphrase first, standing in its spotlight, before its act starts (1.41). */
+const TALK_S = 0.5;
+/** Seconds without moving or turning the Drop before the Jellies get bored. */
+const IDLE_S = 5;
+const GUM = 0xff8fd0;
 /** Portrait top strip, in cells: height, gap above the jar (room for garbage droplets), Next box width. */
 const BAR_H = 2.0;
 const BAR_GAP = 0.85;
@@ -108,6 +114,13 @@ export class JarView extends Container {
   private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
   /** The blob just went off here: everyone stares in awe as the shockwave rolls through (or, per blob, its own aftermath). */
   private toonAwe: { at: number; x: number; y: number; kind: ToonKind } | null = null;
+  /** The last Jelly's final bow (1.41): where it stands, when it started, and when it popped (-1: not yet). */
+  private finale: { at: number; x: number; y: number; color: Color; popAt: number } | null = null;
+  private readonly finaleG = new Graphics();
+  /** Ghosts that pop together hold hands: each pop of 2+ Jellies gets its own group id. */
+  private ghostGroup = 0;
+  /** The last Jelly says its last words (for its voice). */
+  onLastWords?: (color: Color, text: string, seconds: number) => void;
   /** Dizzy-Tick: the pocket-watch pill above the jar mouth (×3, ×2, ×1 hovering Drops left). */
   private readonly tickPill = new Container();
   private readonly tickPillBg = new Graphics();
@@ -133,7 +146,10 @@ export class JarView extends Container {
   /** Called as each Jelly pops into existence during the level intro. */
   onPlip?: (index: number, total: number) => void;
   /** A Toon Blob says a line in its bubble (the sound babbles along): its kind, the text, and how long it may talk (s). */
-  onToonSay?: (kind: ToonKind, text: string, seconds: number) => void;
+  /** A blob talks; returns how long its babble lasts (0 when sound is off), to type the bubble in step. */
+  onToonSay?: (kind: ToonKind, text: string, seconds: number) => number;
+  /** Is this the blob's first appearance in the run? (It then wears a name tag saying what it does.) */
+  firstMeet?: (kind: ToonKind) => boolean;
   /** The falling Drop just touched down (for a splat sound). */
   onLand?: () => void;
 
@@ -202,6 +218,16 @@ export class JarView extends Container {
   private wasDangerR = false;
   private reliefAt = -9;
   private rushSparkAt = 0;
+  /** Bored Jellies: nobody has moved or turned the Drop since then. Acts that already made their sound are in idleDone. */
+  private idlePiece: { x: number; y: number; rot: number } | null = null;
+  private idleSince = 0;
+  private idleDone = new Set<string>();
+  /** Where the Jellies are this frame (Sugar Rush sparkles fly off them). */
+  private zoomSpots: { x: number; y: number }[] = [];
+  /** A Jelly says "hi!" in the level's roll call. */
+  onHi?: (color: number) => void;
+  /** A bored Jelly yawned, popped its gum or played peekaboo. */
+  onBored?: (act: 'yawn' | 'gum' | 'peek', color: number) => void;
   private rushWarned = false;
   private spotG = new Graphics();
   /** Glow behind the last Jelly of the level. */
@@ -222,7 +248,7 @@ export class JarView extends Container {
 
   constructor() {
     super();
-    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
+    this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.finaleG, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
     this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
     this.tickPillText.anchor.set(0, 0.5);
@@ -318,6 +344,7 @@ export class JarView extends Container {
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
     this.bubble.hush();
+    this.finale = null;
     this.squash.clear();
     this.shine.clear();
     this.ripple.clear();
@@ -335,6 +362,9 @@ export class JarView extends Container {
     this.trio.reset(game);
     this.introDelay.clear();
     this.plipped = 0;
+    this.idleSince = this.now;
+    this.idlePiece = null;
+    this.idleDone.clear();
     this.firstHeld = intro;
     this.firstFlyAt = -99;
     if (!intro) {
@@ -351,6 +381,22 @@ export class JarView extends Container {
     }
     const step = Math.min(0.045, 1.1 / Math.max(1, keys.length)) / T.introSpeed;
     keys.forEach((k, i) => this.introDelay.set(k, 0.35 / T.introSpeed + i * step));
+    // roll call: every Jelly waves as it pops in, and a few of them (spread through the line-up) say "hi!"
+    const his = Math.min(5, keys.length);
+    let hiAt = -1;
+    for (let j = 0; j < his; j++) {
+      const k = keys[Math.floor(((j + 0.5) * keys.length) / his)];
+      const cell = game.board.cells[k];
+      if (!cell) continue;
+      hiAt = Math.max(hiAt + 0.24, this.introDelay.get(k)! + 0.2);
+      const x = k % W;
+      const y = Math.floor(k / W);
+      this.later(hiAt, () => {
+        const c2 = this.cell;
+        this.fx.popup('hi!', this.px(x) + c2 / 2, this.py(y) - c2 * 0.05, mix(PALETTE[cell.color], 0xffffff, 0.45), c2 * 0.42);
+        this.onHi?.(cell.color);
+      });
+    }
     this.introCount = keys.length;
     this.introStart = this.now;
     const popDone = Math.max(minHold, 0.35 / T.introSpeed + keys.length * step + 0.25);
@@ -389,6 +435,27 @@ export class JarView extends Container {
         if (d > 3.2) continue;
         this.ripple.set(k, { at: this.now + d * 0.05, amp: amp * (1 - d / 3.6) });
       }
+  }
+
+  /** A bored Jelly's bubble-gum bubble (unit space, over its face): it swells, wobbles and pops into a splat. */
+  private drawGum(g: Graphics, c: number, age: number): void {
+    const cx = c * 0.5;
+    if (age < 1.5) {
+      const k = (age / 1.5) ** 1.6;
+      const r = c * (0.05 + 0.38 * k) * (1 + Math.sin(age * 19) * 0.03 * k);
+      const cy = c * 0.7 + r * 0.45;
+      g.circle(cx, cy, r).fill({ color: GUM, alpha: 0.88 }).stroke({ width: c * 0.02, color: mix(GUM, INK, 0.25), alpha: 0.8 });
+      g.ellipse(cx - r * 0.38, cy - r * 0.4, r * 0.22, r * 0.13).fill({ color: 0xffffff, alpha: 0.7 });
+    } else if (age < 1.8) {
+      // splat: pink bits fly out and fade
+      const a = (age - 1.5) / 0.3;
+      for (let i = 0; i < 7; i++) {
+        const ang = (i / 7) * Math.PI * 2 + 0.4;
+        const d = c * (0.2 + a * 0.25);
+        g.circle(cx + Math.cos(ang) * d, c * 0.72 + Math.sin(ang) * d * 0.8, c * 0.05 * (1 - a * 0.6)).fill({ color: GUM, alpha: 1 - a });
+      }
+      g.ellipse(cx, c * 0.72, c * 0.14 * (1 - a * 0.5), c * 0.06).fill({ color: GUM, alpha: 0.8 * (1 - a) });
+    }
   }
 
   /** Run `fn` `seconds` from now (render time). */
@@ -509,6 +576,18 @@ export class JarView extends Container {
           }
           break;
         case 'clear': {
+          if (e.finale) {
+            // the last Jelly's final bow: a spotlight, its last words, a slow trembling swell, then the pop
+            const last = e.cells.find((p) => game.board.get(p.x, p.y)?.kind === 'jelly') ?? e.cells[0];
+            this.finale = { at: this.now, x: last.x, y: last.y, color: game.board.get(last.x, last.y)?.color ?? 0, popAt: -1 };
+            const words = pickLastWords();
+            const color = this.finale.color;
+            this.later(0.3, () => {
+              this.bubble.say(words, 1.1);
+              this.onLastWords?.(color, words, 0.8);
+            });
+            break;
+          }
           const ch = e.chain;
           const big = Math.min(ch, 5);
           this.chainNow = ch;
@@ -544,6 +623,27 @@ export class JarView extends Container {
           const hit = new Set<Color>();
           let sx = 0;
           let sy = 0;
+          // the final bow's pop: a much bigger burst, and its ghost takes a bow of its own
+          const bow = this.finale && this.finale.popAt < 0 ? this.finale : null;
+          if (bow) {
+            bow.popAt = this.now;
+            const bx = this.px(bow.x) + c / 2;
+            const by = this.py(bow.y) + c / 2;
+            this.fx.burstConfetti(bx, by, 60, [PALETTE[bow.color], 0xffffff, 0xffd34d, 0xff7ad9, 0x7cf0ff], 1.6);
+            this.later(0.12, () => this.fx.burstConfetti(bx, by, 36, [PALETTE[bow.color], 0xffffff, 0xffd34d], 1.25));
+            for (let i = 0; i < 3; i++) this.later(i * 0.1, () => this.fx.ring(bx, by, i % 2 ? 0xffd34d : 0xffffff, c * 0.3, c * (3 + i * 1.5), c * 0.16, 0.6));
+            this.fx.flash(0xfff3c4, 0.4, 0.35);
+            this.kick(7, 12);
+          }
+          const jellyCells = e.cells.filter((p) => p.kind === 'jelly');
+          const group = jellyCells.length >= 2 && !bow ? ++this.ghostGroup : 0;
+          const groupSeed = Math.random() * 6;
+          // ghosts that popped together line up side by side (left to right as they were), centred where they popped
+          const lineup = [...jellyCells].sort((a, b) => a.x - b.x || b.y - a.y);
+          const gap = c * 0.85;
+          const midX = lineup.reduce((s, p) => s + this.px(p.x), 0) / Math.max(1, lineup.length) + c / 2;
+          const lineX0 = Math.min(Math.max(midX - ((lineup.length - 1) * gap) / 2, c * 0.5), W * c - c * 0.5 - (lineup.length - 1) * gap);
+          const lineY = Math.min(...lineup.map((p) => this.py(p.y))) + c / 2;
           for (const p of e.cells) {
             const cx = this.px(p.x) + c / 2;
             const cy = this.py(p.y) + c / 2;
@@ -586,7 +686,12 @@ export class JarView extends Container {
             this.tintColor = col;
             if (p.kind === 'jelly') {
               hit.add(p.color);
-              this.fx.ghost(cx, cy, col);
+              // now and then a ghost leaves in style; ghosts that popped together hold hands (and sway in step)
+              const roll = Math.random();
+              const forced = import.meta.env.DEV ? (window as unknown as { __ghostStyle?: GhostStyle }).__ghostStyle : undefined; // dev previews
+              const style: GhostStyle = bow && p.x === bow.x && p.y === bow.y ? 'finale' : group ? 'plain' : (forced ?? (roll < 0.1 ? 'halo' : roll < 0.2 ? 'hat' : roll < 0.3 ? 'bonk' : 'plain'));
+              const slot = lineup.findIndex((q) => q.x === p.x && q.y === p.y);
+              this.fx.ghost(cx, cy, col, style, group, group ? groupSeed : undefined, group ? { x: lineX0 + slot * gap, y: lineY, slot } : undefined);
             }
             sx += p.x;
             sy += p.y;
@@ -631,16 +736,22 @@ export class JarView extends Container {
           this.toonLandAt = -9;
           this.toonVis = { x: e.x, y: VISIBLE_H - 0.75, kind: e.kind };
           this.bubbleAt = { x: this.px(e.x) + c / 2, y: this.py(VISIBLE_H - 0.75), h: c };
-          this.bubble.say(TOON_ARRIVAL[e.kind], 1.9);
-          this.onToonSay?.(e.kind, TOON_ARRIVAL[e.kind], 1.2);
+          {
+            // the jar holds while it says its line (typed out in step with its babble), then it parachutes down
+            const said = this.onToonSay?.(e.kind, TOON_ARRIVAL[e.kind], 1.5) || TOON_ARRIVAL[e.kind].length * 0.05;
+            const tag = this.firstMeet?.(e.kind) ? { text: `${TOON_NAME[e.kind]} · ${TOON_DOES[e.kind]}`, color: TOON_TINT[e.kind] } : undefined;
+            this.bubble.say(TOON_ARRIVAL[e.kind], tag ? 3.2 : 2.6, { typeSeconds: said * 0.9, tag });
+          }
           break;
         case 'toonFire':
           this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells, repainted: e.repainted };
           this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
           // its catchphrase, in a bubble by its head: up for the build-up, gone before the bang
           const line = pickLine(e.kind);
-          this.bubble.say(line, Math.min(1.3, FIRE_S - 0.3));
-          this.onToonSay?.(e.kind, line, 0.75); // done talking before the Jellies start to eep
+          {
+            const said = this.onToonSay?.(e.kind, line, 1.05) || line.length * 0.045; // done talking before the Jellies start to eep
+            this.bubble.say(line, Math.min(1.8, FIRE_S - 0.3), { typeSeconds: said * 0.9 });
+          }
           break;
         case 'tickBoost':
           // shown once the alarm goes off, so it doesn't step on the catchphrase
@@ -715,8 +826,9 @@ export class JarView extends Container {
     const falling = v.y > target + 0.02 || game.toonDropping;
     // the show: a startled crouch, then the blob's own build-up, then its power reaches out just before it goes
     const showAge = this.toonFire && game.phase === 'clearing' ? t - this.toonFire.at : -1;
-    const crouch = showAge >= 0 && showAge < CROUCH_S ? Math.sin((showAge / CROUCH_S) * Math.PI) : 0;
-    const fire = showAge >= 0 ? Math.max(0.001, Math.min(1, (showAge - CROUCH_S) / (FIRE_S - CROUCH_S - 0.1))) : 0;
+    const actAge = showAge - TALK_S;
+    const crouch = showAge >= 0 && actAge >= 0 && actAge < CROUCH_S ? Math.sin((actAge / CROUCH_S) * Math.PI) : 0;
+    const fire = showAge >= 0 ? Math.max(0.001, Math.min(1, (actAge - CROUCH_S) / (FIRE_S - TALK_S - CROUCH_S - 0.1))) : 0;
 
     let sx = 1;
     let sy = 1;
@@ -907,6 +1019,28 @@ export class JarView extends Container {
     this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
   }
 
+  /** The final bow's spotlight: the jar dims around the last Jelly, with a soft beam from above; it fades out after the pop. */
+  private renderFinale(game: Game, finAge: number, t: number): void {
+    const g = this.finaleG.clear();
+    const f = this.finale;
+    if (!f) return;
+    const c = this.cell;
+    const k = finAge >= 0 ? Math.min(1, finAge / 0.3) : f.popAt >= 0 ? Math.max(0, 1 - (t - f.popAt) / 0.5) : 0;
+    if (k <= 0) {
+      if (f.popAt >= 0) this.finale = null;
+      return;
+    }
+    const jx = this.px(f.x) + c / 2;
+    const jy = this.py(f.y) + c / 2;
+    const r = c * (1.05 + 0.04 * Math.sin(t * 5));
+    g.rect(-8, -8, W * c + 16, VISIBLE_H * c + 16).fill({ color: INK, alpha: 0.55 * k });
+    g.circle(jx, jy, r).cut();
+    g.poly([jx - c * 0.35, -8, jx + c * 0.35, -8, jx + r * 0.95, jy, jx - r * 0.95, jy]).fill({ color: 0xfff3c4, alpha: 0.1 * k });
+    for (const [rr, al] of [[1, 0.35], [1.12, 0.15]] as const) g.circle(jx, jy, r * rr).stroke({ width: c * 0.06, color: 0xfff3c4, alpha: al * k });
+    if (finAge >= 0) this.bubbleAt = { x: jx, y: jy - c * 0.62, h: c * 1.1 };
+    void game;
+  }
+
   render(game: Game, t: number, dt: number, opts: RenderOpts): void {
     this.now = t;
     const c = this.cell;
@@ -1016,6 +1150,7 @@ export class JarView extends Container {
       }
     }
     const byColor = game.jelliesByColor();
+    const jellyCount = byColor.reduce((n, k) => n + k, 0);
     // C: rising worry. 0 while the stack is low, 1 as it reaches the danger rows
     let topRow = -1;
     for (let y = VISIBLE_H - 1; y >= 0 && topRow < 0; y--)
@@ -1079,12 +1214,27 @@ export class JarView extends Container {
     const beatPulse = opts.beat > 0 ? Math.exp(-opts.beat * 7) : 0;
     const introAge = t - this.introStart;
     const inIntro = this.introCount > 0 && introAge < 3;
+    // bored Jellies: once nobody has moved or turned the Drop for a few seconds, they start to amuse themselves
+    // (a Drop that moved sideways, turned or was dropped hard means someone's playing; a new one spawning doesn't)
+    const act = game.active;
+    const was = this.idlePiece;
+    const played = !!act && !!was && act.y <= was.y && (act.x !== was.x || act.rot !== was.rot || was.y - act.y > 2);
+    if (act) this.idlePiece = { x: act.x, y: act.y, rot: act.rot };
+    if (played || inIntro || lost || game.phase === 'won' || game.rushing || this.firstHeld) {
+      this.idleSince = t;
+      this.idleDone.clear();
+    }
+    const idle = t - this.idleSince - IDLE_S;
+    this.zoomSpots.length = 0;
 
     const clearing = new Set(game.clearingCells.map((p) => p.y * W + p.x));
     const cp = game.clearProgress;
     const flash = game.phase === 'clearing' ? (0.35 + 0.65 * cp) * T.flash : 0;
     const swell = 1 + T.swell * Math.min(1, cp / 0.55);
     const recentPop = t - this.lastPop.t < 0.9;
+    // the final bow: seconds into it (-1 when it isn't running)
+    const FIN_S = FINALE_FRAMES / FPS;
+    const finAge = this.finale && this.finale.popAt < 0 && game.phase === 'clearing' && game.finaleNow ? cp * FIN_S : -1;
 
     // A Toon Blob's big moment: while it winds up every Jelly cowers in terror, staring at it; once it
     // goes off, a shockwave rolls out through the stack and they gape at the spot in awe.
@@ -1118,6 +1268,7 @@ export class JarView extends Container {
         let dx = 0;
         let dy = 0;
         let rot = 0;
+        let waveAge = -1;
 
         // level intro pop-in
         if (inIntro && cell.kind === 'jelly') {
@@ -1126,6 +1277,7 @@ export class JarView extends Container {
             const a = introAge - d;
             if (a < 0) continue;
             appeared++;
+            if (a > 0.2 && a < 1.1) waveAge = a - 0.2;
             if (a < 0.24) {
               const s = easeOutBack(a / 0.24);
               sx = sy = Math.max(0.01, s);
@@ -1148,7 +1300,19 @@ export class JarView extends Container {
         const fxAlt = pair ? pair.alt : key;
         const fxX = pair ? pair.fxX : x;
 
-        if (isClearing) {
+        if (isClearing && finAge >= 0) {
+          // a nervous gulp, then it trembles harder and swells up until it can't hold on any more
+          const a = finAge;
+          const k = Math.max(0, Math.min(1, (a - 0.5) / (FIN_S - 0.5)));
+          const puff = a > FIN_S - 0.14 ? (a - (FIN_S - 0.14)) / 0.14 : 0;
+          sx = sy = 1 + 0.3 * k * k + 0.2 * puff;
+          const gulp = a > 0.12 && a < 0.34 ? Math.sin(((a - 0.12) / 0.22) * Math.PI) : 0;
+          sy *= 1 - 0.14 * gulp;
+          sx *= 1 + 0.08 * gulp;
+          ay = 0.5;
+          dx += Math.sin(t * 61 + key) * c * 0.035 * k;
+          rot = Math.sin(t * 47 + key) * 0.09 * k;
+        } else if (isClearing) {
           sx = sy = swell;
           ay = 0.5;
           rot = Math.sin(t * 50 + key) * 0.06 * cp;
@@ -1317,7 +1481,45 @@ export class JarView extends Container {
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';
           else if (heat > 0.7 && Math.sin(t * 0.7 + key * 1.7) > 0.2) mood = 'worried';
-          else if (game.rushing) mood = 'worried'; // Sugar Rush: 3 in a row is enough to pop them now
+          else if (game.rushing) mood = 'zoomies'; // Sugar Rush: 3 in a row pops them now, and they're bouncing off the walls
+          if (waveAge >= 0 && mood === 'calm') mood = 'happy'; // roll call wave
+
+          // bored: a few at a time yawn, blow a gum bubble or play peekaboo
+          let bored: 'yawn' | 'gum' | 'peek' | null = null;
+          let boredAge = 0;
+          let boredId = '';
+          if (mood === 'calm' && !bud && idle >= 0 && T.idleLife > 0) {
+            const cyc = 3.4;
+            const ph = idle / cyc + ((key * 0.618) % 1);
+            const ci = Math.floor(ph);
+            const u = (ph - ci) * cyc;
+            const h = Math.abs((Math.sin(key * 12.9898 + ci * 78.233) * 43758.5453) % 1);
+            if (u < 2.3 && idle >= u && h < Math.min(1, 2.5 / Math.max(1, jellyCount))) {
+              bored = (['yawn', 'gum', 'peek'] as const)[(ci + key) % 3];
+              boredAge = u;
+              boredId = `${key}:${ci}`;
+            }
+          }
+          if (bored === 'yawn') {
+            mood = boredAge < 1.5 ? 'yawn' : 'calm';
+            if (!this.idleDone.has(boredId)) {
+              this.idleDone.add(boredId);
+              this.onBored?.('yawn', cell.color);
+            }
+          } else if (bored === 'gum') {
+            mood = boredAge < 1.5 ? 'gum' : boredAge < 1.95 ? 'surprised' : 'calm';
+            if (boredAge >= 1.5 && !this.idleDone.has(boredId)) {
+              this.idleDone.add(boredId);
+              this.onBored?.('gum', cell.color);
+            }
+          } else if (bored === 'peek') {
+            mood = boredAge < 0.95 ? 'oof' : boredAge < 1.7 ? 'happy' : 'calm';
+            if (boredAge >= 0.95 && !this.idleDone.has(boredId)) {
+              this.idleDone.add(boredId);
+              this.fx.popup('boo!', px + c / 2, py - c * 0.05, mix(PALETTE[cell.color], 0xffffff, 0.45), c * 0.42);
+              this.onBored?.('peek', cell.color);
+            }
+          }
 
           // where to look: the falling Drop, a fresh pop, or idly around
           let look: Look;
@@ -1356,6 +1558,11 @@ export class JarView extends Container {
             mood = toonMood;
             look = toonLook;
           }
+          if (isClearing && finAge >= 0) {
+            // looks up into the spotlight, says its piece to us, then squeezes its eyes shut for the big moment
+            mood = finAge < 0.3 ? 'surprised' : finAge < FIN_S - 0.45 ? 'sad' : 'oof';
+            look = finAge < 0.3 ? { x: 0, y: 0.95 * T.eyeTrack } : { x: 0, y: 0 };
+          }
 
           if (!isClearing && !toonMood) {
             if (mood === 'surprised') {
@@ -1366,6 +1573,15 @@ export class JarView extends Container {
             } else if (mood === 'glee') {
               dy -= Math.abs(Math.sin(t * 9 + key)) * c * 0.12 * T.panic;
               rot = Math.sin(t * 9 + key) * 0.06 * T.panic;
+            } else if (mood === 'zoomies') {
+              // can't sit still: quick uneven hops, jitter and wiggles
+              const hop = Math.abs(Math.sin(t * 11 + key * 1.3));
+              dy -= hop * hop * c * 0.17 * T.panic;
+              dx += Math.sin(t * 29 + key * 2.1) * c * 0.03 * T.panic;
+              rot = Math.sin(t * 17 + key) * 0.1 * T.panic;
+              sy *= 1 + (hop - 0.5) * 0.1;
+              sx *= 1 - (hop - 0.5) * 0.06;
+              this.zoomSpots.push({ x: px + c / 2 + dx, y: py + c * 0.3 + dy });
             } else {
               const speed = mood === 'panic' ? 16 : mood === 'worried' ? 8 : 2.5 + heat * 5;
               const amp = mood === 'calm' ? 0.02 * (1 + heat * 1.2) * T.wobble : (mood === 'panic' ? 0.05 : 0.03) * T.panic;
@@ -1415,6 +1631,36 @@ export class JarView extends Container {
                   sx *= 1 - 0.07 * g * k;
                 }
               }
+              if (waveAge >= 0) {
+                // roll call: a happy little side-to-side wave
+                const env = Math.sin(Math.min(1, waveAge / 0.9) * Math.PI);
+                rot += Math.sin(waveAge * 16) * 0.16 * env;
+                dy -= env * c * 0.05;
+              }
+              if (bored === 'yawn') {
+                // a big slow stretch while it yawns, then a little shake
+                const k = Math.sin(Math.min(1, boredAge / 1.5) * Math.PI);
+                sy *= 1 + 0.13 * k;
+                sx *= 1 - 0.07 * k;
+                rot += Math.sin(boredAge * 2.4) * 0.06 * k;
+                if (boredAge > 1.5 && boredAge < 1.9) rot += Math.sin((boredAge - 1.5) * 40) * 0.05;
+              } else if (bored === 'peek') {
+                if (boredAge < 0.95) {
+                  // ducks down and squeezes its eyes shut, giggling...
+                  const k = Math.min(1, boredAge / 0.22);
+                  sy *= 1 - 0.4 * k;
+                  sx *= 1 + 0.14 * k;
+                  dx += Math.sin(t * 22 + key) * c * 0.012 * k;
+                } else {
+                  // ...then springs up: boo!
+                  const a = boredAge - 0.95;
+                  sy *= 1 + 0.22 * Math.exp(-a * 6) * Math.cos(a * 18);
+                  sx *= 1 - 0.1 * Math.exp(-a * 6) * Math.cos(a * 18);
+                  dy -= Math.sin(Math.min(1, a / 0.32) * Math.PI) * c * 0.22;
+                }
+              } else if (bored === 'gum' && boredAge >= 1.5 && boredAge < 1.8) {
+                rot += Math.sin((boredAge - 1.5) * 50) * 0.06; // startled by its own pop
+              }
               // idle hop every several seconds, staggered per Jelly
               if (mood === 'calm' && !inIntro && T.idleLife > 0) {
                 const ph = (t * 0.12 + key * 0.618) % 1;
@@ -1433,7 +1679,8 @@ export class JarView extends Container {
           }
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           const rpc = repaint.get(key);
-          drawJelly(g, rpc && showAge < rpc.at ? rpc.was : cell.color, c, t, isClearing ? flash : 0, mood, key, look);
+          drawJelly(g, rpc && showAge < rpc.at ? rpc.was : cell.color, c, t, isClearing ? (finAge >= 0 ? Math.max(0, (finAge - (FIN_S - 0.3)) / 0.3) * T.flash : flash) : 0, mood, key, look);
+          if (bored === 'gum') this.drawGum(g, c, boredAge);
         } else {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, pair ? pair.ax : 0.5, pair ? pair.ay : ay);
           const rpc = repaint.get(key);
@@ -1457,6 +1704,7 @@ export class JarView extends Container {
     const aftermath = this.toonAwe ? (this.now - this.toonAwe.at) / (TOON_AFTER_FRAMES / FPS) : 9;
     if (aftermath < 1.3 && !findToon(game.board)) this.spotlight(g, this.px(this.toonAwe!.x) + c / 2, this.py(this.toonAwe!.y) + c / 2, 1 - aftermath / 1.3, 0xffd34d, t);
     this.renderToon(g, game, t, dt, dropCenter);
+    this.renderFinale(game, finAge, t);
     const b = this.bubbleAt;
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c);
     this.renderTickPill(game, t);
@@ -1650,6 +1898,9 @@ export class JarView extends Container {
       if (t - this.rushSparkAt > 0.12) {
         this.rushSparkAt = t;
         this.fx.burst(Math.random() * jarW, Math.random() * jarH, Math.random() < 0.5 ? 0xff9fe0 : 0xffffff, c, 2, 0.6);
+        // and the zooming Jellies fizz with sugar
+        const z = this.zoomSpots[Math.floor(Math.random() * this.zoomSpots.length)];
+        if (z) this.fx.burst(z.x, z.y, Math.random() < 0.5 ? 0xffe27a : 0xffffff, c, 2, 0.45);
       }
     }
     // chain fever: the rim runs rainbow for a moment, longer and brighter for bigger chains

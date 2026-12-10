@@ -3,6 +3,8 @@ import {
   Board,
   Game,
   LOCK_DELAY_FRAMES,
+  FINALE_FRAMES,
+  CLEAR_FRAMES,
   HARD_DROP_GRACE_FRAMES,
   MAX_LOCK_RESETS,
   PIECES_PER_SPEEDUP,
@@ -268,6 +270,28 @@ describe('clears, chains & attacks', () => {
     // popping Jellies sends one garbage segment, in the color that popped them
     const attack = ev.find((e) => e.type === 'attack') as { attack: { colors: Color[] } };
     expect(attack.attack.colors).toEqual([R]);
+  });
+
+  it('solo final bow: the pop that clears the last Jellies is slow, other pops are not', () => {
+    const framesToWin = (finale: boolean) => {
+      const g = new Game({ level: 0, speed: 'low', seed: 1, board: Board.fromRows(['RRR.....']), scripted: [{ a: R, b: B }], finale });
+      g.step();
+      run(g, 1, ['hard', 'hard']);
+      let clear: GameEvent | undefined;
+      let n = 0;
+      for (; n < 400 && g.phase !== 'won'; n++) for (const e of g.step()) if (e.type === 'clear') clear = e;
+      return { n, clear, g };
+    };
+    const slow = framesToWin(true);
+    const quick = framesToWin(false);
+    expect(slow.clear).toMatchObject({ jellies: 3, finale: true });
+    expect(quick.clear).not.toHaveProperty('finale');
+    expect(slow.n - quick.n).toBe(FINALE_FRAMES - CLEAR_FRAMES);
+    // a pop that leaves a Jelly behind is an ordinary one
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['RRR.....']), scripted: [{ a: R, b: B }], finale: true });
+    g.step();
+    run(g, 1, ['hard', 'hard']);
+    expect(untilFalling(g).find((e) => e.type === 'clear')).not.toHaveProperty('finale');
   });
 
   it('a 2-step cascade sends a 2-segment attack in the cleared colors', () => {

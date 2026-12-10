@@ -185,6 +185,12 @@ const BABBLE: Record<'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy', Babb
   tick: { f0: 760, rate: 0.045, bend: 1.15, formant: 1.85, shape: 'frantic' }, // over-caffeinated
   copy: { f0: 600, rate: 0.07, bend: 1.05, formant: 1.75, shape: 'singsong' }, // mocking sing-song
 };
+/** The Jellies' own voices (last words, roll call): soft and round, Ruby low, Cobalt middle, Amber high. */
+const JELLY_BABBLE: readonly Babble[] = [
+  { f0: 330, rate: 0.085, bend: 0.94, formant: 1.4, shape: 'smooth' },
+  { f0: 440, rate: 0.08, bend: 0.96, formant: 1.5, shape: 'smooth' },
+  { f0: 560, rate: 0.075, bend: 1.02, formant: 1.6, shape: 'singsong' },
+];
 
 import { MENU_THEMES, RUSH_THEMES, type Kit, type Theme } from './themes';
 
@@ -494,8 +500,16 @@ export class AudioEngine {
    * `maxSeconds` (it speeds up for long lines). Returns how long it talks.
    */
   toonTalk(kind: keyof typeof BABBLE, text: string, maxSeconds: number): number {
+    return this.talk(BABBLE[kind], text, maxSeconds);
+  }
+
+  /** A Jelly talks (its color's voice). */
+  jellyTalk(color: number, text: string, maxSeconds: number): number {
+    return this.talk(JELLY_BABBLE[color] ?? JELLY_BABBLE[0], text, maxSeconds);
+  }
+
+  private talk(b: Babble, text: string, maxSeconds: number): number {
     if (!this.ok()) return 0;
-    const b = BABBLE[kind];
     const clean = text.replace(/\*/g, '').toLowerCase();
     // syllables: runs of letters split into chunks of ~2.4 letters; punctuation and spaces become pauses
     const units: ({ v: Vowel } | { pause: number })[] = [];
@@ -692,6 +706,27 @@ export class AudioEngine {
     [72, 76, 79].forEach((m, i) => this.marimba(m + 12, t + i * 0.06, 0.35, this.sfxBus));
   }
 
+  /**
+   * The last Jelly's final bow (1.41): the music steps back, a nervous gulp, then a soft drumroll under its last words
+   * that tightens into the pop, which lands with a cymbal after `seconds`.
+   */
+  finale(seconds: number): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const bang = t + seconds;
+    this.musicBus.gain.cancelScheduledValues(t);
+    this.musicBus.gain.setTargetAtTime((this.musicOn ? T.musicVolume : 0) * 0.15, t, 0.08);
+    this.osc('sine', 520, t + 0.12, 0.1, 0.16, this.sfxBus, { freqEnd: 230 }); // *gulp*
+    for (let s = t + 0.3, gap = 0.12, i = 0; s < bang - 0.03; s += gap, gap = Math.max(0.03, gap * 0.95), i++) {
+      const u = (s - t) / seconds;
+      this.noise(s, 0.05, 0.012 + 0.05 * u * u, 'bandpass', 1200 + 1800 * u, this.sfxBus);
+      if (i % 4 === 0) this.osc('sine', 85 + 50 * u, s, 0.04 + 0.08 * u, 0.08, this.sfxBus, { freqEnd: 60 });
+    }
+    this.osc('sine', 280, t + 0.9, 0.04, seconds - 0.9, this.sfxBus, { attack: 0.5, freqEnd: 840 }); // rising swell
+    this.noise(bang, 1.4, 0.12, 'highpass', 5000, this.sfxBus, 9000); // cymbal
+    this.osc('sine', 110, bang, 0.35, 0.35, this.sfxBus, { freqEnd: 45 });
+  }
+
   win(): void {
     if (!this.ok()) return;
     const t = this.now;
@@ -786,6 +821,23 @@ export class AudioEngine {
     this.marimba(84, t, 0.7, this.sfxBus);
     this.marimba(91, t + 0.07, 0.8, this.sfxBus);
     this.osc('triangle', mtof(96), t + 0.14, 0.12, 0.25, this.sfxBus);
+  }
+
+  /** A bored Jelly's bubble-gum bubble pops: a soft smack. */
+  gumPop(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.noise(t, 0.05, 0.16, 'bandpass', 2400, this.sfxBus, 900);
+    this.osc('sine', 520, t, 0.07, 0.12, this.sfxBus, { freqEnd: 180 });
+  }
+
+  /** A bored Jelly yawns: a slow sliding hum, up then down. */
+  yawn(color: number): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const f = mtof(64 + color * 3);
+    this.osc('triangle', f, t, 0.35, 0.06, this.sfxBus, { freqEnd: f * 1.5 });
+    this.osc('triangle', f * 1.5, t + 0.35, 0.6, 0.06, this.sfxBus, { freqEnd: f * 0.75 });
   }
 
   /** The Jellies cackle when you hit danger: quick wobbly trill. */
@@ -1008,18 +1060,18 @@ export class AudioEngine {
     // frightened "eep!"s come in after it, then they all shriek on the bang, then react to what it did.
     this.lastVoice = bang + 1.4;
     for (let w = 0; w < 2; w++)
-      for (let i = 0; i < 3; i++) this.eep(t + 0.82 + w * 0.32 + i * 0.07, 560 + w * 90 + i * 70 + Math.random() * 40, 0.1 + w * 0.02);
+      for (let i = 0; i < 3; i++) this.eep(t + 1.2 + w * 0.32 + i * 0.07, 560 + w * 90 + i * 70 + Math.random() * 40, 0.1 + w * 0.02);
     for (let i = 0; i < 5; i++) {
       const p = 950 + i * 90 + Math.random() * 60;
       this.voice(bang - 0.12 + i * 0.025, 0.34, p, p * 1.25, 'ih', 'ah', 0.11); // "AAAH!"
     }
     // a drumroll that tightens and climbs into the bang (kept under the voices)
-    for (let s = t + 0.35, gap = 0.11, i = 0; s < bang - 0.03; s += gap, gap = Math.max(0.035, gap * 0.93), i++) {
+    for (let s = t + 0.75, gap = 0.11, i = 0; s < bang - 0.03; s += gap, gap = Math.max(0.035, gap * 0.93), i++) {
       const u = (s - t) / (bang - t);
       this.noise(s, 0.05, 0.02 + 0.04 * u, 'bandpass', 1400 + 1800 * u, this.sfxBus);
       if (i % 4 === 0) this.osc('sine', 90 + 60 * u, s, 0.05 + 0.08 * u, 0.08, this.sfxBus, { freqEnd: 60 });
     }
-    this.osc('sine', 300, t + 0.35, 0.05, bang - t - 0.35, this.sfxBus, { attack: 0.5, freqEnd: 900 }); // rising swell
+    this.osc('sine', 300, t + 0.75, 0.05, bang - t - 0.75, this.sfxBus, { attack: 0.5, freqEnd: 900 }); // rising swell
     // ...and once the bang has died down, they react to what it did
     const after = bang + (kind === 'boom' || kind === 'squish' ? 0.55 : 0.4);
     if (kind === 'tick') [330, 392, 440].forEach((f, i) => this.voice(bang + 1.0 + i * 0.08, 1.1, f, f * 0.7, 'ah', 'oo', 0.11)); // a big sleepy yawn

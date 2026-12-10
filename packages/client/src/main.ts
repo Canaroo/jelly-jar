@@ -1,7 +1,7 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -250,12 +250,16 @@ function applyTheme(level: number, animate = true): boolean {
 applyTheme(settings.level, false);
 
 /** Replace the current round with a hand-built board from the tuning panel. */
+/** A dev test stage is on screen (not a real run). */
+let staged = false;
+
 function stage(id: string): void {
   const s = STAGES[id];
   if (!s) return;
+  staged = true;
   audio.unlock();
   hideOverlay();
-  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon });
+  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon, finale: true });
   game.step(); // resolve → spawn
   game.active = { ...s.active };
   game.version++;
@@ -440,6 +444,7 @@ function continueRun(): void {
   settings.speed = run.speed;
   // a level saved mid-play picks up exactly where it was (and the save is used up: startLevel saves the run without it)
   const saved = run.game ? Game.restore(run.game) : null;
+  if (saved) saved.finale = true; // saves from before 1.41 didn't have the final bow
   startLevel(saved?.level ?? run.level, saved);
 }
 
@@ -460,7 +465,8 @@ const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score 
 function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
   settings.level = level;
-  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast };
+  staged = false;
+  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
   // Level 5+: this level's two Toon Blobs, dealt from a shuffled bag so you meet all six in turn.
   // Neither repeats the one before it: the first differs from the last blob earned, the second from the first.
   let toon: ToonKind[] | null = null;
@@ -479,7 +485,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
   else {
-    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon });
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, toon, finale: true });
     game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   }
   hideOverlay();
@@ -684,7 +690,22 @@ function setMood(mood: 'danger' | 'won' | null): void {
 }
 
 jar.onPlip = (i, n) => audio.plip(i, n);
-jar.onToonSay = (kind, text, seconds) => void audio.toonTalk(kind, text, seconds);
+jar.onToonSay = (kind, text, seconds) => audio.toonTalk(kind, text, seconds);
+// a blob wears a name tag (what it does) the first time it shows up in a run; on dev test stages, every time
+jar.firstMeet = (kind) => {
+  if (staged) return true;
+  if (mode !== 'solo' || !run || run.toonsMet?.includes(kind)) return false;
+  run.toonsMet = [...(run.toonsMet ?? []), kind];
+  saveRun(run);
+  return true;
+};
+jar.onLastWords = (color, text, seconds) => void audio.jellyTalk(color, text, seconds);
+jar.onHi = (color) => void audio.jellyTalk(color, 'hi!', 0.3);
+jar.onBored = (act, color) => {
+  if (act === 'yawn') audio.yawn(color);
+  else if (act === 'gum') audio.gumPop();
+  else void audio.jellyTalk(color, 'boo!', 0.35);
+};
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
 let bumpSoundAt = -9;
 /** The game whose "one Jelly left" sting has played. */
@@ -719,6 +740,11 @@ function onGameEvents(events: GameEvent[]): void {
         haptic('lock');
         break;
       case 'clear':
+        if (e.finale) {
+          audio.finale(FINALE_FRAMES / FPS);
+          haptic('clear');
+          break;
+        }
         audio.clear(e.chain, e.jellies);
         if (e.chain >= 2) audio.jellyOoh(e.chain);
         if (e.chain >= 2) audio.boing(0.02 + e.chain * 0.012);
@@ -818,7 +844,8 @@ function onGameEvents(events: GameEvent[]): void {
         let postId: string | null = null;
         if (won) {
           // bank the level and save, so Continue picks up at the next level
-          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter };
+          // (the Toon Blob bag and who's been met carry over too: they used to be dropped here, reshuffling the blobs)
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
@@ -832,7 +859,7 @@ function onGameEvents(events: GameEvent[]): void {
               toMenu,
               onPrize,
             ),
-          1900,
+          g.finaleNow ? 2700 : 1900, // after a final bow, let its ghost finish blowing kisses
         );
         break;
       }
