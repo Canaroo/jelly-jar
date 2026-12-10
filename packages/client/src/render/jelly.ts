@@ -324,6 +324,37 @@ export function drawJelly(
 }
 
 /** Little 4-point sparkle star, centered. */
+/**
+ * December: a classic slouchy Santa hat, flopped to one side (`side` ±1) with a white trim band and pom-pom.
+ * `squash`: something sits on it, so the cone is pressed flat and the pom-pom hangs down the side.
+ */
+export function santaHat(g: Graphics, c: number, t: number, seed: number, side = 1, squash = false): void {
+  const X = (u: number) => c * (side > 0 ? u : 1 - u);
+  // squashed: the cone above the brim is pressed flat by whatever sits on top
+  const Y = (v: number) => c * (squash && v < 0.2 ? 0.2 - (0.2 - v) * 0.3 : v);
+  const sway = Math.sin(t * 2.2 + seed) * 0.02;
+  const red = 0xe8344a;
+  const shade = 0xa8182e;
+  // cone: rises from the brow, peaks, and slouches down over one side
+  const tip = (squash ? [1.0 + sway * 0.5, 0.42] : [0.95 + sway, 0.2]) as readonly [number, number];
+  g.moveTo(X(0.16), Y(0.22))
+    .bezierCurveTo(X(0.14), Y(-0.12), X(0.3), Y(-0.34), X(0.54), Y(-0.3))
+    .bezierCurveTo(X(0.78), Y(-0.26), X(0.9), Y(-0.06), X(tip[0]), Y(tip[1]))
+    .bezierCurveTo(X(0.8), Y(0.04), X(0.72), Y(0.0), X(0.66), Y(0.04))
+    .bezierCurveTo(X(0.74), Y(0.1), X(0.82), Y(0.16), X(0.84), Y(0.22))
+    .closePath()
+    .fill(red);
+  // fold shadow under the flop
+  g.moveTo(X(0.5), Y(-0.12)).bezierCurveTo(X(0.64), Y(-0.1), X(0.74), Y(-0.02), X(0.8), Y(0.06))
+    .stroke({ width: c * 0.035, color: shade, cap: 'round', alpha: 0.55 });
+  // fluffy trim band
+  g.roundRect(c * 0.1, Y(0.12), c * 0.8, c * 0.15, c * 0.075).fill(0xffffff);
+  for (const u of [0.2, 0.36, 0.52, 0.68, 0.82]) g.circle(X(u), Y(0.27), c * 0.014).fill(0xdfe6f2);
+  // pom-pom
+  g.circle(X(tip[0]), Y(tip[1] + 0.03), c * 0.085).fill(0xffffff);
+  g.circle(X(tip[0] - 0.025), Y(tip[1]), c * 0.03).fill({ color: 0xeef3fb });
+}
+
 export function star(g: Graphics, x: number, y: number, r: number, color: number, alpha = 1): void {
   g.poly([x, y - r, x + r * 0.28, y - r * 0.28, x + r, y, x + r * 0.28, y + r * 0.28, x, y + r, x - r * 0.28, y + r * 0.28, x - r, y, x - r * 0.28, y - r * 0.28]).fill({
     color,

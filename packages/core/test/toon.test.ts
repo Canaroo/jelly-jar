@@ -169,9 +169,9 @@ describe('earning a Toon Blob', () => {
     }
   });
 
-  it('deals at most two a level, and never the same one twice in a row', () => {
-    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['boom', 'zap', 'slick'] }).toonKinds).toEqual(['boom', 'zap']);
-    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['zap', 'zap', 'boom'] }).toonKinds).toEqual(['zap', 'boom']);
+  it('deals at most three a level, and never the same one twice in a row', () => {
+    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['boom', 'zap', 'slick', 'tick'] }).toonKinds).toEqual(['boom', 'zap', 'slick']);
+    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['zap', 'zap', 'boom', 'boom', 'tick'] }).toonKinds).toEqual(['zap', 'boom', 'tick']);
   });
 
   it('no second while the first is still on the board', () => {
@@ -188,10 +188,40 @@ describe('earning a Toon Blob', () => {
     expect(findToon(g.board)?.kind).toBe('zap');
   });
 
-  it('never a third', () => {
-    const g = chainGame(4, ['boom', 'zap']);
+  it('the third skips the next free combo and comes on the one after', () => {
+    const g = chainGame(4, ['boom', 'zap', 'slick']);
     g.toonsEarned = 2;
+    expect(dropAndSettle(g).some((e) => e.type === 'toonEarned')).toBe(false); // let pass
+    expect(g.toonSkipped).toBe(true);
+    const g2 = chainGame(4, ['boom', 'zap', 'slick']);
+    g2.toonsEarned = 2;
+    g2.toonSkipped = true;
+    const ev = dropAndSettle(g2);
+    expect(ev.find((e) => e.type === 'toonEarned')).toMatchObject({ kind: 'slick' });
+    expect(findToon(g2.board)?.kind).toBe('slick');
+    expect(g2.toonSkipped).toBe(false);
+  });
+
+  it('a combo while the second is still on the board does not count as the skip', () => {
+    const g = chainGame(4, ['boom', 'zap', 'slick']);
+    g.toonsEarned = 2;
+    toonAt(g.board, 0, 0, 'zap');
+    dropAndSettle(g);
+    expect(g.toonSkipped).toBe(false);
+  });
+
+  it('the skip survives a save and restore', () => {
+    const g = chainGame(4, ['boom', 'zap', 'slick']);
+    g.toonsEarned = 2;
+    g.toonSkipped = true;
+    expect(Game.restore(g.snapshot())!.toonSkipped).toBe(true);
+  });
+
+  it('never a fourth', () => {
+    const g = chainGame(4, ['boom', 'zap', 'slick']);
+    g.toonsEarned = 3;
     expect(dropAndSettle(g).some((e) => e.type === 'toonEarned')).toBe(false);
+    expect(g.toonSkipped).toBe(false);
   });
 });
 
