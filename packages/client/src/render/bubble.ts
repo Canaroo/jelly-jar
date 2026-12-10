@@ -274,11 +274,11 @@ export const LAST_ONE_LINES: readonly (readonly string[])[] = [
     'Ruby rules this jar!',
   ],
   [
-    'Please, I have a family!',
+    "I'm not even supposed to be here today!",
     "Let's talk about this…",
     "I'll do your homework!",
     'Spare me? Pretty please?',
-    "I'm too young to pop!",
+    'Should we call it a tie?',
     'What if I just… leave?',
     'I could be red! Look! …No?',
     'Five more minutes?',
