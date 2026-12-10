@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { SpeechBubble, TOON_ARRIVAL, pickLastWords, pickLine } from './bubble';
+import { SpeechBubble, TOON_ARRIVAL, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
@@ -225,7 +225,7 @@ export class JarView extends Container {
   /** Where the Jellies are this frame (Sugar Rush sparkles fly off them). */
   private zoomSpots: { x: number; y: number }[] = [];
   /** A Jelly says "hi!" in the level's roll call. */
-  onHi?: (color: number) => void;
+  onHi?: (color: number, word: string) => void;
   /** A bored Jelly yawned, popped its gum or played peekaboo. */
   onBored?: (act: 'yawn' | 'gum' | 'peek', color: number) => void;
   private rushWarned = false;
@@ -384,7 +384,9 @@ export class JarView extends Container {
     // roll call: every Jelly waves as it pops in, and a few of them (spread through the line-up) say "hi!"
     const his = Math.min(5, keys.length);
     let hiAt = -1;
+    const words = pickGreetings(his);
     for (let j = 0; j < his; j++) {
+      const word = words[j];
       const k = keys[Math.floor(((j + 0.5) * keys.length) / his)];
       const cell = game.board.cells[k];
       if (!cell) continue;
@@ -393,8 +395,8 @@ export class JarView extends Container {
       const y = Math.floor(k / W);
       this.later(hiAt, () => {
         const c2 = this.cell;
-        this.fx.popup('hi!', this.px(x) + c2 / 2, this.py(y) - c2 * 0.05, mix(PALETTE[cell.color], 0xffffff, 0.45), c2 * 0.42);
-        this.onHi?.(cell.color);
+        this.fx.popup(word, this.px(x) + c2 / 2, this.py(y) - c2 * 0.05, mix(PALETTE[cell.color], 0xffffff, 0.45), c2 * 0.42);
+        this.onHi?.(cell.color, word);
       });
     }
     this.introCount = keys.length;
