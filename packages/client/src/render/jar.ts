@@ -49,6 +49,8 @@ const FIRE_S = TOON_FIRE_FRAMES / FPS;
 const CROUCH_S = 0.35;
 /** The blob says its catchphrase first, standing in its spotlight, before its act starts (1.41). */
 const TALK_S = 0.5;
+/** The last Jelly takes this long to sink in (sting, glow, a nervous look round, then it turns to face you) before its taunt. */
+const TAUNT_S = 1.5;
 /** Seconds without moving or turning the Drop before the Jellies get bored. */
 const IDLE_S = 5;
 const GUM = 0xff8fd0;
@@ -1218,7 +1220,7 @@ export class JarView extends Container {
         }
       if (this.lastOneAt < 0) this.lastOneAt = t;
       // solo only (versus jars stay quiet): once it's had a moment to notice it's alone, it says its piece
-      if (lonePos && game.finale && this.lastOneSaidAt < 0 && t - this.lastOneAt > 0.4 && game.phase === 'falling' && !findToon(game.board)) {
+      if (lonePos && game.finale && this.lastOneSaidAt < 0 && t - this.lastOneAt > TAUNT_S && game.phase === 'falling' && !findToon(game.board)) {
         this.lastOneSaidAt = t;
         const line = pickLastOneLine(lonePos.color);
         const said = this.onLastOne?.(lonePos.color, line) || line.length * 0.05;
@@ -1575,6 +1577,14 @@ export class JarView extends Container {
             // eyes dart side to side, glancing up now and then
             const dart = Math.sin(t * (2.2 * nerves) + Math.sin(t * 5.3) * 1.5);
             look = { x: Math.sign(dart) * 0.95 * T.eyeTrack, y: (Math.sin(t * 1.7) > 0.6 ? 0.7 : -0.1) * T.eyeTrack };
+            // ...then, just before its line, it stops and turns to look right at you
+            if (this.lastOneSaidAt < 0 && t - this.lastOneAt > TAUNT_S - 0.4) look = { x: 0, y: 0 };
+          }
+          // the taunt: a little hop as it pipes up, in character (Ruby cocky, Cobalt fretting, Amber cheery)
+          const tauntAge = key === loneKey && this.lastOneSaidAt >= 0 && !isClearing ? t - this.lastOneSaidAt : -1;
+          if (tauntAge >= 0 && tauntAge < 2.6 && !toonMood) {
+            mood = (['glee', 'worried', 'happy'] as const)[cell.color];
+            look = { x: 0, y: 0 };
           }
 
           if (toonMood) {
@@ -1699,6 +1709,11 @@ export class JarView extends Container {
                 }
               }
             }
+          }
+          if (tauntAge >= 0 && tauntAge < 0.35) {
+            const k = Math.sin((tauntAge / 0.35) * Math.PI);
+            dy -= k * c * 0.22;
+            sy *= 1 + k * 0.08;
           }
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           const rpc = repaint.get(key);

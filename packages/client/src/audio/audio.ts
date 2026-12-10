@@ -1002,6 +1002,15 @@ export class AudioEngine {
     this.osc('sine', mtof(96 + k), t + 0.34, 0.08, 0.6, this.sfxBus);
   }
 
+  /** The last seconds of a Sugar Rush: a soft wood-block tick, sharper and higher for the last 3. */
+  rushTick(urgent: boolean): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const f = urgent ? 1760 : 1320;
+    this.osc('square', f, t, 0.035, urgent ? 0.09 : 0.06, this.sfxBus, { freqEnd: f * 0.7 });
+    this.noise(t, 0.02, urgent ? 0.08 : 0.05, 'highpass', 3000, this.sfxBus);
+  }
+
   /** Sugar Rush over: a short sugary slide back down. */
   rushEnd(): void {
     if (!this.ok()) return;
