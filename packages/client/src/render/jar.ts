@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { SpeechBubble, TOON_ARRIVAL, pickGreetings, pickLastWords, pickLine } from './bubble';
+import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
@@ -715,7 +715,9 @@ export class JarView extends Container {
           for (const col of hit) if (counts[col] === 0) wiped.push(col);
           this.trio.onPop(hit, counts, this.now);
           for (const col of wiped) {
-            this.fx.wordPopup(['Bye Ruby!', 'Bye Cobalt!', 'Bye Amber!'][col], mid, VISIBLE_H * c * 0.18, c * 0.7, [PALETTE[col], 0xffffff], 1.4, 'bye');
+            const word = pickFarewell(['Ruby', 'Cobalt', 'Amber'][col]);
+            // longer goodbyes shrink a little so they still fit across the jar
+            this.fx.wordPopup(word, mid, VISIBLE_H * c * 0.18, c * 0.7 * Math.min(1, 11 / word.length), [PALETTE[col], 0xffffff], 1.4, 'bye');
           }
           break;
         }
