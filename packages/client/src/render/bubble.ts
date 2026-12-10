@@ -224,3 +224,18 @@ function easeOutBack(u: number): number {
   const v = u - 1;
   return 1 + (s + 1) * v * v * v + s * v * v;
 }
+
+/** Roll call hellos: "hi!" is the house favourite, the rest are for variety. */
+const GREETINGS = ['hi!', 'hola!', 'hey!', 'yo!', 'howdy!', 'hiya!', 'ahoy!', 'aloha!', 'bonjour!', 'ciao!', 'sup?', 'hallo!', "g'day!", 'heyyy!', 'oh hi!', 'helloooo!'];
+
+/** `n` different greetings for one roll call; "hi!" turns up in most of them. */
+export function pickGreetings(n: number): string[] {
+  const rest = GREETINGS.slice(1);
+  for (let i = rest.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [rest[i], rest[j]] = [rest[j], rest[i]];
+  }
+  const out = rest.slice(0, n);
+  if (n > 0 && Math.random() < 0.7) out[Math.floor(Math.random() * n)] = 'hi!';
+  return out;
+}
