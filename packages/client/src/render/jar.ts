@@ -5,6 +5,7 @@ import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
+import { TauntBanner } from './banner';
 import { OppView } from './opp';
 import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
@@ -111,6 +112,10 @@ export class JarView extends Container {
   private toonInAt = -9;
   /** The blob's one-liner (arrival and catchphrase), and where its speaker's head is, in jar pixels. */
   private readonly bubble = new SpeechBubble();
+  /** Portrait: the last Jelly's taunt sits in a banner above the jar instead of a bubble that dodges the Drop. */
+  private readonly banner = new TauntBanner();
+  /** Seconds the taunt banner stays up once it has slid in. */
+  private static readonly TAUNT_HOLD_S = 5;
   private bubbleAt = { x: 0, y: 0, h: 0 };
   private toonLandAt = -9;
   private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
@@ -258,7 +263,7 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.finaleG, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble, this.banner);
     this.tickPillText.anchor.set(0, 0.5);
     this.tickPill.addChild(this.tickPillBg, this.tickPillRing, this.tickPillText);
     this.tickPill.visible = false;
@@ -352,6 +357,7 @@ export class JarView extends Container {
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
     this.bubble.hush();
+    this.banner.hush();
     this.finale = null;
     this.lastOneSaidAt = -1;
     this.squash.clear();
@@ -1226,9 +1232,10 @@ export class JarView extends Container {
         this.lastOneSaidAt = t;
         const line = pickLastOneLine(lonePos.color);
         const said = this.onLastOne?.(lonePos.color, line) || line.length * 0.05;
-        this.bubble.say(line, 2.8, { typeSeconds: said * 0.9 });
+        if (this.topBar) this.banner.say(lonePos.color, line, JarView.TAUNT_HOLD_S, said * 0.9);
+        else this.bubble.say(line, 2.8, { typeSeconds: said * 0.9 });
       }
-      if (lonePos && this.lastOneSaidAt >= 0 && t - this.lastOneSaidAt < 3.2) {
+      if (lonePos && !this.topBar && this.lastOneSaidAt >= 0 && t - this.lastOneSaidAt < 3.2) {
         const c = this.cell;
         this.bubbleAt = { x: this.px(lonePos.x) + c / 2, y: this.py(lonePos.y) + c / 2 - c * 0.62, h: c * 1.1 };
       }
@@ -1763,6 +1770,13 @@ export class JarView extends Container {
     }
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c, lane);
     this.renderTickPill(game, t);
+    if (this.topBar) {
+      // in the gap between the strip and the jar, just overlapping the rim; it slides off when the last Jelly pops
+      if (finAge >= 0 || !lonePos || game.phase === 'won' || game.phase === 'lost') this.banner.dismiss();
+      const bh = (BAR_GAP + 0.12) * c;
+      const px = lonePos ? (this.px(lonePos.x) + c / 2) * this.stretch : W * c * this.stretch / 2;
+      this.banner.update(dt, t, c * 0.1, -BAR_GAP * c + c * 0.04, W * c * this.stretch - c * 0.2, bh, px);
+    }
 
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;
