@@ -54,6 +54,11 @@ const TALK_S = 0.5;
 const TAUNT_S = 1.5;
 /** Seconds without moving or turning the Drop before the Jellies get bored. */
 const IDLE_S = 5;
+/** Sugar Rush: each Jelly does one small happy hop about this often (staggered). */
+const ZOOM_HOP_S = 2.6;
+/** Sugar Rush: twinkling stars scattered over the jar, behind the pieces. */
+const GLITTER_N = 56;
+const GLITTER_COLORS = [0xff9fe0, 0xffe27a, 0xffffff, 0xffc4ef];
 const GUM = 0xff8fd0;
 /** Portrait top strip, in cells: height, gap above the jar (room for garbage droplets), Next box width. */
 const BAR_H = 2.0;
@@ -1091,7 +1096,26 @@ export class JarView extends Container {
       tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.tintColor, alpha: T.tintAlpha * Math.max(0, this.tintLife / 0.8) });
     }
     const danger = game.dangerous;
-    if (game.rushing) tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: 0xff7ad9, alpha: 0.07 + 0.03 * Math.sin(t * 6) });
+    if (game.rushing) {
+      tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: 0xff7ad9, alpha: 0.07 + 0.03 * Math.sin(t * 6) });
+      // glitter: stars twinkle on and off all over the jar, each popping up somewhere new every twinkle;
+      // they fade in as the Rush starts and out as it ends
+      const age = (RUSH_FRAMES - game.rushFrames) / 60;
+      const fade = Math.min(1, age / 0.5, game.rushFrames / 60 / 0.6);
+      for (let i = 0; i < GLITTER_N; i++) {
+        const per = 1.1 + (i % 7) * 0.17;
+        const u = t / per + i * 0.381;
+        const cyc = Math.floor(u);
+        const k = Math.sin((u - cyc) * Math.PI);
+        if (k <= 0.02) continue;
+        const h = (n: number) => {
+          const v = Math.sin((cyc * 97.3 + i * 13.7 + n) * 12.9898) * 43758.5453;
+          return v - Math.floor(v);
+        };
+        const r = c * (0.08 + 0.12 * h(3)) * (0.4 + 0.6 * k);
+        star(tg, h(1) * jarW, h(2) * jarH, r, GLITTER_COLORS[i % GLITTER_COLORS.length], 0.85 * k * fade);
+      }
+    }
     if (danger) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 10);
       tg.roundRect(-6, -6, jarW + 12, c * 4, 18).fill({ color: DANGER, alpha: 0.06 + 0.06 * pulse });
@@ -1515,7 +1539,7 @@ export class JarView extends Container {
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';
           else if (heat > 0.7 && Math.sin(t * 0.7 + key * 1.7) > 0.2) mood = 'worried';
-          else if (game.rushing) mood = 'zoomies'; // Sugar Rush: 3 in a row pops them now, and they're bouncing off the walls
+          else if (game.rushing) mood = 'zoomies'; // Sugar Rush: 3 in a row pops them now, and they're starry-eyed with sugar
           if (waveAge >= 0 && mood === 'calm') mood = 'happy'; // roll call wave
 
           // bored: a few at a time yawn, blow a gum bubble or play peekaboo
@@ -1616,13 +1640,19 @@ export class JarView extends Container {
               dy -= Math.abs(Math.sin(t * 9 + key)) * c * 0.12 * T.panic;
               rot = Math.sin(t * 9 + key) * 0.06 * T.panic;
             } else if (mood === 'zoomies') {
-              // can't sit still: quick uneven hops, jitter and wiggles
-              const hop = Math.abs(Math.sin(t * 11 + key * 1.3));
-              dy -= hop * hop * c * 0.17 * T.panic;
-              dx += Math.sin(t * 29 + key * 2.1) * c * 0.03 * T.panic;
-              rot = Math.sin(t * 17 + key) * 0.1 * T.panic;
-              sy *= 1 + (hop - 0.5) * 0.1;
-              sx *= 1 - (hop - 0.5) * 0.06;
+              // sugar-happy (since 1.49, calmer): a gentle sway, and now and then a small happy hop, staggered
+              // so only one or two are up at a time
+              const sway = Math.sin(t * 3 + key * 0.9);
+              rot = sway * 0.035 * T.panic;
+              sx *= 1 + sway * 0.015;
+              sy *= 1 - sway * 0.015;
+              const ph = (t / ZOOM_HOP_S + key * 0.618) % 1;
+              if (ph < 0.09) {
+                const h = Math.sin((ph / 0.09) * Math.PI);
+                dy -= h * c * 0.1 * T.panic;
+                sy *= 1 + h * 0.05;
+                sx *= 1 - h * 0.035;
+              }
               this.zoomSpots.push({ x: px + c / 2 + dx, y: py + c * 0.3 + dy });
             } else {
               const speed = mood === 'panic' ? 16 : mood === 'worried' ? 8 : 2.5 + heat * 5;
@@ -1964,10 +1994,9 @@ export class JarView extends Container {
       fx.roundRect(-16, -16, jarW + 32, jarH + 32, 26).stroke({ width: 10, color: 0xff7ad9, alpha: 0.18 * blink });
       // and a soft gold halo breathing outside it
       fx.roundRect(-24, -24, jarW + 48, jarH + 48, 32).stroke({ width: 10, color: 0xffd34d, alpha: (0.08 + 0.06 * Math.sin(t * 3)) * blink });
-      if (t - this.rushSparkAt > 0.12) {
+      if (t - this.rushSparkAt > 0.35) {
         this.rushSparkAt = t;
-        this.fx.burst(Math.random() * jarW, Math.random() * jarH, Math.random() < 0.5 ? 0xff9fe0 : 0xffffff, c, 2, 0.6);
-        // and the zooming Jellies fizz with sugar
+        // the sugar-happy Jellies fizz now and then (the glitter does the rest)
         const z = this.zoomSpots[Math.floor(Math.random() * this.zoomSpots.length)];
         if (z) this.fx.burst(z.x, z.y, Math.random() < 0.5 ? 0xffe27a : 0xffffff, c, 2, 0.45);
       }

@@ -21,7 +21,7 @@ export type Mood =
   | 'awe' // it just went off: starry eyes, jaw on the floor
   | 'yawn' // bored (nobody's playing): eyes shut, big yawn
   | 'gum' // bored: puckered up, blowing a bubble-gum bubble
-  | 'zoomies'; // Sugar Rush: huge jittery eyes and a big grin
+  | 'zoomies'; // Sugar Rush: starry eyes and a big grin
 
 export interface Look {
   x: number;
@@ -130,13 +130,13 @@ export function drawJelly(
       g.poly([c * (x - 0.07), c * 0.2, c * (x + (x - 0.5) * 0.3), c * (0.2 - h - perk), c * (x + 0.07), c * 0.2]).fill({ color: base, alpha });
   } else if (color === 1) {
     // Cobalt Splash: droopy ears that flap up when startled
-    const lift = mood === 'terror' ? 0.7 + Math.sin(t * 36) * 0.15 : mood === 'surprised' || mood === 'glee' || mood === 'awe' || mood === 'zoomies' ? 0.5 + (mood === 'zoomies' ? Math.sin(t * 30 + seed) * 0.25 : 0) : mood === 'panic' ? Math.sin(t * 24) * 0.4 : Math.sin(t * 1.3 + seed) * 0.08;
+    const lift = mood === 'terror' ? 0.7 + Math.sin(t * 36) * 0.15 : mood === 'surprised' || mood === 'glee' || mood === 'awe' || mood === 'zoomies' ? 0.5 + (mood === 'zoomies' ? Math.sin(t * 3 + seed) * 0.08 : 0) : mood === 'panic' ? Math.sin(t * 24) * 0.4 : Math.sin(t * 1.3 + seed) * 0.08;
     for (const side of [-1, 1]) {
       g.ellipse(c * (0.5 + side * 0.38), c * (0.42 - lift * 0.14), c * 0.1, c * 0.2).fill({ color: dark, alpha });
     }
   } else {
     // Amber Citrus: antenna nub that sways and boings
-    const sway = Math.sin(t * (mood === 'calm' ? 4 : mood === 'zoomies' ? 26 : 14) + seed) * c * (mood === 'calm' ? 0.05 : 0.08);
+    const sway = Math.sin(t * (mood === 'calm' ? 4 : mood === 'zoomies' ? 5 : 14) + seed) * c * (mood === 'calm' ? 0.05 : 0.08);
     g.moveTo(c * 0.5, c * 0.2).lineTo(c * 0.5 + sway, c * 0.04).stroke({ width: c * 0.05, color: base, cap: 'round', alpha });
     g.circle(c * 0.5 + sway, c * 0.04, c * 0.07).fill({ color: mood === 'glee' ? 0xffffff : base, alpha });
   }
@@ -175,10 +175,6 @@ export function drawJelly(
       case 'surprised':
         eyeWhite(g, ex, ey - c * 0.02, c * 0.12, c * 0.13, look, c * 0.035, c);
         break;
-      case 'zoomies':
-        // wide, wild eyes with tiny pupils that won't sit still
-        eyeWhite(g, ex, ey - c * 0.02, c * 0.13, c * 0.14, { x: Math.sin(t * 31 + ex + seed) * 0.6, y: Math.cos(t * 23 + ex * 1.7 + seed) * 0.6 }, c * 0.03, c);
-        break;
       case 'yawn':
         arcEye(g, ex, ey + c * 0.02, c * 0.075, false, c);
         break;
@@ -193,8 +189,9 @@ export function drawJelly(
           .stroke({ width: c * 0.035, color: INK, cap: 'round' });
         break;
       }
+      case 'zoomies':
       case 'awe': {
-        // big shiny eyes with a star in each
+        // big shiny eyes with a star in each (Sugar Rush: starry-eyed with sugar)
         const rx = c * 0.135;
         const ry = c * 0.15;
         const pr = c * 0.075;
