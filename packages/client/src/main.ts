@@ -1384,7 +1384,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries

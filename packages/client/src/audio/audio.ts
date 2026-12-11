@@ -1142,6 +1142,7 @@ export class AudioEngine {
   startMusic(): void {
     this.menuMode(false); // game music takes over from the menu's
     if (!this.ctx || this.timer !== null) return;
+    this.unduck();
     this.step = 0;
     this.style = this.wantStyle;
     this.nextTime = this.ctx.currentTime + 0.08;
@@ -1207,8 +1208,20 @@ export class AudioEngine {
     }, seconds * 1000);
   }
 
+  /**
+   * Back to full music volume. The final bow ducks the music to 15% and never brings it back itself (the level is
+   * over), so a new level or the menu has to; before 1.50 nothing did, and every level after the first win played
+   * quietly.
+   */
+  private unduck(): void {
+    const ctx = this.ctx!;
+    this.musicBus.gain.cancelScheduledValues(ctx.currentTime);
+    this.musicBus.gain.setTargetAtTime(this.musicOn ? T.musicVolume : 0, ctx.currentTime, 0.05);
+  }
+
   private playMenu(): void {
     const ctx = this.ctx!;
+    this.unduck();
     this.menuNext = ctx.currentTime + 0.1;
     const g = this.menuBus.gain;
     g.cancelScheduledValues(ctx.currentTime);
