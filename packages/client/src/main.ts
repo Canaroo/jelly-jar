@@ -33,7 +33,7 @@ const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
 const LAST_LEVEL = 98;
 /** Minimum intro, so the stage card can be read. */
-const CARD_HOLD = 1.9;
+const CARD_HOLD = 2.6; // 1.9 before 2.1: a little longer, so its "How points work" chip can be tapped
 
 const arena = document.getElementById('arena')!;
 const appEl = document.getElementById('app')!;
