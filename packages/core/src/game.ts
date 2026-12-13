@@ -339,6 +339,11 @@ export class Game {
     return this.queue.peek();
   }
 
+  /** The Drop after the next one (the second preview). */
+  get afterNextDrop(): DropColors {
+    return this.queue.peekAt(1);
+  }
+
   /** Level's multiplier on base gravity (before the in-level speed-ups). */
   get levelSpeed(): number {
     return levelSpeedFactor(this.level);

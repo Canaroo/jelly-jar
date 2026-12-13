@@ -57,6 +57,18 @@ describe('rng & randomizer', () => {
     expect(q.next()).toEqual(p);
   });
 
+  it('looking ahead (second preview) never changes the Drops dealt', () => {
+    for (const seed of [1, 9, 123, 777]) {
+      const plain = new DropQueue(seed);
+      const ahead = new DropQueue(seed);
+      for (let i = 0; i < 2000; i++) {
+        const after = ahead.peekAt(1);
+        expect(ahead.next()).toEqual(plain.next());
+        expect(ahead.peek()).toEqual(after);
+      }
+    }
+  });
+
   it('serves scripted Drops first', () => {
     const q = new DropQueue(1, [{ a: Y, b: Y }]);
     expect(q.next()).toEqual({ a: Y, b: Y });

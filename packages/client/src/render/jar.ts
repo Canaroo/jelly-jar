@@ -64,6 +64,10 @@ const NEXT_W = 2.1;
 /** Portrait strip slots, in cells: Next | Jelly trio | level/score (+ pause), with small gaps. */
 const TOP_NEXT_W = 2.4;
 const TOP_STATS_W = 2.2;
+/** MOCK: second-preview layout, set before load as window.__next2 = 'A' | 'B' | 'C' (dev only). */
+const next2 = (): string => (import.meta.env.DEV ? ((globalThis as { __next2?: string }).__next2 ?? '') : '');
+/** Next box width in the portrait strip (B widens it to hold both Drops side by side). */
+const topNextW = (): number => TOP_NEXT_W + (next2() === 'B' ? 1.25 : 0);
 /** Versus: the stats box becomes the opponents' mini-jars, so it gets wider (by opponent count). */
 const TOP_OPP_W = [0, 3.2, 3.5, 4.3];
 const TOP_GAP = 0.15;
@@ -317,7 +321,7 @@ export class JarView extends Container {
     this.fx.xScale = this.stretch;
     if (this.topBar) {
       const y0 = -(BAR_H + BAR_GAP) * c;
-      const tx = (TOP_NEXT_W + TOP_GAP) * c;
+      const tx = (topNextW() + TOP_GAP) * c;
       const sw = this.versus ? TOP_OPP_W[this.versus] : TOP_STATS_W;
       const tw = viewW - tx - (TOP_GAP + sw) * c;
       this.trio.layout(tx, y0, tw, c, BAR_H * c);
@@ -2038,7 +2042,8 @@ export class JarView extends Container {
     const x0 = this.topBar ? 0 : W * c + c * 0.5;
     const y0 = this.topBar ? -(BAR_H + BAR_GAP) * c : 0;
     const boxH = this.topBar ? BAR_H * c : c * 2.4;
-    const boxW = c * (this.topBar ? TOP_NEXT_W : NEXT_W);
+    const boxW = c * (this.topBar ? topNextW() : NEXT_W);
+    const mode = this.topBar ? next2() : '';
     // stands apart from the strip: accent outline with a soft halo, and a caption
     s.roundRect(x0 - 3, y0 - 3, boxW + 6, boxH + 6, 15).stroke({ width: 5, color: this.rimColor, alpha: 0.22 });
     candyCard(s, x0, y0, boxW, boxH, 12, 0.92, this.rimColor, 2);
@@ -2051,9 +2056,44 @@ export class JarView extends Container {
     // level start: the first Drop waits here so the player sees what they start with
     const n = this.firstHeld && game.active ? { a: game.active.a, b: game.active.b } : game.nextDrop;
     const b = bounceAge < 0.3 ? 1 + 0.25 * Math.exp(-bounceAge * 14) * Math.cos(bounceAge * 30) : 1;
-    const pc = Math.min(c * 1.05, (boxW - c * 0.3) / 2, boxH - labelH - c * 0.2);
-    const px = x0 + (boxW - pc * 2) / 2;
-    const py = y0 + labelH + (boxH - labelH - pc) / 2;
+    let pc = Math.min(c * 1.05, (boxW - c * 0.3) / 2, boxH - labelH - c * 0.2);
+    let px = x0 + (boxW - pc * 2) / 2;
+    let py = y0 + labelH + (boxH - labelH - pc) / 2;
+    // the Drop after next: smaller and dimmed, so the eye goes to NEXT first
+    const n2 = mode ? game.afterNextDrop : null;
+    let p2: { x: number; y: number; c: number } | null = null;
+    if (mode === 'A') {
+      // stacked: NEXT on top, the one after it tucked underneath
+      pc = Math.min(c * 0.86, (boxW - c * 0.3) / 2);
+      px = x0 + (boxW - pc * 2) / 2;
+      py = y0 + labelH + c * 0.02;
+      const c2 = pc * 0.55;
+      p2 = { x: x0 + (boxW - c2 * 2) / 2, y: py + pc + c * 0.1, c: c2 };
+    } else if (mode === 'B') {
+      // side by side: NEXT on the left, a little arrow, then the one after it
+      pc = Math.min(c * 0.95, boxH - labelH - c * 0.2);
+      px = x0 + c * 0.22;
+      const gx = px + pc * 2 + c * 0.1;
+      const c2 = Math.min(pc * 0.6, (x0 + boxW - c * 0.2 - (gx + c * 0.28)) / 2);
+      p2 = { x: gx + c * 0.28, y: py + (pc - c2) / 2, c: c2 };
+      s.moveTo(gx, py + pc * 0.36).lineTo(gx + c * 0.12, py + pc * 0.5).lineTo(gx, py + pc * 0.64)
+        .stroke({ width: 2, color: this.rimColor, alpha: 0.6, cap: 'round', join: 'round' });
+    } else if (mode === 'C') {
+      // a little tag hanging under the Next box, in the gap above the jar
+      const c2 = c * 0.4;
+      const tw = c2 * 2 + c * 0.34;
+      const th = c2 + c * 0.16;
+      const tx0 = x0 + (boxW - tw) / 2;
+      const ty0 = y0 + boxH + c * 0.1;
+      s.moveTo(x0 + boxW / 2, y0 + boxH).lineTo(x0 + boxW / 2, ty0).stroke({ width: 2, color: this.rimColor, alpha: 0.5 });
+      candyCard(s, tx0, ty0, tw, th, th / 2, 0.92, this.rimColor, 1.5);
+      p2 = { x: tx0 + (tw - c2 * 2) / 2, y: ty0 + (th - c2) / 2, c: c2 };
+    }
+    if (p2 && n2) {
+      drawHalf(s.setTransform(1, 0, 0, 1, p2.x, p2.y), n2.a, 'R', p2.c, 0.7);
+      drawHalf(s.setTransform(1, 0, 0, 1, p2.x + p2.c, p2.y), n2.b, 'L', p2.c, 0.7);
+      s.resetTransform();
+    }
     const cx = x0 + boxW / 2;
     const cy = py + pc / 2;
     this.nextGeom = { px, py, pc };

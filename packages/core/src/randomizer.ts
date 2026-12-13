@@ -30,7 +30,8 @@ export class DropQueue {
   private generate(): DropColors {
     for (;;) {
       const d = { a: this.rng.int(3) as Color, b: this.rng.int(3) as Color };
-      const last3 = this.history.slice(-3);
+      // the last three dealt, counting ones already queued for a look ahead (same sequence as dealing one at a time)
+      const last3 = [...this.history, ...this.buf].slice(-3);
       const repeats = last3.length === 3 && last3.every((h) => h.a === d.a && h.b === d.b);
       if (!repeats) return d;
     }
@@ -54,6 +55,12 @@ export class DropQueue {
   peek(): DropColors {
     this.fill();
     return this.buf[0];
+  }
+
+  /** The Drop `i` places after the next one (0 = the next), dealt ahead of time without changing the sequence. */
+  peekAt(i: number): DropColors {
+    while (this.buf.length <= i) this.buf.push(this.generate());
+    return this.buf[i];
   }
 
   next(): DropColors {
