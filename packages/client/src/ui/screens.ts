@@ -1,4 +1,5 @@
 import { bindHowTo, howToHtml } from './howto';
+import { pointsHtml, type PointsInfo } from './points';
 import { boingLetter, menuBackdrop } from './menubg';
 import { JOURNEY, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
@@ -450,6 +451,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         ${sheetHead('How to play')}
         ${howToHtml(matchMedia('(pointer: coarse)').matches)}
         <button class="btn" id="cx-done">Skip</button>
+        <h2 class="pt-head">How points work</h2>
+        ${pointsHtml({ mult: null, par: null, toons: true })}
       `);
       // Skip goes back home; on the last panel the button is "Let's play!" and starts the game like Play does
       bindHowTo(panel, panel.querySelector<HTMLButtonElement>('#cx-done')!, () => render('home'), () => {
@@ -660,17 +663,20 @@ export function showPause(
   onMenu: () => void,
   onChange: (s: Settings) => void,
   onSave?: () => void,
+  points?: PointsInfo,
 ): void {
   show(`
     <h1>Paused</h1>
     <p>&nbsp;</p>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">Resume</button>
+    ${points ? '<button class="btn pt-btn" id="ppoints">How points work</button>' : ''}
     ${onSave ? '<button class="btn" id="save">Save &amp; exit</button>' : ''}
     <button class="btn" id="menu">End run</button>
     <p class="note">${onSave ? 'Save &amp; exit keeps this exact spot: Continue picks it up later, once. ' : ''}Ending the run saves your score. The next run starts at Level 1.</p>
   `);
   bindToggles(settings, onChange);
+  panel.querySelector('#ppoints')?.addEventListener('click', () => showPoints(points!, () => showPause(settings, onResume, onMenu, onChange, onSave, points), 'Back'));
   panel.querySelector('#save')?.addEventListener('click', () => onSave?.());
   panel.querySelector('#resume')!.addEventListener('click', () => {
     hideOverlay();
@@ -745,16 +751,18 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
 }
 
 /** Pause, in a Journey stage: resume, start the stage over, or go back to the map. */
-export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void): void {
+export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo): void {
   show(`
     <h1>Paused</h1>
     <p>Stage ${id}</p>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">Resume</button>
+    ${points ? '<button class="btn pt-btn" id="ppoints">How points work</button>' : ''}
     <div class="row2"><button class="btn" id="pretry">Restart</button><button class="btn" id="pmap">Map</button></div>
     <p class="note">Leaving a stage keeps the stars you already have.</p>
   `);
   bindToggles(settings, onChange);
+  panel.querySelector('#ppoints')?.addEventListener('click', () => showPoints(points!, () => showStagePause(settings, id, onResume, onRetry, onMap, onChange, points), 'Back'));
   panel.querySelector('#resume')!.addEventListener('click', () => {
     hideOverlay();
     onResume();
@@ -767,4 +775,15 @@ export function showStagePause(settings: Settings, id: string, onResume: () => v
     hideOverlay();
     onMap();
   });
+}
+
+/** How points work, as its own card: from the pause screen ("Back"), from the stage card, or before a first level. */
+export function showPoints(p: PointsInfo, onDone: () => void, label = 'Got it!', kicker = ''): void {
+  show(`
+    ${kicker ? `<p class="pt-kicker">${kicker}</p>` : ''}
+    <h1>How points work</h1>
+    ${pointsHtml(p)}
+    <button class="btn primary" id="ptok">${label}</button>
+  `);
+  panel.querySelector('#ptok')!.addEventListener('click', () => onDone());
 }
