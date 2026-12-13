@@ -21,7 +21,7 @@ import { installTunePanel } from './dev/tunePanel';
 import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
-import { hideStageCard, onPointsTap, showJourneyCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
@@ -33,7 +33,9 @@ const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
 const LAST_LEVEL = 98;
 /** Minimum intro, so the stage card can be read. */
-const CARD_HOLD = 2.6; // 1.9 before 2.1: a little longer, so its "How points work" chip can be tapped
+const CARD_HOLD = 2.6;
+/** A special stage's party card comes first (2.2+), this long unless tapped away. */
+const SPECIAL_HOLD = 2.5; // 1.9 before 2.1: a little longer, so its "How points work" chip can be tapped
 
 const arena = document.getElementById('arena')!;
 const appEl = document.getElementById('app')!;
@@ -655,9 +657,14 @@ function startStage(index: number): void {
   if (isDecember()) putOnSantaHats(game);
   hideOverlay();
   const changed = applyTheme(st.world); // world n wears theme n
-  const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 : 0));
+  const g = game;
+  const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 + SPECIAL_HOLD : 0));
   introUntil = time + hold;
-  showJourneyCard(st, game.jellies, hold, `Par ${game.par}`);
+  if (st.twist) {
+    // the special stage's party card first, then the stage card for the rest of the intro
+    audio.toonEarned();
+    showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), `Par ${g.par}`));
+  } else showJourneyCard(st, game.jellies, hold, `Par ${game.par}`);
   beginRound(changed, !!st.toon);
   shown.score = -1;
   updateHud(false);
@@ -1253,6 +1260,14 @@ function scheduleResult(show: () => void, ms: number): void {
 /** A tap or Enter: skip the rest of the stage card and pop-in, or of the final bow. Solo only. */
 function skipCinematic(): void {
   if (mode !== 'solo' || !game || game === abandoned) return;
+  // a special stage's party card: a tap sends it off and brings the stage card on (every time, seen or not)
+  const left = specialLeft();
+  if (left > 0) {
+    introUntil -= left;
+    hurrySpecial();
+    touch.release();
+    return;
+  }
   if (!paused && introPending && time < introUntil && cineSeen(CINE_INTRO)) {
     introUntil = time;
     hideStageCard();
