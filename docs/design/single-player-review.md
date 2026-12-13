@@ -269,3 +269,20 @@ Each step can ship on its own as a numbered release.
 - Chain planning as the core pleasure (Puyo Puyo): [Puyo Puyo vs Tetris: chains and attacks](https://skdesu.com/en/puyo-puyo-japanese-tetris/), [Game Developer: The design of combos and chains](https://gamedeveloper.com/design/the-design-of-combos-and-chains), [Game Developer: The four stages of puzzle game mastery](https://gamedeveloper.com/design/the-four-stages-of-puzzle-game-mastery), [Puyo Puyo on Wikipedia](https://en.wikipedia.org/wiki/Puyo_Puyo)
 - Retention, daily missions and streaks: [Google Play: Understanding games that retain](https://medium.com/googleplaydev/understanding-games-that-retain-1847b16c86a7), [Deconstructor of Fun: Daily missions in puzzles](https://www.deconstructoroffun.com/blog/2024/9/23/daily-missions-in-puzzles-why-should-we-see-them-more-often), [ironSource: Retention framework](https://medium.com/ironsource-levelup/retention-framework-keep-your-players-forever-43fa60298abf), [Pushwoosh: retention strategies](https://www.pushwoosh.com/blog/user-retention-strategies-mobile-games/)
 - NES Dr. Mario speed-up every 10 capsules: already cited in the README's *Speed crunch* entry (1.40).
+
+---
+
+## Decisions (follow-up, December 2026)
+
+- **The taunt is removed:** the last Jelly no longer speaks during play (no banner, no bubble, no voice, no hop). The sting, glow and nervous look stay. The final bow stays in full, including its "last words" line, since play is stopped then.
+- **Second preview:** yes. Mock up three layouts before building:
+  - A: a taller Next box with a smaller second Drop underneath;
+  - B: side by side, with the Jelly counts compacted;
+  - C: a small queue pill on the jar's edge.
+- **Journey:**
+  - **Layout:** 10 worlds × 3 stages (1-1 … 10-3), one per existing theme, each world built around one idea (basics, chains, Sugar Rush, Toon Blobs, …).
+  - **Difficulty within a world:** x-1 easy, x-2 harder, x-3 a twist stage.
+  - **Stars:** 1–3 per stage from three score targets, Overcooked-style, with star totals opening later worlds.
+  - **Speed:** set by each stage, not by the player.
+  - **Map:** a vertical, scrolling cartoon map with a candy road through 10 themed islands. Stage jars show their stars, your Jelly marks where you are, and locked worlds show the stars needed.
+- **Endless:** today's run (back to back, one overflow ends it, leaderboard), plus starting at a lap you've already reached. Speed stays the player's choice.
