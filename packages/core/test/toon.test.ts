@@ -454,3 +454,64 @@ describe('the new blobs', () => {
     expect(g.board.get(7, 2)).not.toBeNull();
   });
 });
+
+describe('steering the parachuting Toon Blob (1.51+)', () => {
+  /** Play the chain that earns the blob, and stop as it appears at the jar's mouth. */
+  function arriving() {
+    const g = chainGame(4);
+    const ev: GameEvent[] = [...g.step({ cmds: ['hard'], soft: false })];
+    for (let i = 0; i < 3000 && !ev.some((e) => e.type === 'toonIn'); i++) ev.push(...g.step());
+    expect(g.toonSteer).not.toBeNull();
+    return g;
+  }
+  const land = (g: Game) => untilFalling(g);
+
+  it('left alone, it lands where the game picked, as before', () => {
+    const g = arriving();
+    const x = g.toonSteer!.x;
+    land(g);
+    expect(findToon(g.board)!.x).toBe(x);
+    expect(g.toonSteer).toBeNull();
+  });
+
+  it('moves a column at a time with left and right while it falls', () => {
+    const g = arriving();
+    const x = g.toonSteer!.x;
+    const dir = x > 3 ? 'left' : 'right';
+    const ev = g.step({ cmds: [dir], soft: false });
+    expect(ev.some((e) => e.type === 'toonMove')).toBe(true);
+    expect(g.toonSteer!.x).toBe(x + (dir === 'left' ? -1 : 1));
+    g.step({ cmds: [dir], soft: false });
+    land(g);
+    expect(findToon(g.board)!.x).toBe(x + (dir === 'left' ? -2 : 2));
+  });
+
+  it('stops at the walls', () => {
+    const g = arriving();
+    for (let i = 0; i < 10; i++) g.step({ cmds: ['left'], soft: false });
+    expect(g.toonSteer!.x).toBe(0);
+    const ev = g.step({ cmds: ['left'], soft: false });
+    expect(ev.some((e) => e.type === 'bump')).toBe(true);
+    expect(g.toonSteer!.x).toBe(0);
+  });
+
+  it('a hard drop sends it straight down, and the next Drop follows', () => {
+    const g = arriving();
+    const ev = g.step({ cmds: ['hard'], soft: false });
+    expect(ev.some((e) => e.type === 'toonDrop')).toBe(true);
+    let frames = 0;
+    while (g.phase === 'settling' && frames < 200) {
+      g.step();
+      frames++;
+    }
+    expect(frames).toBeLessThan(40);
+    expect(g.phase).toBe('falling');
+  });
+
+  it('steering never leaks into the next Drop', () => {
+    const g = arriving();
+    g.step({ cmds: ['left'], soft: false });
+    land(g);
+    expect(g.active!.x).toBe(SPAWN_X);
+  });
+});

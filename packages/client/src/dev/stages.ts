@@ -1,4 +1,4 @@
-import { Board, type ActiveDrop, type Color, type ToonKind } from '@jelly/core';
+import { Board, type ActiveDrop, type Color, type Game, type GameOptions, type ToonKind } from '@jelly/core';
 
 /** Hand-built boards for tuning effects without having to play into the situation. */
 export interface Stage {
@@ -9,6 +9,10 @@ export interface Stage {
   autoDrop: boolean;
   /** Toon Blob test: staged on Level 5 with this blob in play. */
   toon?: ToonKind;
+  /** Extra game options (Sugar Rush, Shake, …). */
+  opts?: Partial<GameOptions>;
+  /** Poke the game once it's staged (start a Rush, preset counters, …). */
+  setup?: (g: Game) => void;
 }
 
 /** Blob in the corner, one Red beside it: the Drop's Red lines up behind it, and with the blob that makes 3. */
@@ -53,6 +57,37 @@ function keepAlive(b: Board): void {
 }
 
 export const STAGES: Record<string, Stage> = {
+  // a Rush with 14 pops banked and 2 s left: watch the Sugar Crash pay out, and earn the Shake
+  crash: {
+    label: 'Sugar Crash',
+    board: () => {
+      const b = new Board();
+      [5, 6, 7].forEach((x, i) => jelly(b, x, 0, ([B, Y, B] as Color[])[i]));
+      keepAlive(b);
+      return b;
+    },
+    active: { x: 0, y: 12, rot: 1, a: Y, b: R },
+    autoDrop: false,
+    opts: { rush: true, shake: true },
+    setup: (g) => {
+      g.rushFrames = 120;
+      g.rushPops = 14;
+    },
+  },
+  // the jar is full to just under the spawn, with a Shake held: this Drop fills it, the next can't come, and the Shake saves the run
+  shake: {
+    label: 'Sugar Shake',
+    board: () => {
+      const b = new Board();
+      for (let y = 0; y <= 14; y++) for (const x of [2, 3, 4, 5]) half(b, x, y, ((x + y) % 3) as Color);
+      jelly(b, 0, 0, R);
+      jelly(b, 7, 0, B);
+      return b;
+    },
+    active: { x: 3, y: 15, rot: 0, a: R, b: B },
+    autoDrop: true,
+    opts: { rush: true, shake: true, shakeHeld: true },
+  },
   toonBoom: toonStage('boom', 'Boom-Boom'),
   toonZap: toonStage('zap', 'Zap-Zany'),
   toonSlick: toonStage('slick', 'Ka-Poof'),

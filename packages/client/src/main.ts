@@ -1,7 +1,7 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -271,9 +271,10 @@ function stage(id: string): void {
   staged = true;
   audio.unlock();
   hideOverlay();
-  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon, finale: true });
+  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon, finale: true, ...s.opts });
   game.step(); // resolve → spawn
-  game.active = { ...s.active };
+  if (game.active) game.active = { ...s.active };
+  s.setup?.(game);
   game.version++;
   jar.reset(game, false);
   hideStageCard();
@@ -741,6 +742,13 @@ function onGameEvents(events: GameEvent[]): void {
         audio.move(game?.active?.a ?? 0);
         haptic('move');
         break;
+      case 'toonMove':
+        audio.move(2);
+        haptic('move');
+        break;
+      case 'toonDrop':
+        audio.hardDrop(6);
+        break;
       case 'rotate':
         audio.rotate(e.quick);
         haptic('rotate');
@@ -945,6 +953,12 @@ function rushFirstFill(g: Game): void {
 }
 let rushHinted = false;
 
+/** What the finger grips: the Drop, or the parachuting Toon Blob as a one-wide piece (it can be steered too, 1.51+). */
+function steerable(g: Game): ActiveDrop | null {
+  const t = g.toonSteer;
+  return g.active ?? (t ? { x: t.x, y: t.y, rot: 1, a: 0, b: 0 } : null);
+}
+
 let rushShown = '';
 /** The Rush second last shown (the final countdown ticks once per second). */
 let rushSecs = -1;
@@ -1020,7 +1034,7 @@ app.ticker.add((ticker) => {
       acc -= STEP_MS;
       // a frozen Dizzy-Tick Drop: ↑/↓, ▲/▼ and the finger move it up and down too (free grip)
       keyboard.frozen = buttons.frozen = game.frozen;
-      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(game.active, game.frozen, game.piecesLocked)];
+      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(steerable(game), game.frozen, game.toonSteer ? -1 - game.toonsEarned : game.piecesLocked)];
       if (rushPending) cmds.push('rush');
       rushPending = false;
       injected = [];

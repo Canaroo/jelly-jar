@@ -112,6 +112,8 @@ export class JarView extends Container {
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
+  /** The blob being steered a column over: where from, when, and which way (for the glide and swing). */
+  private toonSlide: { from: number; at: number; dir: number } | null = null;
   /** The blob's one-liner (arrival and catchphrase), and where its speaker's head is, in jar pixels. */
   private readonly bubble = new SpeechBubble();
   private bubbleAt = { x: 0, y: 0, h: 0 };
@@ -614,7 +616,7 @@ export class JarView extends Container {
           if (e.points > 0) {
             const sz = c * Math.min(0.78, 0.42 + Math.log10(e.points) * 0.06);
             const label = `+${e.points.toLocaleString('en-US')}${game.rushing ? ' ×2' : ''}`;
-            this.fx.popup(label, cx, cy + (ch >= 2 ? c * 0.75 : 0), game.rushing ? 0xff9fe0 : 0xffd34d, sz);
+            this.fx.popup(label, cx, cy - (ch >= 2 ? c * 1.0 : c * 0.2), game.rushing ? 0xff9fe0 : 0xffd34d, sz);
           }
           if (ch >= 2) {
             // shockwave rings, a confetti cannon, a flash and a rainbow rim: bigger every step
@@ -862,7 +864,12 @@ export class JarView extends Container {
       this.toonVis = null;
       return;
     }
-    if (!this.toonVis || this.toonVis.x !== at.x || this.toonVis.kind !== at.kind) this.toonVis = { x: at.x, y: Math.min(at.y, VISIBLE_H - 0.75), kind: at.kind };
+    if (!this.toonVis || this.toonVis.kind !== at.kind) this.toonVis = { x: at.x, y: Math.min(at.y, VISIBLE_H - 0.75), kind: at.kind };
+    else if (this.toonVis.x !== at.x) {
+      // steered (1.51+): glide over, swinging a little under its parachute
+      this.toonSlide = { from: this.toonVis.x, at: t, dir: Math.sign(at.x - this.toonVis.x) };
+      this.toonVis.x = at.x;
+    }
     const v = this.toonVis;
     const target = Math.min(at.y, VISIBLE_H - 0.75);
     const wasFalling = v.y > target + 0.02;
@@ -914,7 +921,14 @@ export class JarView extends Container {
         if (fire < 0.3) rot = -Math.sin((fire / 0.3) * Math.PI) * 0.35;
       } else dy = -Math.sin(Math.min(1, fire) * Math.PI) * c * 0.7;
     }
-    const px = this.px(at.x);
+    let px = this.px(at.x);
+    const sl = this.toonSlide;
+    if (sl) {
+      const u = Math.min(1, (t - sl.at) / 0.12);
+      px += (this.px(sl.from) - this.px(at.x)) * (1 - u) * (1 - u);
+      if (falling) rot += -sl.dir * 0.22 * Math.sin(Math.min(1, (t - sl.at) / 0.45) * Math.PI);
+      if (t - sl.at > 0.5) this.toonSlide = null;
+    }
     const py = this.py(v.y);
     let look = { x: 0, y: 0 };
     if (dropCenter) {
@@ -927,6 +941,19 @@ export class JarView extends Container {
     if (showAge >= 0) this.spotlight(g, px + c / 2, this.py(at.y) + c / 2, Math.min(1, showAge / 0.3), TOON_TINT[at.kind], t);
     placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
     if (falling) drawParachute(g, c, t, Math.min(1, (t - this.toonInAt) / 0.3));
+    if (game.toonSteer) {
+      // it can be steered (1.51+): little arrows either side, nudging outward in a slow pulse
+      g.resetTransform();
+      const k = 0.55 + 0.45 * Math.sin(t * 6);
+      const ay = py + c * 0.5;
+      for (const d of [-1, 1]) {
+        const ax = px + c / 2 + d * c * (0.85 + 0.08 * k);
+        if ((d < 0 && at.x === 0) || (d > 0 && at.x === W - 1)) continue;
+        g.moveTo(ax - d * c * 0.1, ay - c * 0.16).lineTo(ax + d * c * 0.08, ay).lineTo(ax - d * c * 0.1, ay + c * 0.16)
+          .stroke({ width: Math.max(2.5, c * 0.09), color: 0xffffff, alpha: 0.55 + 0.35 * k, cap: 'round', join: 'round' });
+      }
+      placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
+    }
     else if (la >= 0 && la < 0.25) drawParachute(g, c, t, 1 - la / 0.25);
     drawToon(g, at.kind, c, { t, fire, look, accent: at.kind === 'copy' ? this.copyAccent(game, at.x, at.y) : undefined });
     g.resetTransform();

@@ -103,6 +103,9 @@ export type GameEvent =
   /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
   | { type: 'toonEarned'; kind: ToonKind }
   | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
+  /** The parachuting Toon Blob was steered a column over (1.51+), or sent straight down. */
+  | { type: 'toonMove'; x: number; y: number; dir: -1 | 1 }
+  | { type: 'toonDrop' }
   /** `repainted`: cells Copy-Cat turned to the trigger color just now (empty for the others). */
   | { type: 'toonFire'; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] }
   /** Squish-O's slam: every Drop pair in the jar came apart (`pairs` of them), so loose halves fall into the gaps. */
@@ -254,6 +257,8 @@ export class Game {
   private toonBlast: ToonKind | null = null;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
+  /** The parachuting blob was sent straight down: it falls a row every frame. */
+  toonFast = false;
   /** Squish-O's slam: everything floating is dropping, Jellies too, until it all lands on `squishLand`. */
   squishFall = false;
   squishLand: Pos[] = [];
@@ -458,7 +463,11 @@ export class Game {
         this.version++;
         break;
       case 'settling':
-        this.bufferCmds(input.cmds);
+        if (this.toonDropping) {
+          this.steerToon(input);
+          // soft drop speeds the fall (not the arrival hold: its line gets said); hard drop skips both
+          if ((input.soft && this.timer <= TOON_FALL_FRAMES) || this.toonFast) this.timer = Math.min(this.timer, 1);
+        } else this.bufferCmds(input.cmds);
         if (--this.timer <= 0) this.stepSettle();
         break;
       default:
@@ -626,6 +635,7 @@ export class Game {
       return;
     }
     this.toonDropping = false;
+    this.toonFast = false;
     if (this.squishFall) {
       // landed: the Jellies are anchored again; any matches it made pop as the next step of the chain
       this.squishFall = false;
@@ -869,6 +879,38 @@ export class Game {
     const buffered = this.buffered.filter((b) => this.frame - b.frame <= INPUT_BUFFER_FRAMES);
     this.buffered = [];
     for (const b of buffered) this.applyCmd(b.cmd);
+  }
+
+  /** Where the parachuting Toon Blob is, while it can still be steered (null otherwise). */
+  get toonSteer(): Pos | null {
+    if (!this.toonDropping || this.phase !== 'settling') return null;
+    const t = findToon(this.board);
+    return t ? { x: t.x, y: t.y } : null;
+  }
+
+  /** Steering the parachuting blob: left/right a column at a time where there's room, hard drop sends it down. */
+  private steerToon(input: FrameInput): void {
+    const t = findToon(this.board);
+    if (!t) return;
+    let x = t.x;
+    for (const cmd of input.cmds) {
+      if (cmd === 'hard') {
+        if (!this.toonFast) this.emit({ type: 'toonDrop' });
+        this.toonFast = true;
+      } else if (cmd === 'left' || cmd === 'right') {
+        const dir = cmd === 'left' ? -1 : 1;
+        const nx = x + dir;
+        if (nx < 0 || nx >= W || this.board.get(nx, t.y)) {
+          this.emit({ type: 'bump', dir });
+          continue;
+        }
+        this.board.set(nx, t.y, this.board.get(x, t.y));
+        this.board.set(x, t.y, null);
+        x = nx;
+        this.version++;
+        this.emit({ type: 'toonMove', x, y: t.y, dir });
+      }
+    }
   }
 
   private bufferCmds(cmds: Cmd[]): void {
