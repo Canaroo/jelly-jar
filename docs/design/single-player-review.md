@@ -275,14 +275,40 @@ Each step can ship on its own as a numbered release.
 ## Decisions (follow-up, December 2026)
 
 - **The taunt is removed:** the last Jelly no longer speaks during play (no banner, no bubble, no voice, no hop). The sting, glow and nervous look stay. The final bow stays in full, including its "last words" line, since play is stopped then.
-- **Second preview:** yes. Mock up three layouts before building:
-  - A: a taller Next box with a smaller second Drop underneath;
-  - B: side by side, with the Jelly counts compacted;
-  - C: a small queue pill on the jar's edge.
+- **Second preview:** done, layout A (stacked). The Next box shows the Drop after next underneath, smaller and dimmed, in portrait and landscape. The other mock layouts were side by side (B) and a tag hanging under the box (C).
 - **Journey:**
   - **Layout:** 10 worlds × 3 stages (1-1 … 10-3), one per existing theme, each world built around one idea (basics, chains, Sugar Rush, Toon Blobs, …).
-  - **Difficulty within a world:** x-1 easy, x-2 harder, x-3 a twist stage.
+  - **Difficulty within a world:** x-1 easy, x-2 harder, x-3 a special stage with a twist.
   - **Stars:** 1–3 per stage from three score targets, Overcooked-style, with star totals opening later worlds.
   - **Speed:** set by each stage, not by the player.
   - **Map:** a vertical, scrolling cartoon map with a candy road through 10 themed islands. Stage jars show their stars, your Jelly marks where you are, and locked worlds show the stars needed.
 - **Endless:** today's run (back to back, one overflow ends it, leaderboard), plus starting at a lap you've already reached. Speed stays the player's choice.
+- **Journey map look and feel** (from the second mock, `journey-map-mock.html`):
+  - **Hand-drawn, not generic:** thick, slightly wobbly marker outlines on the jars, stars, road and banners, as if drawn with a playful Sharpie. Stars are fat, gold and ink-outlined. Banners sit at a slight tilt.
+  - **Handwriting for callouts only:** a marker font (Permanent Marker, Apache 2.0) for the title, "Next up!", the SPECIAL ribbons and the stage card flag. Fredoka stays for numbers and body text.
+  - **Special stages (x-3) stand out from far away:** a bigger, golden jar on a slowly spinning pink-and-gold starburst, with a "SPECIAL!" ribbon. Their stage card opens with a striped "★ SPECIAL STAGE ★" flag and a "The twist: …" note.
+  - **Always clear where to go next:**
+    - The road you've walked is bright; the road ahead is a little paler.
+    - Marker arrows on the road point the way up.
+    - Your Jelly hops on the current stage, with a hand-lettered "Next up!" and an arrow.
+    - The map opens scrolled to the current stage, and a Play button for it stays at the bottom.
+  - **Locked worlds:** dimmed, with "🔒 Collect N ★ to open" in the world banner. Their special stage still shows its burst, so players can see what's coming.
+  - **Animated backgrounds:** each world's decorations move in their own way (clouds drift, bubbles and fizz rise, leaves and citrus slices sway, stars twinkle), plus the spinning bursts and the pulsing current stage.
+  - **Its own music:** the map gets its own theme, separate from the menu and level music, with a ♪ toggle in the top bar.
+
+### Before the final push (kept from the review)
+
+- Sugar Crash, a payoff for seasoned players (4.3), plus one rescue per run for new players (4.5).
+- Flick-to-drop: wanted as an option, but undecided. It needs a guard against accidental flicks while moving a Drop.
+- The rest:
+  - the Daily Jar, streak and cosmetics;
+  - Endless lap checkpoints;
+  - the landing preview on in the early levels;
+  - floating points;
+  - last-Jelly mercy;
+  - the efficiency bonus;
+  - steerable Toons;
+  - skippable cinematics;
+  - an interactive first level;
+  - a calmer-effects setting;
+  - a Retry-first result card.
