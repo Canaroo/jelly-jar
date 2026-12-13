@@ -7,10 +7,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Highest score a run can have reached by `level` (0-based): every level's Jellies (at most 84) popped
-    // at the top chain bonus (×32) during a Sugar Rush (×2), plus two Toon Blob blasts: 561,600 a level at 1×.
+    // Season 1 (before 2.0): the highest score a run can have reached by `level` (0-based): every level's Jellies
+    // (at most 84) popped at the top chain bonus (×32) during a Sugar Rush (×2), plus two Toon Blob blasts:
+    // 561,600 a level at 1×.
     function maxScore(level, speed) {
       return (level + 1) * 561600 * (speed == 'low' ? 1 : (speed == 'med' ? 2 : 3));
+    }
+
+    // Season 2 (2.0+, scoring at a tenth): per level played, 84 Jellies at the top bonus (×16) in a Rush (×2)
+    // is 25,900, three whole-jar Toon Blob blasts in a Rush 17,280, three Sugar Crashes 6,000 and the efficiency
+    // bonus (Drops under par, clean jar) at most 2,500: under 60,000
+    // at 1×. A run from a checkpoint only counts the levels it played.
+    function maxScore2(level, start, speed) {
+      return (level - start + 1) * 60000 * (speed == 'low' ? 1 : (speed == 'med' ? 2 : 3));
     }
 
     // Weeks run Monday 00:00 to Sunday 23:59 UTC; week 0 began Monday 1969-12-29.
@@ -22,14 +31,32 @@ service cloud.firestore {
       return /databases/$(database)/documents/players/$(request.auth.uid);
     }
 
+    // A run as games before 2.0 post it (season 1: still accepted from older copies of the game, never shown).
+    function season1(d) {
+      return d.keys().hasOnly(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
+        && d.keys().hasAll(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
+        && d.score is int && d.level is int
+        && d.score <= maxScore(d.level, d.speed);
+    }
+
+    // A run from 2.0 on (season 2): it also says its season and the level it started at (an Endless checkpoint:
+    // Level 1, 11, 21, …, never past the level reached).
+    function season2(d) {
+      return d.keys().hasOnly(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v', 'season', 'start'])
+        && d.keys().hasAll(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v', 'season', 'start'])
+        && d.season == 2
+        && d.start is int && d.start >= 0 && d.start % 10 == 0
+        && d.score is int && d.level is int && d.start <= d.level
+        && d.score <= maxScore2(d.level, d.start, d.speed);
+    }
+
     match /scores/{id} {
       allow get: if true;
       allow list: if request.query.limit <= 100;
 
       allow create: if request.auth != null
         && id.size() >= 8 && id.size() <= 40
-        && request.resource.data.keys().hasOnly(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
-        && request.resource.data.keys().hasAll(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
+        && (season1(request.resource.data) || season2(request.resource.data))
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.matches('[^<>\\x00-\\x1f]{1,16}')
@@ -39,7 +66,6 @@ service cloud.firestore {
         && request.resource.data.level >= 0 && request.resource.data.level <= 98
         && request.resource.data.score is int
         && request.resource.data.score > 0
-        && request.resource.data.score <= maxScore(request.resource.data.level, request.resource.data.speed)
         && request.resource.data.week is int
         && (request.resource.data.week == weekNow() || request.resource.data.week == weekNow() - 1)
         && request.resource.data.at == request.time
@@ -49,6 +75,41 @@ service cloud.firestore {
         && (!exists(player()) || get(player()).data.last < request.time - duration.value(20, 's'));
 
       allow update, delete: if false;
+    }
+
+    // Journey (2.0+): each player's best score on each stage, one document per player per stage, named
+    // "<stage>_<uid>" (e.g. "4-3_abc…"). It can only go up. Every stage is one level at a fixed speed, so its ceiling
+    // is one level's 60,000 times that speed's multiplier (worlds 1–3 slow, 4–7 medium, 8–10 fast; 6-3 is fast).
+    function stageMult(stage) {
+      return stage in ['1-1', '1-2', '1-3', '2-1', '2-2', '2-3', '3-1', '3-2', '3-3'] ? 1
+        : (stage in ['4-1', '4-2', '4-3', '5-1', '5-2', '5-3', '6-1', '6-2', '7-1', '7-2', '7-3'] ? 2 : 3);
+    }
+
+    function stagePost(id, d) {
+      return request.auth != null
+        && d.keys().hasOnly(['uid', 'name', 'stage', 'score', 'stars', 'at', 'v'])
+        && d.keys().hasAll(['uid', 'name', 'stage', 'score', 'stars', 'at', 'v'])
+        && d.uid == request.auth.uid
+        && d.stage is string && d.stage.matches('([1-9]|10)-[1-3]')
+        && id == d.stage + '_' + request.auth.uid
+        && d.name is string && d.name.matches('[^<>\\x00-\\x1f]{1,16}') && d.name.trim() == d.name
+        && d.score is int && d.score > 0 && d.score <= 60000 * stageMult(d.stage)
+        && d.stars is int && d.stars >= 1 && d.stars <= 3
+        && d.at == request.time
+        && d.v is string && d.v.size() <= 12
+        // posted together with the player's "last posted" time, as runs are, at most one every 20 seconds
+        && getAfter(player()).data.last == request.time
+        && (!exists(player()) || get(player()).data.last < request.time - duration.value(20, 's'));
+    }
+
+    match /stages/{id} {
+      allow get: if true;
+      allow list: if request.query.limit <= 100;
+      allow create: if stagePost(id, request.resource.data);
+      // a better score replaces it (the name can change with it); a lower one never does
+      allow update: if stagePost(id, request.resource.data)
+        && request.resource.data.score > resource.data.score;
+      allow delete: if false;
     }
 
     // Each player's last post time (for the 20-second limit above). Private.

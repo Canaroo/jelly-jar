@@ -1,11 +1,12 @@
 import type { SpeedSetting } from '@jelly/core';
 import { FIREBASE_CONFIG } from './firebaseConfig';
 import { APP_VERSION } from '../update';
-import { cleanName, type ScoreEntry } from '../ui/profile';
+import { SEASON, cleanName, type ScoreEntry } from '../ui/profile';
 
 /**
- * The world leaderboard (Firebase Firestore). Finished runs are posted with the player's name, and the boards
- * are read as top 50s: all time or this week (Monday to Sunday, UTC), one board per speed.
+ * The world leaderboard (Firebase Firestore). Finished Endless runs are posted with the player's name, and the boards
+ * are read as top 50s: all time or this week (Monday to Sunday, UTC), one board per speed, this season only
+ * (season 2 began with 2.0's rescaled scoring; season 1's runs stay in the database, unshown).
  * The Firebase code only loads the first time it's needed, so it costs nothing until then.
  * Rules (what may be posted) are in firebase/firestore.rules.
  *
@@ -26,6 +27,8 @@ export interface WorldRow {
   /** Level reached, 0-based. */
   level: number;
   speed: SpeedSetting;
+  /** Level the run started at, 0-based (an Endless checkpoint; 0: Level 1). */
+  start: number;
   /** This device's own score (same anonymous player). */
   mine: boolean;
 }
@@ -97,6 +100,10 @@ interface Pending {
   score: number;
   level: number;
   speed: SpeedSetting;
+  /** Level the run started at, 0-based. */
+  start?: number;
+  /** Scoring season (missing: season 1, queued before 2.0). */
+  season?: number;
   /** When the run ended (its week). */
   date: number;
   tries: number;
@@ -126,7 +133,7 @@ const newId = () => `run-${Date.now().toString(36)}-${Math.random().toString(36)
 export function queuePost(e: ScoreEntry): string | null {
   if (!CONFIG || e.score <= 0) return null;
   const id = newId();
-  writePosts([...readPosts(), { id, name: e.name, score: Math.round(e.score), level: e.level, speed: e.speed, date: e.date, tries: 0 }]);
+  writePosts([...readPosts(), { id, name: e.name, score: Math.round(e.score), level: e.level, speed: e.speed, start: e.start ?? 0, season: SEASON, date: e.date, tries: 0 }]);
   return id;
 }
 
@@ -148,8 +155,8 @@ export function flushPosts(): Promise<string[]> {
     try {
       const { fs, db, uid } = await connect();
       for (const p of readPosts()) {
-        // too old for the rules' "this week or last week": drop it
-        if (weekOf(Date.now()) - weekOf(p.date) > 1) {
+        // too old for the rules' "this week or last week", or queued in the old scoring season: drop it
+        if (weekOf(Date.now()) - weekOf(p.date) > 1 || p.season !== SEASON) {
           writePosts(readPosts().filter((q) => q.id !== p.id));
           continue;
         }
@@ -161,6 +168,8 @@ export function flushPosts(): Promise<string[]> {
             score: p.score,
             level: Math.max(0, Math.min(98, p.level)),
             speed: p.speed,
+            season: SEASON,
+            start: Math.max(0, Math.min(p.level, p.start ?? 0)),
             week: weekOf(p.date),
             at: fs.serverTimestamp(),
             v: String(APP_VERSION).slice(0, 12),
@@ -187,12 +196,12 @@ export function flushPosts(): Promise<string[]> {
 /** One board: the top 50 for a speed, all time or this week. Throws when it can't be reached. */
 export async function topScores(speed: SpeedSetting, period: Period): Promise<WorldRow[]> {
   const { fs, db, uid } = await connect();
-  const where = [fs.where('speed', '==', speed)];
+  const where = [fs.where('speed', '==', speed), fs.where('season', '==', SEASON)];
   if (period === 'week') where.push(fs.where('week', '==', weekOf(Date.now())));
   const snap = await fs.getDocs(fs.query(fs.collection(db, 'scores'), ...where, fs.orderBy('score', 'desc'), fs.limit(BOARD_SIZE)));
   return snap.docs.map((d) => {
     const v = d.data();
-    return { id: d.id, name: String(v.name ?? 'Player'), score: Number(v.score) || 0, level: Number(v.level) || 0, speed, mine: v.uid === uid };
+    return { id: d.id, name: String(v.name ?? 'Player'), score: Number(v.score) || 0, level: Number(v.level) || 0, start: Number(v.start) || 0, speed, mine: v.uid === uid };
   });
 }
 
@@ -200,4 +209,117 @@ export async function topScores(speed: SpeedSetting, period: Period): Promise<Wo
 export async function placeOf(id: string, speed: SpeedSetting): Promise<{ week: number; all: number }> {
   const [week, all] = await Promise.all([topScores(speed, 'week'), topScores(speed, 'all')]);
   return { week: week.findIndex((r) => r.id === id) + 1, all: all.findIndex((r) => r.id === id) + 1 };
+}
+
+// ------------------------------------------------------------------------------------------------ Journey stages
+
+const STAGE_POSTS_KEY = 'jellyjar.stagePosts';
+
+/** A stage best waiting to go up: only the best per stage is kept. */
+interface StagePending {
+  name: string;
+  score: number;
+  stars: number;
+  tries: number;
+}
+
+export interface StageRow {
+  name: string;
+  score: number;
+  stars: number;
+  mine: boolean;
+}
+
+function readStagePosts(): Record<string, StagePending> {
+  try {
+    const v = JSON.parse(localStorage.getItem(STAGE_POSTS_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStagePosts(p: Record<string, StagePending>): void {
+  try {
+    if (Object.keys(p).length) localStorage.setItem(STAGE_POSTS_KEY, JSON.stringify(p));
+    else localStorage.removeItem(STAGE_POSTS_KEY);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** A new personal best on a Journey stage: line it up for that stage's board (flushStageBests posts it). */
+export function queueStageBest(stage: string, name: string, score: number, stars: number): boolean {
+  if (!CONFIG || score <= 0 || stars < 1) return false;
+  const all = readStagePosts();
+  if ((all[stage]?.score ?? 0) >= score) return true;
+  all[stage] = { name, score: Math.round(score), stars, tries: 0 };
+  writeStagePosts(all);
+  return true;
+}
+
+/** The name was typed after the stage: bests still waiting go up with it. */
+export function renameStageBests(name: string): void {
+  const all = readStagePosts();
+  for (const k of Object.keys(all)) all[k].name = name;
+  writeStagePosts(all);
+}
+
+let stageFlushing: Promise<string[]> | null = null;
+
+/**
+ * Post the waiting stage bests. A post the rules turn down (a better score is already up, from another device,
+ * or the 20-second limit) is tried again a few times, then dropped. Returns the stages that went up.
+ */
+export function flushStageBests(): Promise<string[]> {
+  if (!CONFIG || !Object.keys(readStagePosts()).length) return Promise.resolve([]);
+  stageFlushing ??= (async () => {
+    const done: string[] = [];
+    try {
+      await flushPosts(); // Endless runs first: both share the 20-second limit
+      const { fs, db, uid } = await connect();
+      for (const [stage, p] of Object.entries(readStagePosts())) {
+        try {
+          const b = fs.writeBatch(db);
+          b.set(fs.doc(db, 'stages', `${stage}_${uid}`), {
+            uid,
+            name: boardName(p.name),
+            stage,
+            score: p.score,
+            stars: Math.max(1, Math.min(3, p.stars)),
+            at: fs.serverTimestamp(),
+            v: String(APP_VERSION).slice(0, 12),
+          });
+          b.set(fs.doc(db, 'players', uid), { last: fs.serverTimestamp() });
+          await b.commit();
+          done.push(stage);
+          const all = readStagePosts();
+          if (all[stage]?.score === p.score) delete all[stage];
+          writeStagePosts(all);
+        } catch {
+          const all = readStagePosts();
+          if (all[stage]) {
+            if (all[stage].tries + 1 >= MAX_TRIES) delete all[stage];
+            else all[stage].tries++;
+          }
+          writeStagePosts(all);
+          break; // the rest wait for the next flush
+        }
+      }
+    } catch {
+      /* offline: everything stays queued */
+    }
+    return done;
+  })().finally(() => (stageFlushing = null));
+  return stageFlushing;
+}
+
+/** A stage's top 50. Throws when it can't be reached. */
+export async function stageBoard(stage: string): Promise<StageRow[]> {
+  const { fs, db, uid } = await connect();
+  const snap = await fs.getDocs(fs.query(fs.collection(db, 'stages'), fs.where('stage', '==', stage), fs.orderBy('score', 'desc'), fs.limit(BOARD_SIZE)));
+  return snap.docs.map((d) => {
+    const v = d.data();
+    return { name: String(v.name ?? 'Player'), score: Number(v.score) || 0, stars: Number(v.stars) || 1, mine: v.uid === uid };
+  });
 }

@@ -1,4 +1,4 @@
-import { TOON_KINDS, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, TOON_KINDS, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -8,7 +8,13 @@ import { readStoredName, writeStoredName } from './nameStore';
  */
 
 const RUN_KEY = 'jellyjar.run';
-const SCORES_KEY = 'jellyjar.scores';
+/** Season 2 (2.0+): scoring was rescaled to a tenth, so this device's score list starts fresh (season 1's is kept). */
+export const SEASON = 2;
+const SCORES_KEY = 'jellyjar.scores2';
+const OLD_SCORES_KEY = 'jellyjar.scores';
+const REACHED_KEY = 'jellyjar.reached';
+/** Endless checkpoints: a run can start at the first level of any lap you've reached (Level 11, 21, …). */
+export const LAP = 10;
 const MAX_SCORES = 10;
 export const NAME_MAX = 16;
 
@@ -21,6 +27,13 @@ export interface RunSave {
   rush?: number;
   /** Drops left in the Sugar Rush recharge (1.45+). */
   rushCooldown?: number;
+  /** Level the run started at (an Endless checkpoint), 0-based. */
+  start?: number;
+  /** Scoring season the banked points are in (missing: season 1, before 2.0). */
+  season?: number;
+  /** Sugar Shake (2.0+): earned and not used yet, and whether this run has used it. */
+  shakeHeld?: boolean;
+  shakeUsed?: boolean;
   /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
   toonBag?: ToonKind[];
   toonLast?: ToonKind;
@@ -38,6 +51,8 @@ export interface ScoreEntry {
   score: number;
   /** Level reached, 0-based. */
   level: number;
+  /** Level the run started at, 0-based (a checkpoint; 0 or missing: Level 1). */
+  start?: number;
   speed: SpeedSetting;
   date: number;
 }
@@ -77,16 +92,25 @@ export const displayName = (name: string) => cleanName(name) || 'Player';
 export function loadRun(): RunSave | null {
   const r = read<Partial<RunSave> | null>(RUN_KEY, null);
   if (!r || typeof r.level !== 'number' || !['low', 'med', 'hi'].includes(r.speed as string)) return null;
+  // a run saved before the rescale (2.0) carries on in the new scale: its points so far are a tenth of what they were
+  const old = r.season !== SEASON;
+  const rescale = (n: number) => (old ? Math.round(n / 10) : n);
+  let game = r.game && typeof r.game === 'object' && (r.game as GameSnapshot).fields?.level === r.level ? r.game : undefined;
+  if (game && old && typeof game.fields.score === 'number') game = { ...game, fields: { ...game.fields, score: rescale(game.fields.score as number) } };
   return {
     level: r.level,
     speed: r.speed as SpeedSetting,
-    banked: typeof r.banked === 'number' ? r.banked : 0,
+    banked: typeof r.banked === 'number' ? rescale(r.banked) : 0,
+    start: typeof r.start === 'number' ? Math.max(0, Math.min(r.level, Math.round(r.start))) : 0,
+    season: SEASON,
+    shakeHeld: !!r.shakeHeld,
+    shakeUsed: !!r.shakeUsed,
     rush: typeof r.rush === 'number' ? Math.max(0, Math.min(1, r.rush)) : 0,
     rushCooldown: typeof r.rushCooldown === 'number' ? Math.max(0, Math.min(99, Math.round(r.rushCooldown))) : 0,
     toonBag: Array.isArray(r.toonBag) ? r.toonBag.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
     toonLast: TOON_KINDS.includes(r.toonLast as ToonKind) ? r.toonLast : undefined,
     toonsMet: Array.isArray(r.toonsMet) ? r.toonsMet.filter((k): k is ToonKind => TOON_KINDS.includes(k as ToonKind)) : undefined,
-    game: r.game && typeof r.game === 'object' && (r.game as GameSnapshot).fields?.level === r.level ? r.game : undefined,
+    game,
   };
 }
 
@@ -118,10 +142,30 @@ export function renameScore(date: number, name: string): void {
 
 export const bestScore = () => loadScores()[0]?.score ?? 0;
 
+/** The highest Endless level this device has reached, 0-based (season 1's scores count too). */
+export function loadReached(): number {
+  const old = read<unknown>(OLD_SCORES_KEY, []);
+  const levels = [read<number>(REACHED_KEY, 0), ...[...loadScores(), ...(Array.isArray(old) ? (old as ScoreEntry[]) : [])].map((e) => e?.level)];
+  return Math.max(0, ...levels.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)));
+}
+
+/** An Endless level was reached: remember it, for the checkpoints. */
+export function noteReached(level: number): void {
+  if (level > read<number>(REACHED_KEY, 0)) write(REACHED_KEY, level);
+}
+
+/** The checkpoints a run can start from: Level 1, then the first level of every lap reached (0-based). */
+export function checkpoints(): number[] {
+  const out = [0];
+  for (let l = LAP; l <= Math.min(loadReached(), 98); l += LAP) out.push(l);
+  return out;
+}
+
 const SPEED_LABEL: Record<SpeedSetting, string> = { low: 'Low', med: 'Med', hi: 'Hi' };
 
 export function shareText(e: ScoreEntry): string {
-  return `${displayName(e.name)} scored ${e.score.toLocaleString()} in Jelly Jar, reaching Level ${e.level + 1} on ${SPEED_LABEL[e.speed]} speed. Can you beat it?`;
+  const from = e.start ? ` (from Level ${e.start + 1})` : '';
+  return `${displayName(e.name)} scored ${e.score.toLocaleString()} in Jelly Jar Endless, reaching Level ${e.level + 1}${from} on ${SPEED_LABEL[e.speed]} speed. Can you beat it?`;
 }
 
 /** Share with the phone's share sheet, or copy to the clipboard where there isn't one. */
@@ -142,4 +186,63 @@ export async function shareScore(e: ScoreEntry): Promise<'shared' | 'copied' | '
   } catch {
     return 'failed';
   }
+}
+
+// ------------------------------------------------------------------------------------------------ Journey
+
+const JOURNEY_KEY = 'jellyjar.journey';
+
+/** Your best on a Journey stage (only cleared stages are kept). */
+export interface StageBest {
+  score: number;
+  stars: number;
+}
+
+export type JourneyProgress = Record<string, StageBest>;
+
+export function loadJourney(): JourneyProgress {
+  try {
+    const v = JSON.parse(localStorage.getItem(JOURNEY_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A cleared stage: keeps the best score and the most stars (a lower score never takes stars away).
+ * Says what's new, for the result card.
+ */
+export function noteStage(id: string, score: number, stars: number): { newBest: boolean; firstClear: boolean; oldStars: number } {
+  const all = loadJourney();
+  const old = all[id];
+  all[id] = { score: Math.max(old?.score ?? 0, score), stars: Math.max(old?.stars ?? 0, stars) };
+  try {
+    localStorage.setItem(JOURNEY_KEY, JSON.stringify(all));
+  } catch {
+    /* storage blocked */
+  }
+  return { newBest: score > (old?.score ?? 0), firstClear: !old, oldStars: old?.stars ?? 0 };
+}
+
+export const journeyStars = (p: JourneyProgress): number => Object.values(p).reduce((n, b) => n + (b.stars || 0), 0);
+
+/** A world opens with enough stars and once the world before it is cleared. */
+export function worldOpen(world: number, p: JourneyProgress): boolean {
+  if (world <= 0) return true;
+  const prevLast = JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1];
+  return !!p[prevLast.id] && journeyStars(p) >= worldGate(world);
+}
+
+/** A stage can be played once its world is open and the stage before it is cleared. */
+export function stageOpen(index: number, p: JourneyProgress): boolean {
+  const s = JOURNEY[index];
+  if (!s || !worldOpen(s.world, p)) return false;
+  return index === 0 || !!p[JOURNEY[index - 1].id];
+}
+
+/** Where Play goes: the first open stage not cleared yet; else the first one short of 3 stars; else the last. */
+export function nextStage(p: JourneyProgress): number {
+  const open = JOURNEY.filter((s) => stageOpen(s.index, p));
+  return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
 }

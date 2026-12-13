@@ -1,14 +1,15 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
+import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
-import { flushPosts, queuePost } from './net/leaderboard';
+import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -20,11 +21,12 @@ import { installTunePanel } from './dev/tunePanel';
 import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
-import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { hideStageCard, showJourneyCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showToonIntro, type Settings } from './ui/screens';
-import { addScore, displayName, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -271,9 +273,10 @@ function stage(id: string): void {
   staged = true;
   audio.unlock();
   hideOverlay();
-  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon, finale: true });
+  game = new Game({ level: s.toon ? Math.max(4, settings.level) : settings.level, speed: settings.speed, seed: 1, board: s.board(), toon: s.toon, finale: true, ...s.opts });
   game.step(); // resolve → spawn
-  game.active = { ...s.active };
+  if (game.active) game.active = { ...s.active };
+  s.setup?.(game);
   game.version++;
   jar.reset(game, false);
   hideStageCard();
@@ -440,15 +443,17 @@ function setInputEnabled(on: boolean): void {
  * (A saved run past Level 1 with nothing banked is a leftover from before 1.12, when an overflow
  * kept the run at the level it died on: it no longer counts.)
  */
-let run: RunSave | null = ((r) => (r && r.level > 0 && r.banked <= 0 ? null : r))(loadRun());
+let run: RunSave | null = ((r) => (r && r.level > (r.start ?? 0) && r.banked <= 0 ? null : r))(loadRun());
 if (!run && settings.level !== 0) {
   settings.level = 0;
   saveSettings(settings);
 }
 
-function newRun(s: Settings): void {
-  run = { level: 0, speed: s.speed, banked: 0 };
-  startLevel(0);
+/** A new Endless run, at Level 1 or a checkpoint (nothing banked: skipping levels gives up their points). */
+function newRun(s: Settings, start = 0): void {
+  const from = checkpoints().includes(start) ? start : 0;
+  run = { level: from, speed: s.speed, banked: 0, start: from, season: SEASON };
+  startLevel(from);
 }
 
 function continueRun(): void {
@@ -466,19 +471,23 @@ function continueRun(): void {
  */
 function saveMidLevel(): boolean {
   const g = game;
-  if (mode !== 'solo' || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
+  if (mode !== 'solo' || journeyIdx !== null || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
   run.game = g.snapshot();
   saveRun(run);
   return true;
 }
 
-const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score ?? 0);
+const runTotal = () => (mode === 'solo' && run && journeyIdx === null ? run.banked : 0) + (game?.score ?? 0);
 
 function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
+  journeyIdx = null;
+  setHudLabel('Level');
   settings.level = level;
   staged = false;
-  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+  // keep everything the run carries (Rush recharge, Sugar Shake, checkpoint, season…): only the level, speed and save change
+  run = { ...run, banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, start: run?.start ?? 0, season: SEASON, game: undefined };
+  noteReached(level);
   // Level 5+: this level's Toon Blobs (TOON_PER_LEVEL), dealt from a shuffled bag so you meet all six in turn.
   // None repeats the one before it: the first differs from the last blob earned, each later one from the one before.
   let toon: ToonKind[] | null = null;
@@ -497,7 +506,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
   else {
-    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, toon, finale: true });
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, shake: true, shakeHeld: run.shakeHeld, shakeUsed: run.shakeUsed, toon, finale: true, mercy: true, par: true });
     game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
     if (isDecember()) putOnSantaHats(game);
   }
@@ -506,6 +515,11 @@ function startLevel(level: number, saved: Game | null = null): void {
   const hold = jar.reset(game, true, CARD_HOLD);
   introUntil = time + hold;
   showStageCard(stageInfo(level), hold);
+  beginRound(changed, !!toon);
+}
+
+/** The shared start of a solo level or Journey stage, once the game, theme and stage card are set up. */
+function beginRound(changed: boolean, toon: boolean): void {
   if (changed) {
     audio.stageIn();
     jar.jiggle(0.08);
@@ -524,6 +538,126 @@ function startLevel(level: number, saved: Game | null = null): void {
   updateHud(false);
 }
 
+// ------------------------------------------------------------------ Journey (2.0+)
+
+/** The Journey stage being played (null: Endless, versus or a dev stage). */
+let journeyIdx: number | null = null;
+const MAP_MUSIC_KEY = 'jellyjar.mapMusic';
+const mapMusicOn = () => {
+  try {
+    return localStorage.getItem(MAP_MUSIC_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
+function setHudLabel(text: string): void {
+  const el = hudEl.querySelector('.stat .label');
+  if (el) el.textContent = text;
+}
+
+/** The Journey map, over everything; `focus` scrolls to a stage, `card` opens its card. */
+function openJourney(opts: { focus?: number; card?: number } = {}): void {
+  hideTip();
+  roundOnScreen = false;
+  journeyIdx = null;
+  clearBeaten();
+  paused = true;
+  setInputEnabled(false);
+  audio.stopMusic();
+  hideStageCard();
+  hideOverlay();
+  setMood(null);
+  audio.mapMode(true);
+  audio.menuMode(mapMusicOn() && settings.music);
+  void flushStageBests();
+  showJourney(
+    {
+      onPlay: (i) => {
+        hideJourney();
+        audio.mapMode(false);
+        startStage(i);
+      },
+      onBack: () => {
+        hideJourney();
+        audio.mapMode(false);
+        toMenu();
+      },
+      onMusic: () => {
+        const on = !mapMusicOn();
+        try {
+          localStorage.setItem(MAP_MUSIC_KEY, on ? 'on' : 'off');
+        } catch {
+          /* storage blocked */
+        }
+        audio.unlock();
+        audio.menuMode(on && settings.music);
+        return on;
+      },
+      musicOn: () => mapMusicOn() && settings.music,
+      onUi: () => {
+        audio.unlock();
+        audio.ui();
+      },
+    },
+    opts,
+  );
+}
+
+/** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
+function startStage(index: number): void {
+  const st = JOURNEY[index];
+  audio.unlock();
+  journeyIdx = index;
+  staged = false;
+  abandoned = null;
+  roundOnScreen = true;
+  setHudLabel('Stage');
+  game = new Game(journeyOptions(st));
+  game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  if (isDecember()) putOnSantaHats(game);
+  hideOverlay();
+  const changed = applyTheme(st.world); // world n wears theme n
+  const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 : 0));
+  introUntil = time + hold;
+  showJourneyCard(st, game.jellies, hold);
+  beginRound(changed, !!st.toon);
+  shown.score = -1;
+  updateHud(false);
+}
+
+/** A stage is over: stars, best and its world top 50, then the result card. */
+function stageOver(g: Game, won: boolean, quit = false): void {
+  const st = JOURNEY[journeyIdx!];
+  const stars = starsFor(st, won, g.score);
+  let oldStars = 0;
+  let newBest = false;
+  let posted = false;
+  if (won) {
+    ({ oldStars, newBest } = noteStage(st.id, g.score, stars));
+    if (newBest && settings.worldScores) {
+      posted = queueStageBest(st.id, displayName(loadName()), g.score, Math.max(stars, oldStars));
+      if (posted && loadName()) void flushStageBests();
+    }
+  }
+  const after = won ? stageAfter(st.index) : null;
+  const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
+  showStageResult(
+    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null },
+    {
+      onNext: () => (after ? startStage(after.index) : openJourney()),
+      onRetry: () => startStage(st.index),
+      onMap: () => openJourney({ focus: after?.index ?? st.index }),
+      onName: (name) => renameStageBests(name),
+      onStar: (i) => {
+        audio.plip(i * 2, 6); // each star a step higher
+        if (i === 2) audio.shootingStar();
+        haptic(i === 2 ? 'chain' : 'lock');
+      },
+    },
+  );
+}
+
 function toMenu(): void {
   hideTip();
   roundOnScreen = false;
@@ -539,13 +673,17 @@ function toMenu(): void {
       audio.ui();
       continueRun();
     },
-    onNewGame: (s) => {
+    onNewGame: (s, start) => {
       applySettings(s);
       audio.ui();
-      newRun(s);
+      newRun(s, start);
     },
     onChange: applySettings,
     onVersus: enterVersus,
+    onJourney: () => {
+      audio.ui();
+      openJourney();
+    },
     onPreview: previewMusic,
     onPop: () => {
       audio.unlock();
@@ -598,7 +736,10 @@ function togglePause(): void {
     setInputEnabled(false);
     audio.suspend();
     hideTip();
-    showPause(settings, resume, quitLevel, applySettings, saveAndExit);
+    if (journeyIdx !== null) {
+      const i = journeyIdx;
+      showStagePause(settings, JOURNEY[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings);
+    } else showPause(settings, resume, quitLevel, applySettings, saveAndExit);
   }
 }
 
@@ -611,7 +752,7 @@ let abandoned: Game | null = null;
  */
 function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number; postId: string | null } {
   const total = runTotal();
-  const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
+  const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now(), ...(run?.start ? { start: run.start } : {}) };
   const rank = addScore(entry);
   const postId = settings.worldScores ? queuePost(entry) : null; // the world leaderboard, if the game has one
   run = null;
@@ -637,6 +778,13 @@ function quitLevel(): void {
   audio.stopMusic();
   const { entry, rank, total, postId } = endRun(g);
   showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize);
+}
+
+/** Leave a Journey stage from the pause screen (restart, or back to the map): nothing is lost or kept. */
+function leaveStage(then: () => void): void {
+  if (game) abandoned = game;
+  audio.stopMusic();
+  then();
 }
 
 /** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
@@ -681,7 +829,7 @@ function bump(el: HTMLElement): void {
 
 function updateHud(animate = true): void {
   if (!game) return;
-  hud.level.textContent = String(game.level + 1);
+  hud.level.textContent = journeyIdx !== null ? JOURNEY[journeyIdx].id : String(game.level + 1);
   const score = runTotal(); // solo: the whole run's score
   if (score !== shown.score) {
     const grew = score.toLocaleString().length !== hud.score.textContent?.length;
@@ -707,13 +855,13 @@ jar.onToonSay = (kind, text, seconds) => audio.toonTalk(kind, text, seconds);
 // a blob wears a name tag (what it does) the first time it shows up in a run; on dev test stages, every time
 jar.firstMeet = (kind) => {
   if (staged) return true;
+  if (journeyIdx !== null) return !seen(`jellyjar.jmet.${kind}`); // Journey: the first time you meet each one there
   if (mode !== 'solo' || !run || run.toonsMet?.includes(kind)) return false;
   run.toonsMet = [...(run.toonsMet ?? []), kind];
   saveRun(run);
   return true;
 };
 jar.onLastWords = (color, text, seconds) => void audio.jellyTalk(color, text, seconds);
-jar.onLastOne = (color, text) => audio.jellyTalk(color, text, 1.4);
 jar.onHi = (color, word) => void audio.jellyTalk(color, word, Math.min(0.5, 0.2 + word.length * 0.035));
 jar.onBored = (act, color) => {
   if (act === 'yawn') audio.yawn(color);
@@ -722,6 +870,9 @@ jar.onBored = (act, color) => {
 };
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
 let bumpSoundAt = -9;
+/** The efficiency bonus of the level just cleared (for the result card's breakdown). */
+let lastBonus: (Extract<GameEvent, { type: 'levelBonus' }> & { game: Game }) | null = null;
+const bonusOf = (g: Game) => (lastBonus?.game === g ? { speedBonus: lastBonus.speedBonus, cleanBonus: lastBonus.cleanBonus, under: lastBonus.par - lastBonus.drops } : null);
 /** The game whose "one Jelly left" sting has played. */
 let lastOneFor: Game | null = null;
 
@@ -741,6 +892,13 @@ function onGameEvents(events: GameEvent[]): void {
       case 'move':
         audio.move(game?.active?.a ?? 0);
         haptic('move');
+        break;
+      case 'toonMove':
+        audio.move(2);
+        haptic('move');
+        break;
+      case 'toonDrop':
+        audio.hardDrop(6);
         break;
       case 'rotate':
         audio.rotate(e.quick);
@@ -831,6 +989,24 @@ function onGameEvents(events: GameEvent[]): void {
       case 'rushEnd':
         audio.rushEnd();
         break;
+      case 'sugarCrash':
+        if (e.pops > 0) {
+          setTimeout(() => audio.sugarCrash(e.pops), 350);
+          haptic('chain');
+        }
+        break;
+      case 'levelBonus':
+        lastBonus = { game: game!, ...e };
+        if (e.speedBonus > 0) setTimeout(() => [0, 1, 2].forEach((i) => setTimeout(() => audio.plip(i * 3, 9), i * 70)), 500);
+        if (e.clean) setTimeout(() => audio.shootingStar(), 950);
+        break;
+      case 'shakeEarned':
+        setTimeout(() => audio.shakeEarned(), 1300);
+        break;
+      case 'shake':
+        audio.sugarShake();
+        haptic('lose');
+        break;
       case 'won':
       case 'lost': {
         const won = e.type === 'won';
@@ -850,6 +1026,10 @@ function onGameEvents(events: GameEvent[]): void {
           net.send({ t: 'result', outcome: won ? 'cleared' : 'toppedOut' });
           break;
         }
+        if (journeyIdx !== null) {
+          scheduleResult(() => game === g && stageOver(g, won), g.finaleNow ? 2700 : 1900);
+          break;
+        }
         const next = won ? Math.min(LAST_LEVEL, g.level + 1) : 0;
         const ni = stageInfo(next);
         let total = runTotal();
@@ -859,16 +1039,16 @@ function onGameEvents(events: GameEvent[]): void {
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           // (the Toon Blob bag and who's been met carry over too: they used to be dropped here, reshuffling the blobs)
-          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, shakeHeld: g.shakeHeld, shakeUsed: g.shakeUsed, start: run?.start, season: SEASON, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
           ({ entry, rank, total, postId } = endRun(g));
         }
-        setTimeout(
+        scheduleResult(
           () =>
             showResult(
-              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId },
+              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId, bonus: won ? bonusOf(g) : null },
               () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
               onPrize,
@@ -887,6 +1067,8 @@ function onGameEvents(events: GameEvent[]): void {
 let rushPending = false;
 const rushBtn = document.getElementById('rushbtn')!;
 const rushTime = rushBtn.querySelector<HTMLElement>('.rush-time')!;
+const rushTag = rushBtn.querySelector<HTMLElement>('.rush-tag')!;
+let rushPopsShown = -1;
 
 /** One-time flags (hints, explainers) kept on this device. */
 function seen(key: string): boolean {
@@ -933,6 +1115,12 @@ function rushFirstFill(g: Game): void {
 }
 let rushHinted = false;
 
+/** What the finger grips: the Drop, or the parachuting Toon Blob as a one-wide piece (it can be steered too, 2.0+). */
+function steerable(g: Game): ActiveDrop | null {
+  const t = g.toonSteer;
+  return g.active ?? (t ? { x: t.x, y: t.y, rot: 1, a: 0, b: 0 } : null);
+}
+
 let rushShown = '';
 /** The Rush second last shown (the final countdown ticks once per second). */
 let rushSecs = -1;
@@ -948,10 +1136,23 @@ function updateRushButton(inIntro: boolean): void {
     rushBtn.classList.toggle('recharging', state === 'recharging');
     rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : state === 'recharging' ? 'Sugar Rush recharging' : 'Sugar Rush meter');
   }
+  rushBtn.classList.toggle('shake', live && g!.shakeHeld);
   if (!live) return;
   // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
   const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;
   rushBtn.style.setProperty('--meter', meter.toFixed(3));
+  // during a Rush the tag counts its pops (what the Sugar Crash will pay), turning mint once it would earn the Shake
+  const pops = g!.rushing ? g!.rushPops : -1;
+  if (pops !== rushPopsShown) {
+    rushPopsShown = pops;
+    rushTag.textContent = pops >= 0 ? `${pops} pop${pops === 1 ? '' : 's'}` : 'RUSH!';
+    rushTag.classList.toggle('shake-ok', pops >= SHAKE_MIN_POPS && g!.shakeEnabled && !g!.shakeUsed);
+    if (pops > 0) {
+      rushTag.classList.remove('bump');
+      void rushTag.offsetWidth;
+      rushTag.classList.add('bump');
+    }
+  }
   if (g!.rushing) {
     // a big badge under Lolli; the last 5 s pulse with a tick, the last 3 go red and shake
     const secs = Math.ceil(g!.rushFrames / FPS);
@@ -974,6 +1175,72 @@ function updateRushButton(inIntro: boolean): void {
   }
 }
 
+// ------------------------------------------------------------------ skippable cinematics (2.0+)
+
+/** Each cinematic plays in full once on this device; after that a tap skips the rest of it. */
+const CINE_INTRO = 'jellyjar.cine.intro';
+const CINE_BOW = 'jellyjar.cine.bow';
+const cineSeen = (k: string) => {
+  try {
+    return !!localStorage.getItem(k);
+  } catch {
+    return false;
+  }
+};
+const cineMark = (k: string) => {
+  try {
+    localStorage.setItem(k, '1');
+  } catch {
+    /* storage blocked */
+  }
+};
+/** The result card waiting for the final bow to finish (a tap can bring it straight up). */
+let pendingResult: { timer: number; show: () => void } | null = null;
+/** The bow was skipped: the result card follows right away instead of after the ghost's kisses. */
+let bowSkipped = false;
+
+function scheduleResult(show: () => void, ms: number): void {
+  if (pendingResult) clearTimeout(pendingResult.timer);
+  const p = {
+    show,
+    timer: window.setTimeout(() => {
+      if (pendingResult === p) pendingResult = null;
+      cineMark(CINE_BOW);
+      show();
+    }, bowSkipped ? 350 : ms),
+  };
+  pendingResult = p;
+  bowSkipped = false;
+}
+
+/** A tap or Enter: skip the rest of the stage card and pop-in, or of the final bow. Solo only. */
+function skipCinematic(): void {
+  if (mode !== 'solo' || !game || game === abandoned) return;
+  if (!paused && introPending && time < introUntil && cineSeen(CINE_INTRO)) {
+    introUntil = time;
+    hideStageCard();
+    jar.skipIntro();
+    touch.release();
+    return;
+  }
+  if (!cineSeen(CINE_BOW)) return;
+  if (pendingResult) {
+    const p = pendingResult;
+    pendingResult = null;
+    clearTimeout(p.timer);
+    p.show();
+    return;
+  }
+  if (!paused && game.skipFinale()) {
+    bowSkipped = true;
+    touch.release();
+  }
+}
+document.getElementById('app')!.addEventListener('pointerdown', skipCinematic);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') skipCinematic();
+});
+
 app.ticker.add((ticker) => {
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
@@ -982,6 +1249,7 @@ app.ticker.add((ticker) => {
   if (game && !paused && introPending && !inIntro) {
     // stage card gone: the first Drop hops out of the Next box into the jar
     introPending = false;
+    cineMark(CINE_INTRO);
     jar.releaseFirst();
     introUntil = time + FIRST_FLY;
     inIntro = true;
@@ -1007,7 +1275,7 @@ app.ticker.add((ticker) => {
       acc -= STEP_MS;
       // a frozen Dizzy-Tick Drop: ↑/↓, ▲/▼ and the finger move it up and down too (free grip)
       keyboard.frozen = buttons.frozen = game.frozen;
-      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(game.active, game.frozen, game.piecesLocked)];
+      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(steerable(game), game.frozen, game.toonSteer ? -1 - game.toonsEarned : game.piecesLocked)];
       if (rushPending) cmds.push('rush');
       rushPending = false;
       injected = [];
@@ -1087,6 +1355,11 @@ function homeActions() {
 if (NATIVE) {
   void NativeApp.addListener('backButton', () => {
     const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
+    if (journeyShown()) {
+      hideJourney();
+      audio.mapMode(false);
+      return toMenu();
+    }
     if (game && !overlayUp && (mode === 'versus' || !paused)) togglePause();
     else if (overlayUp && mode === 'solo' && game && paused && game.phase !== 'won' && game.phase !== 'lost') togglePause();
     else void NativeApp.minimizeApp();
@@ -1384,7 +1657,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries

@@ -37,9 +37,24 @@ function makesThree(board: Board, x: number, y: number, c: Color): boolean {
  * Deterministic Jelly layout for a level. Colors are balanced (round-robin preference)
  * and no row or column starts with 3 of a color in a line.
  */
-export function generateLevel(level: number, seed: number): Board {
-  const n = jellyCount(level);
-  const top = maxJellyRow(level);
+export interface LevelShape {
+  /** How many Jellies (default: the level's count). */
+  count?: number;
+  /** Highest row they may sit on (default: the level's). */
+  top?: number;
+  /** Only cells where this is true may hold a Jelly (Journey's special layouts). */
+  mask?: (x: number, y: number) => boolean;
+}
+
+export function generateLevel(level: number, seed: number, shape: LevelShape = {}): Board {
+  const top = shape.top ?? maxJellyRow(level);
+  const mask = shape.mask ?? (() => true);
+  let room = 0;
+  for (let y = 0; y <= top; y++) for (let x = 0; x < W; x++) if (mask(x, y)) room++;
+  // a masked shape never asks for more Jellies than it has room for (with some left over to pick from);
+  // unshaped levels are exactly as before
+  const want = shape.count ?? jellyCount(level);
+  const n = shape.mask ? Math.min(want, Math.floor(room * 0.75)) : want;
   const rng = new Rng(seed);
 
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -50,7 +65,7 @@ export function generateLevel(level: number, seed: number): Board {
       tries++;
       const x = rng.int(W);
       const y = rng.int(top + 1);
-      if (!board.isFree(x, y)) continue;
+      if (!board.isFree(x, y) || !mask(x, y)) continue;
       const pref = placed % 3;
       for (let k = 0; k < 3; k++) {
         const c = ((pref + k) % 3) as Color;

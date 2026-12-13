@@ -192,7 +192,7 @@ const JELLY_BABBLE: readonly Babble[] = [
   { f0: 560, rate: 0.075, bend: 1.02, formant: 1.6, shape: 'singsong' },
 ];
 
-import { MENU_THEMES, RUSH_THEMES, type Kit, type Theme } from './themes';
+import { MAP_THEME, MENU_THEMES, RUSH_THEMES, type Kit, type Theme } from './themes';
 
 /** Sugar Rush track tempo (BPM): hurried, but the eighth-note melody stays tiptoe-light. */
 const RUSH_BPM = 152;
@@ -1020,6 +1020,35 @@ export class AudioEngine {
     this.marimba(72 + this.baseKey, t + 0.24, 0.45, this.sfxBus);
   }
 
+  /** Sugar Crash: the Rush's pops counted out as quick rising dings, then a bright payout chord (more pops, more dings). */
+  sugarCrash(pops: number): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const k = this.baseKey;
+    const n = Math.min(10, 3 + Math.floor(pops / 4));
+    for (let i = 0; i < n; i++) this.bell(84 + k + ((i * 2) % 12), t + i * 0.05, 0.18, this.sfxBus, 0.18);
+    const end = t + n * 0.05 + 0.05;
+    [72, 76, 79, 84, 88].forEach((m) => this.lead(m + k, end, 0.6, this.sfxBus));
+    this.noise(end, 0.5, 0.04, 'highpass', 6000, this.sfxBus, 12000);
+  }
+
+  /** Sugar Shake earned: a little two-note sparkle. */
+  shakeEarned(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.bell(91 + this.baseKey, t, 0.3, this.sfxBus, 0.3);
+    this.bell(96 + this.baseKey, t + 0.1, 0.4, this.sfxBus, 0.3);
+  }
+
+  /** Sugar Shake: the jar rattles (wobbling noise), then a relieved upward slide. */
+  sugarShake(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    for (let i = 0; i < 6; i++) this.noise(t + i * 0.07, 0.06, 0.12, 'bandpass', 800 + (i % 2) * 600, this.sfxBus, 5000);
+    this.osc('triangle', 300, t + 0.42, 0.14, 0.45, this.sfxBus, { attack: 0.02, freqEnd: 1400 });
+    [76, 79, 84].forEach((m, i) => this.marimba(m + this.baseKey, t + 0.5 + i * 0.08, 0.5, this.sfxBus));
+  }
+
   /** Who-sent-it shooting star: a quick sparkly "wheee" that zips upward. */
   shootingStar(): void {
     if (!this.ok()) return;
@@ -1179,6 +1208,14 @@ export class AudioEngine {
     } else this.haltMenu();
   }
 
+  /** Journey map (2.0+): the menu music player plays the map's own tune (Marker March) instead of the menu's. */
+  private onMap = false;
+  mapMode(on: boolean): void {
+    if (on === this.onMap) return;
+    this.onMap = on;
+    this.menuStep = 0; // the other tune starts from its top
+  }
+
   setMenuTheme(i: number): void {
     const n = Math.max(0, Math.min(MENU_THEMES.length - 1, i | 0));
     if (n === this.menuTheme) return;
@@ -1245,7 +1282,7 @@ export class AudioEngine {
     const ctx = this.ctx!;
     while (this.menuNext < ctx.currentTime + 0.12) {
       const o = this.menuOverride;
-      const th = o?.theme ?? MENU_THEMES[this.menuTheme];
+      const th = o?.theme ?? (this.onMap ? MAP_THEME : MENU_THEMES[this.menuTheme]);
       const s = this.menuStep % (th.stepsPerBar * th.bars);
       const sixteenth = 60 / th.bpm / 4;
       th.play(this.kit, s, this.menuNext + (s % 2 ? (th.swing ?? 0) * sixteenth : 0), this.menuBus, o?.k ?? 0);

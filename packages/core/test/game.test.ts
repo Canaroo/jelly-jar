@@ -21,6 +21,17 @@ import {
   RUSH_COOLDOWN_DROPS,
   RUSH_FRAMES,
   SPEEDS,
+  CRASH_MAX_POPS,
+  CRASH_PER_POP2,
+  SHAKE_FROM_Y,
+  SHAKE_MIN_POPS,
+  JELLY_POINTS,
+  CLEAN_POINTS,
+  PAR_BASE,
+  PAR_CAP,
+  PAR_PER_JELLY,
+  PAR_POINTS,
+  endlessPar,
 } from '../src';
 
 const R = 0 as Color;
@@ -456,8 +467,8 @@ describe('Sugar Rush', () => {
     run(g, 1, ['hard', 'hard']);
     const pop = untilFalling(g).find((e) => e.type === 'pop') as { cells: unknown[] } | undefined;
     expect(pop?.cells).toHaveLength(3);
-    // two Jellies pop: 100 then 200 (× the speed's multiplier), doubled by the Rush
-    expect(g.score).toBe((100 + 200) * SPEEDS.low.scoreMult * 2);
+    // two Jellies pop: 10 then 20 (× the speed's multiplier), doubled by the Rush
+    expect(g.score).toBe((JELLY_POINTS + JELLY_POINTS * 2) * SPEEDS.low.scoreMult * 2);
   });
 
   it('ends after 30 seconds', () => {
@@ -500,5 +511,177 @@ describe('Sugar Rush', () => {
     expect(ev.some((e) => e.type === 'rushRecharged')).toBe(true);
     expect(g.rushCooldown).toBe(0);
     expect(g.rushMeter).toBeGreaterThan(0.5);
+  });
+});
+
+describe('Sugar Crash and Sugar Shake', () => {
+  function rushing(opts: { shake?: boolean; speed?: 'low' | 'med' | 'hi' } = {}) {
+    const g = new Game({ level: 0, speed: opts.speed ?? 'low', seed: 1, board: boardWith(['R......B']), rush: true, rushMeter: 1, shake: opts.shake });
+    g.step();
+    run(g, 1, ['rush']);
+    expect(g.rushing).toBe(true);
+    return g;
+  }
+
+  it('pays the Rush out when it ends: pops² ÷ 5, times the speed', () => {
+    const g = rushing({ speed: 'med' });
+    g.rushPops = 12;
+    const before = g.score;
+    const ev = run(g, RUSH_FRAMES + 5);
+    const crash = ev.find((e) => e.type === 'sugarCrash') as { pops: number; bonus: number } | undefined;
+    expect(crash).toEqual({ type: 'sugarCrash', pops: 12, bonus: Math.round(CRASH_PER_POP2 * 144) * SPEEDS.med.scoreMult });
+    expect(g.score - before).toBe(crash!.bonus);
+    expect(g.rushPops).toBe(0);
+  });
+
+  it('clearing the level mid-Rush ends it and pays the Crash before the win', () => {
+    // a loose half in the corner instead of the usual spare Jelly: popping RR clears the level
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['RR.....y']), scripted: [{ a: R, b: B }], rush: true, rushMeter: 1 });
+    g.step();
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    const ev = run(g, 300, ['hard', 'hard']).map((e) => e.type);
+    expect(g.phase).toBe('won');
+    expect(ev.indexOf('sugarCrash')).toBeGreaterThan(-1);
+    expect(ev.indexOf('sugarCrash')).toBeLessThan(ev.indexOf('won'));
+    expect(g.score).toBe((JELLY_POINTS + JELLY_POINTS * 2) * 2 + Math.round(CRASH_PER_POP2 * 3 ** 2));
+    expect(g.rushing).toBe(false);
+  });
+
+  it('caps the pops that count', () => {
+    const g = rushing();
+    g.rushPops = CRASH_MAX_POPS + 25;
+    const ev = run(g, RUSH_FRAMES + 5);
+    expect(ev.find((e) => e.type === 'sugarCrash')).toMatchObject({ bonus: Math.round(CRASH_PER_POP2 * CRASH_MAX_POPS ** 2) });
+  });
+
+  it('counts every cell popped during the Rush', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['rr.....B']), scripted: [{ a: R, b: B }], rush: true, rushMeter: 1 });
+    g.step();
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    run(g, 1, ['hard', 'hard']);
+    untilFalling(g);
+    expect(g.rushPops).toBe(3);
+  });
+
+  it('a big Crash earns the Sugar Shake in Endless, and a small one does not', () => {
+    const big = rushing({ shake: true });
+    big.rushPops = SHAKE_MIN_POPS;
+    expect(run(big, RUSH_FRAMES + 5).some((e) => e.type === 'shakeEarned')).toBe(true);
+    expect(big.shakeHeld).toBe(true);
+    const small = rushing({ shake: true });
+    small.rushPops = SHAKE_MIN_POPS - 1;
+    run(small, RUSH_FRAMES + 5);
+    expect(small.shakeHeld).toBe(false);
+  });
+
+  it('is never earned without the Shake on (Journey, versus)', () => {
+    const g = rushing();
+    g.rushPops = 30;
+    run(g, RUSH_FRAMES + 5);
+    expect(g.shakeHeld).toBe(false);
+  });
+
+  // columns 3–4 stacked to the spawn row with halves that never make a run; a Jelly at the bottom-left
+  const full = (): string[] => {
+    const rows: string[] = [];
+    for (let y = 15; y >= 0; y--) rows.push(y === 0 ? 'R..' + (y % 2 ? 'by' : 'yb') + '...' : '...' + (y % 2 ? 'by' : 'yb') + '...');
+    return rows;
+  };
+
+  it('rescues an overflow once: loose halves from row 9 up melt away and play goes on', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(full()), rush: true, shake: true, shakeHeld: true });
+    const ev = untilFalling(g);
+    const shake = ev.find((e) => e.type === 'shake') as { cells: { y: number }[] } | undefined;
+    expect(shake?.cells.length).toBe(2 * (16 - SHAKE_FROM_Y));
+    expect(shake!.cells.every((c) => c.y >= SHAKE_FROM_Y)).toBe(true);
+    expect(g.phase).toBe('falling');
+    expect(g.shakeHeld).toBe(false);
+    expect(g.shakeUsed).toBe(true);
+    expect(g.board.get(3, SHAKE_FROM_Y - 1)).not.toBeNull();
+    expect(g.board.get(3, SHAKE_FROM_Y)).toBeNull();
+  });
+
+  it('only once a run: a run that used its Shake cannot hold another', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(full()), rush: true, shake: true, shakeHeld: true, shakeUsed: true });
+    untilFalling(g, 50);
+    expect(g.phase).toBe('lost');
+  });
+
+  it('without a Shake, an overflow ends the game as before', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(full()), rush: true, shake: true });
+    untilFalling(g, 50);
+    expect(g.phase).toBe('lost');
+  });
+
+  it('survives a snapshot mid-Rush (pops so far) and with a Shake held', () => {
+    const g = rushing({ shake: true });
+    g.rushPops = SHAKE_MIN_POPS + 1;
+    const r = Game.restore(g.snapshot())!;
+    expect(r.rushPops).toBe(SHAKE_MIN_POPS + 1);
+    expect(r.shakeEnabled).toBe(true);
+    run(r, RUSH_FRAMES + 5);
+    expect(r.shakeHeld).toBe(true);
+    expect(Game.restore(r.snapshot())!.shakeHeld).toBe(true);
+  });
+});
+
+describe('last-Jelly mercy (2.0+)', () => {
+  const reds = Array.from({ length: 12 }, () => ({ a: R, b: R }));
+  const lastYellow = (mercy: boolean, scripted = reds) => {
+    // one yellow Jelly left, a loose red half in the corner (so no spare Jelly is added)
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['Y......r']), scripted, mercy });
+    g.step();
+    return g;
+  };
+
+  it('brings the missing color into view when none of the last Drops had it', () => {
+    const g = lastYellow(true);
+    expect(g.nextDrop).toEqual({ a: R, b: R }); // what was already showing never changes
+    expect(g.afterNextDrop.a).toBe(Y);
+    expect(g.mercies).toBe(1);
+  });
+
+  it('stays out of it when a recent Drop had the color, with more Jellies left, and when off', () => {
+    expect(lastYellow(true, [{ a: R, b: R }, { a: R, b: Y }, ...reds]).mercies).toBe(0);
+    expect(lastYellow(false).afterNextDrop).toEqual({ a: R, b: R });
+    const many = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['YYB....r', 'B.......']), scripted: reds, mercy: true });
+    many.step();
+    expect(many.mercies).toBe(0);
+  });
+});
+
+describe('efficiency bonus (2.0+)', () => {
+  const win = (par: number | boolean | undefined, rows = ['RRR....y'], speed: 'low' | 'hi' = 'low') => {
+    const g = new Game({ level: 0, speed, seed: 1, board: boardWith(rows), scripted: [{ a: R, b: B }], par });
+    g.step();
+    const ev = run(g, 400, ['hard']);
+    expect(g.phase).toBe('won');
+    return { g, ev };
+  };
+  const jellyScore = JELLY_POINTS + JELLY_POINTS * 2 + JELLY_POINTS * 4;
+
+  it('pays Drops under par and a clean jar, before the win', () => {
+    const { g, ev } = win(10);
+    const b = ev.find((e) => e.type === 'levelBonus');
+    expect(b).toMatchObject({ drops: 1, par: 10, speedBonus: 9 * PAR_POINTS, clean: true, cleanBonus: CLEAN_POINTS });
+    expect(ev.findIndex((e) => e.type === 'levelBonus')).toBeLessThan(ev.findIndex((e) => e.type === 'won'));
+    expect(g.score).toBe(jellyScore + 9 * PAR_POINTS + CLEAN_POINTS);
+  });
+
+  it('scales with speed, caps, and needs a clean jar for the clean bonus', () => {
+    const fast = win(10_000, ['RRR....y'], 'hi').g;
+    expect(fast.score).toBe(jellyScore * 3 + PAR_CAP * 3 + CLEAN_POINTS * 3);
+    const messy = win(1, ['RRR....y', 'bybyby.b', 'ybybyb.y']).ev.find((e) => e.type === 'levelBonus');
+    expect(messy).toMatchObject({ speedBonus: 0, clean: false, cleanBonus: 0 });
+  });
+
+  it('Endless par comes from the Jelly count; no par, no bonus (versus)', () => {
+    expect(endlessPar(4)).toBe(Math.round(PAR_BASE + PAR_PER_JELLY * 4));
+    expect(new Game({ level: 0, speed: 'low', seed: 1, par: true }).par).toBe(endlessPar(4));
+    const { g, ev } = win(undefined);
+    expect(ev.some((e) => e.type === 'levelBonus')).toBe(false);
+    expect(g.score).toBe(jellyScore);
   });
 });

@@ -6,6 +6,14 @@ import {
   FALL_FRAMES,
   FPS,
   H,
+  MERCY_JELLIES,
+  CLEAN_MAX,
+  CLEAN_POINTS,
+  PAR_BASE,
+  PAR_CAP,
+  PAR_PER_JELLY,
+  PAR_POINTS,
+  MERCY_WINDOW,
   INPUT_BUFFER_FRAMES,
   LOCK_DELAY_FRAMES,
   LOCK_DELAY_MIN_FRAMES,
@@ -27,6 +35,13 @@ import {
   SPAWN_HOVER_FRAMES,
   HOVER_MIN_SHARE,
   RUSH_COOLDOWN_DROPS,
+  CRASH_MAX_POPS,
+  JELLY_DOUBLINGS,
+  JELLY_POINTS,
+  TOON_CELL_POINTS,
+  CRASH_PER_POP2,
+  SHAKE_FROM_Y,
+  SHAKE_MIN_POPS,
   RUSH_FRAMES,
   RUSH_GRAVITY,
   RUSH_PER_CHAIN,
@@ -76,7 +91,8 @@ export type GameEvent =
   | { type: 'rotate'; quick: boolean }
   | { type: 'hardDrop'; rows: number }
   | { type: 'lock'; cells: Pos[] }
-  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number; finale?: boolean }
+  /** `points`: what this step scored (already added to the score). */
+  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number; points: number; finale?: boolean }
   | { type: 'pop'; cells: PoppedCell[] }
   | { type: 'fall' }
   | { type: 'settled' }
@@ -89,9 +105,18 @@ export type GameEvent =
   | { type: 'rushEnd' }
   /** The meter finished recharging after a Rush and can fill again (Dizzy-Tick cutting it short says so on tickBoost instead). */
   | { type: 'rushRecharged' }
+  /** Sugar Crash: the Rush just ended and its pops were paid out as one bonus (already added to the score). */
+  | { type: 'sugarCrash'; pops: number; bonus: number }
+  /** Sugar Shake: a big enough Crash earned the run's rescue (Endless). */
+  | { type: 'shakeEarned' }
+  /** Sugar Shake used: the jar was full, so these loose halves melted away and play goes on. */
+  | { type: 'shake'; cells: Pos[] }
   /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
   | { type: 'toonEarned'; kind: ToonKind }
   | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
+  /** The parachuting Toon Blob was steered a column over (2.0+), or sent straight down. */
+  | { type: 'toonMove'; x: number; y: number; dir: -1 | 1 }
+  | { type: 'toonDrop' }
   /** `repainted`: cells Copy-Cat turned to the trigger color just now (empty for the others). */
   | { type: 'toonFire'; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] }
   /** Squish-O's slam: every Drop pair in the jar came apart (`pairs` of them), so loose halves fall into the gaps. */
@@ -100,6 +125,8 @@ export type GameEvent =
   | { type: 'squishLand'; cells: Pos[]; rows: number }
   /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
   | { type: 'tickBoost'; meter: number; seconds: number; recharged: boolean }
+  /** Efficiency bonus (2.0+), paid just before `won`: Drops under par, and a clean jar. */
+  | { type: 'levelBonus'; drops: number; par: number; speedBonus: number; clean: boolean; cleanBonus: number; left: number }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -130,6 +157,19 @@ export interface GameOptions {
    * TOON_PER_LEVEL; a repeat of the one before it is skipped, so the same blob never comes twice in a row.
    */
   toon?: ToonKind | readonly ToonKind[] | null;
+  /** Endless: a big Sugar Crash can earn a Sugar Shake, the run's one rescue. Off in Journey and versus. */
+  shake?: boolean;
+  /** Endless: a Shake earned on an earlier level of the run and not used yet. */
+  shakeHeld?: boolean;
+  /** Endless: this run has already used its Shake. */
+  shakeUsed?: boolean;
+  /**
+   * Solo (2.0+): the level's par in Drops for the efficiency bonus (true: Endless's, from the Jelly count;
+   * a number: Journey's). Omitted: no bonus (versus).
+   */
+  par?: number | boolean;
+  /** Solo (2.0+): last-Jelly mercy (see Game.mercy). Off in versus, where both players share one Drop sequence. */
+  mercy?: boolean;
   /** Solo: the pop that clears the last Jellies is a slow final bow (FINALE_FRAMES). Off in versus, where every frame counts. */
   finale?: boolean;
 }
@@ -153,6 +193,11 @@ export interface GameSnapshot {
 
 /** Fields not copied as plain data: rebuilt (board, queue, random streams) or per-step scratch (events). */
 const SNAPSHOT_SKIP = new Set(['board', 'queue', 'garbageRng', 'toonRng', 'events']);
+
+/** Endless's par for the efficiency bonus: PAR_BASE + PAR_PER_JELLY Drops a Jelly. */
+export function endlessPar(jellies: number): number {
+  return Math.round(PAR_BASE + PAR_PER_JELLY * jellies);
+}
 
 /** How far into the level-scaled timings a level is: 0 on Level 1, 1 from Level 20 on. */
 const lateness = (level: number) => Math.min(1, Math.max(0, level) / LATE_LEVEL);
@@ -206,6 +251,14 @@ export class Game {
   rushCooldown = 0;
   /** Frames left in the current Rush (0 = not rushing). */
   rushFrames = 0;
+  /** Cells popped during the current Rush, paid out by the Sugar Crash when it ends. */
+  rushPops = 0;
+  /** Sugar Shake is part of this game (Endless). */
+  readonly shakeEnabled: boolean;
+  /** A Shake is waiting to rescue the next overflow. */
+  shakeHeld = false;
+  /** The run's Shake has been used. */
+  shakeUsed = false;
   /** The Toon Blobs this level can earn, in order (empty: none here). */
   readonly toonKinds: readonly ToonKind[];
   /** How many this level has earned so far (at most TOON_PER_LEVEL). */
@@ -229,6 +282,8 @@ export class Game {
   private toonBlast: ToonKind | null = null;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
+  /** The parachuting blob was sent straight down: it falls a row every frame. */
+  toonFast = false;
   /** Squish-O's slam: everything floating is dropping, Jellies too, until it all lands on `squishLand`. */
   squishFall = false;
   squishLand: Pos[] = [];
@@ -260,7 +315,12 @@ export class Game {
     this.jellies = this.board.countJellies();
     this.startJellies = this.jellies;
     this.rushEnabled = !!opts.rush;
+    this.shakeEnabled = this.rushEnabled && !!opts.shake;
+    this.shakeHeld = this.shakeEnabled && !!opts.shakeHeld && !opts.shakeUsed;
+    this.shakeUsed = this.shakeEnabled && !!opts.shakeUsed;
     this.finale = !!opts.finale;
+    this.mercyOn = !!opts.mercy;
+    this.par = opts.par === true ? endlessPar(this.jellies) : typeof opts.par === 'number' ? Math.max(0, Math.round(opts.par)) : 0;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
     this.rushCooldown = this.rushEnabled ? Math.max(0, Math.min(RUSH_COOLDOWN_DROPS, Math.round(opts.rushCooldown ?? 0))) : 0;
     const kinds: ToonKind[] = [];
@@ -298,6 +358,7 @@ export class Game {
         seed: 0,
         board: new Board(snap.cells.map((c) => (c ? { ...c } : null))),
         rush: !!f.rushEnabled,
+        shake: !!f.shakeEnabled,
         toon: f.toonKinds as ToonKind[],
       });
       const copy = JSON.parse(JSON.stringify(f)) as Record<string, unknown>;
@@ -329,6 +390,19 @@ export class Game {
     this.emit({ type: 'rushStart' });
   }
 
+  /** The Rush is over: pay its pops out as one bonus, and maybe earn the Sugar Shake. */
+  private sugarCrash(): void {
+    const pops = this.rushPops;
+    this.rushPops = 0;
+    const bonus = Math.round(CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2) * SPEEDS[this.speed].scoreMult;
+    this.score += bonus;
+    this.emit({ type: 'sugarCrash', pops, bonus });
+    if (this.shakeEnabled && !this.shakeHeld && !this.shakeUsed && pops >= SHAKE_MIN_POPS) {
+      this.shakeHeld = true;
+      this.emit({ type: 'shakeEarned' });
+    }
+  }
+
   private fillRush(amount: number): void {
     if (!this.rushEnabled || this.rushing || this.rushCooldown > 0 || this.rushMeter >= 1) return;
     this.rushMeter = Math.min(1, this.rushMeter + amount);
@@ -337,6 +411,11 @@ export class Game {
 
   get nextDrop(): DropColors {
     return this.queue.peek();
+  }
+
+  /** The Drop after the next one (the second preview). */
+  get afterNextDrop(): DropColors {
+    return this.queue.peekAt(1);
   }
 
   /** Level's multiplier on base gravity (before the in-level speed-ups). */
@@ -399,6 +478,7 @@ export class Game {
       this.rushCooldown = RUSH_COOLDOWN_DROPS;
       this.version++;
       this.emit({ type: 'rushEnd' });
+      this.sugarCrash();
     }
     switch (this.phase) {
       case 'falling':
@@ -410,7 +490,11 @@ export class Game {
         this.version++;
         break;
       case 'settling':
-        this.bufferCmds(input.cmds);
+        if (this.toonDropping) {
+          this.steerToon(input);
+          // soft drop speeds the fall (not the arrival hold: its line gets said); hard drop skips both
+          if ((input.soft && this.timer <= TOON_FALL_FRAMES) || this.toonFast) this.timer = Math.min(this.timer, 1);
+        } else this.bufferCmds(input.cmds);
         if (--this.timer <= 0) this.stepSettle();
         break;
       default:
@@ -548,6 +632,7 @@ export class Game {
     const halves = lockDrop(this.board, this.active!);
     this.active = null;
     this.piecesLocked++;
+    this.drops++;
     if (this.tickDrop) {
       this.tickDrop = false;
       this.tickHover = Math.max(0, this.tickHover - 1);
@@ -578,6 +663,7 @@ export class Game {
       return;
     }
     this.toonDropping = false;
+    this.toonFast = false;
     if (this.squishFall) {
       // landed: the Jellies are anchored again; any matches it made pop as the next step of the chain
       this.squishFall = false;
@@ -602,12 +688,14 @@ export class Game {
         }
       }
       this.cycleLines.push(...m.lines.map((l) => l.color));
+      if (this.rushing) this.rushPops += m.cells.length;
+      const scoreWas = this.score;
       let jellies = 0;
       for (const p of m.cells) {
         if (this.board.get(p.x, p.y)?.kind === 'jelly') {
           jellies++;
           this.cycleJellies++;
-          this.score += 100 * SPEEDS[this.speed].scoreMult * 2 ** (Math.min(this.cycleJellies, 6) - 1) * (this.rushing ? RUSH_SCORE_MULT : 1);
+          this.score += JELLY_POINTS * SPEEDS[this.speed].scoreMult * 2 ** Math.min(this.cycleJellies - 1, JELLY_DOUBLINGS) * (this.rushing ? RUSH_SCORE_MULT : 1);
         }
       }
       this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
@@ -616,7 +704,7 @@ export class Game {
       this.finaleNow = this.finale && jellies >= this.jellies;
       this.timer = this.clearTotal = this.finaleNow ? FINALE_FRAMES : CLEAR_FRAMES;
       this.version++;
-      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, ...(this.finaleNow ? { finale: true } : {}) });
+      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, points: this.score - scoreWas, ...(this.finaleNow ? { finale: true } : {}) });
       return;
     }
     if (this.fireToon()) return;
@@ -645,11 +733,13 @@ export class Game {
     }
     this.chain++;
     this.cycleLines.push(trig.color);
+    if (this.rushing) this.rushPops += cells.length;
+    const scoreWas = this.score;
     let jellies = 0;
     for (const p of cells) {
       const c = this.board.get(p.x, p.y);
       if (!c || c.toon) continue;
-      this.score += 200 * SPEEDS[this.speed].scoreMult * (this.rushing ? RUSH_SCORE_MULT : 1);
+      this.score += TOON_CELL_POINTS * SPEEDS[this.speed].scoreMult * (this.rushing ? RUSH_SCORE_MULT : 1);
       if (c.kind === 'jelly') {
         jellies++;
         this.cycleJellies++;
@@ -663,7 +753,7 @@ export class Game {
     this.version++;
     this.emit({ type: 'toonFire', kind: t.kind, x: t.x, y: t.y, color: trig.color, trigger: trig.cells, cells, repainted });
     if (t.kind === 'tick') this.tickBoost();
-    this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies });
+    this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies, points: this.score - scoreWas });
     return true;
   }
 
@@ -702,6 +792,14 @@ export class Game {
     this.jellies -= clearCells(this.board, this.clearingCells);
     this.clearingCells = [];
     if (this.jellies === 0) {
+      if (this.rushing) {
+        // the level is cleared mid-Rush: it ends here, and its pops are paid out before the win
+        this.rushFrames = 0;
+        this.rushCooldown = RUSH_COOLDOWN_DROPS;
+        this.emit({ type: 'rushEnd' });
+        this.sugarCrash();
+      }
+      this.levelBonus();
       this.phase = 'won';
       this.emit({ type: 'won' });
       return;
@@ -761,14 +859,94 @@ export class Game {
     this.spawn();
   }
 
+  /**
+   * Sugar Shake: the jar is full, so every loose half from SHAKE_FROM_Y up melts away (Jellies and Toon Blobs
+   * stay), and whatever was resting on them falls. Returns false if there was nothing to melt.
+   */
+  private sugarShake(): boolean {
+    const cells: Pos[] = [];
+    for (let y = SHAKE_FROM_Y; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const c = this.board.get(x, y);
+        if (c && c.kind === 'half' && !c.toon) cells.push({ x, y });
+      }
+    }
+    if (!cells.length) return false;
+    this.shakeHeld = false;
+    this.shakeUsed = true;
+    this.chain = 0;
+    clearCells(this.board, cells);
+    this.phase = 'settling';
+    this.timer = FALL_FRAMES;
+    this.version++;
+    this.emit({ type: 'shake', cells });
+    return true;
+  }
+
+  /** Skip the rest of the final bow (solo, a tap once it's been seen): the last pop lands on the next frame. */
+  skipFinale(): boolean {
+    if (!this.finaleNow || this.phase !== 'clearing' || this.timer <= 1) return false;
+    this.timer = 1;
+    return true;
+  }
+
+  /** The efficiency bonus, when a level is cleared: Drops under par, and a clean jar. */
+  private levelBonus(): void {
+    if (!this.par) return;
+    const mult = SPEEDS[this.speed].scoreMult;
+    const speedBonus = Math.min(PAR_CAP, Math.max(0, this.par - this.drops) * PAR_POINTS) * mult;
+    let left = 0;
+    for (const c of this.board.cells) if (c && c.kind !== 'jelly' && !c.toon) left++;
+    const clean = left <= CLEAN_MAX;
+    const cleanBonus = clean ? CLEAN_POINTS * mult : 0;
+    this.score += speedBonus + cleanBonus;
+    this.emit({ type: 'levelBonus', drops: this.drops, par: this.par, speedBonus, clean, cleanBonus, left });
+  }
+
+  /** The last Drops dealt (for last-Jelly mercy), oldest first. */
+  recentDrops: DropColors[] = [];
+  /** How many times mercy stepped in this level (tests, tuning). */
+  mercies = 0;
+  /** Last-Jelly mercy is on (solo). */
+  mercyOn = false;
+  /** Efficiency bonus par in Drops (0: no bonus). */
+  par = 0;
+  /** Drops placed this level (the Drop count the par is measured against). */
+  drops = 0;
+
+  /**
+   * Last-Jelly mercy: near the end of a level, a long run of Drops without the color you need is the genre's dull
+   * spot. If none of the last MERCY_WINDOW Drops (just dealt and showing next) has a remaining Jelly's color, the Drop
+   * now coming into view (after next) gets one in its first half. Invisible, and the same for everyone on a seed.
+   */
+  private mercy(): void {
+    if (!this.mercyOn || this.jellies <= 0 || this.jellies > MERCY_JELLIES) return;
+    const left = this.jelliesByColor();
+    const window = [...this.recentDrops, this.queue.peek()];
+    if (window.some((d) => left[d.a] > 0 || left[d.b] > 0)) return;
+    // the color of the highest Jelly: the one easiest to reach
+    let want: Color | null = null;
+    for (let y = H - 1; y >= 0 && want === null; y--) for (let x = 0; x < W && want === null; x++) {
+      const cell = this.board.get(x, y);
+      if (cell?.kind === 'jelly') want = cell.color;
+    }
+    if (want === null) return;
+    const d = this.queue.peekAt(1);
+    this.queue.replace(1, { a: want, b: d.b });
+    this.mercies++;
+  }
+
   private spawn(): void {
     if (this.board.get(SPAWN_X, SPAWN_Y) || this.board.get(SPAWN_X + 1, SPAWN_Y)) {
+      if (this.shakeHeld && this.sugarShake()) return;
       this.phase = 'lost';
       this.version++;
       this.emit({ type: 'lost' });
       return;
     }
     const c = this.queue.next();
+    this.recentDrops = [...this.recentDrops, { a: c.a, b: c.b }].slice(-(MERCY_WINDOW - 1));
+    this.mercy();
     this.active = { x: SPAWN_X, y: SPAWN_Y, rot: 0, a: c.a, b: c.b };
     this.phase = 'falling';
     this.lockTimer = 0;
@@ -785,6 +963,38 @@ export class Game {
     const buffered = this.buffered.filter((b) => this.frame - b.frame <= INPUT_BUFFER_FRAMES);
     this.buffered = [];
     for (const b of buffered) this.applyCmd(b.cmd);
+  }
+
+  /** Where the parachuting Toon Blob is, while it can still be steered (null otherwise). */
+  get toonSteer(): Pos | null {
+    if (!this.toonDropping || this.phase !== 'settling') return null;
+    const t = findToon(this.board);
+    return t ? { x: t.x, y: t.y } : null;
+  }
+
+  /** Steering the parachuting blob: left/right a column at a time where there's room, hard drop sends it down. */
+  private steerToon(input: FrameInput): void {
+    const t = findToon(this.board);
+    if (!t) return;
+    let x = t.x;
+    for (const cmd of input.cmds) {
+      if (cmd === 'hard') {
+        if (!this.toonFast) this.emit({ type: 'toonDrop' });
+        this.toonFast = true;
+      } else if (cmd === 'left' || cmd === 'right') {
+        const dir = cmd === 'left' ? -1 : 1;
+        const nx = x + dir;
+        if (nx < 0 || nx >= W || this.board.get(nx, t.y)) {
+          this.emit({ type: 'bump', dir });
+          continue;
+        }
+        this.board.set(nx, t.y, this.board.get(x, t.y));
+        this.board.set(x, t.y, null);
+        x = nx;
+        this.version++;
+        this.emit({ type: 'toonMove', x, y: t.y, dir });
+      }
+    }
   }
 
   private bufferCmds(cmds: Cmd[]): void {

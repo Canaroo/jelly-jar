@@ -1,11 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastOneLine, pickLastWords, pickLine } from './bubble';
+import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
-import { TauntBanner } from './banner';
 import { OppView } from './opp';
 import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
@@ -50,8 +49,6 @@ const FIRE_S = TOON_FIRE_FRAMES / FPS;
 const CROUCH_S = 0.35;
 /** The blob says its catchphrase first, standing in its spotlight, before its act starts (1.41). */
 const TALK_S = 0.5;
-/** The last Jelly takes this long to sink in (sting, glow, a nervous look round, then it turns to face you) before its taunt. */
-const TAUNT_S = 1.5;
 /** Seconds without moving or turning the Drop before the Jellies get bored. */
 const IDLE_S = 5;
 /** Sugar Rush: each Jelly does one small happy hop about this often (staggered). */
@@ -115,12 +112,10 @@ export class JarView extends Container {
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
+  /** The blob being steered a column over: where from, when, and which way (for the glide and swing). */
+  private toonSlide: { from: number; at: number; dir: number } | null = null;
   /** The blob's one-liner (arrival and catchphrase), and where its speaker's head is, in jar pixels. */
   private readonly bubble = new SpeechBubble();
-  /** Portrait: the last Jelly's taunt sits in a banner above the jar instead of a bubble that dodges the Drop. */
-  private readonly banner = new TauntBanner();
-  /** Seconds the taunt banner stays up once it has slid in. */
-  private static readonly TAUNT_HOLD_S = 5;
   private bubbleAt = { x: 0, y: 0, h: 0 };
   private toonLandAt = -9;
   private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
@@ -133,10 +128,6 @@ export class JarView extends Container {
   private ghostGroup = 0;
   /** The last Jelly says its last words (for its voice). */
   onLastWords?: (color: Color, text: string, seconds: number) => void;
-  /** The last Jelly of a solo level taunts or pleads with you, once: returns how long its babble lasts (0 if silent). */
-  onLastOne?: (color: Color, text: string) => number;
-  /** When the last Jelly said its piece this level (-1 = not yet). */
-  private lastOneSaidAt = -1;
   /** Dizzy-Tick: the pocket-watch pill above the jar mouth (×3, ×2, ×1 hovering Drops left). */
   private readonly tickPill = new Container();
   private readonly tickPillBg = new Graphics();
@@ -268,7 +259,7 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.finaleG, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble, this.banner);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
     this.tickPillText.anchor.set(0, 0.5);
     this.tickPill.addChild(this.tickPillBg, this.tickPillRing, this.tickPillText);
     this.tickPill.visible = false;
@@ -362,9 +353,7 @@ export class JarView extends Container {
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
     this.bubble.hush();
-    this.banner.hush();
     this.finale = null;
-    this.lastOneSaidAt = -1;
     this.squash.clear();
     this.shine.clear();
     this.ripple.clear();
@@ -435,6 +424,13 @@ export class JarView extends Container {
   }
 
   /** End of the stage card: the first Drop hops from the Next box to its spawn spot. */
+  /** Skip the Jellies' pop-in (a tap, once it's been seen): everyone's in place at once. */
+  skipIntro(): void {
+    if (this.introStart < 0) return;
+    this.introStart = this.now - 10;
+    this.plipped = this.introCount;
+  }
+
   releaseFirst(): void {
     if (!this.firstHeld) return;
     this.firstHeld = false;
@@ -623,6 +619,12 @@ export class JarView extends Container {
           const cols = [...new Set(e.cells.map((p) => game.board.get(p.x, p.y)?.color).filter((x): x is Color => x !== undefined))].map((x) => PALETTE[x]);
           // the count pops where it happened; the cheer word owns a fixed callout spot
           const callY = VISIBLE_H * c * 0.3;
+          // what this pop was worth rises from it, bigger for bigger pops; a Rush says why it's doubled
+          if (e.points > 0) {
+            const sz = c * Math.min(0.78, 0.42 + Math.log10(e.points) * 0.06);
+            const label = `+${e.points.toLocaleString('en-US')}${game.rushing ? ' ×2' : ''}`;
+            this.fx.popup(label, cx, cy - (ch >= 2 ? c * 1.0 : c * 0.2), game.rushing ? 0xff9fe0 : 0xffd34d, sz);
+          }
           if (ch >= 2) {
             // shockwave rings, a confetti cannon, a flash and a rainbow rim: bigger every step
             this.fx.ring(cx, cy, 0xffffff, c * 0.3, c * (2 + big * 0.8), c * 0.22, 0.42);
@@ -785,7 +787,45 @@ export class JarView extends Container {
           }
           break;
         case 'rushEnd':
-          this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
+          break;
+        case 'sugarCrash':
+          if (e.pops <= 0) {
+            this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
+            break;
+          }
+          // the cash-out: the Rush's pops counted, then paid in one big number
+          this.fx.wordPopup('SUGAR CRASH!', mid, VISIBLE_H * c * 0.36, c * 0.95, [0xff7ad9, 0xffffff, 0xffd34d], 1.6, 'announce', 0.7);
+          this.fx.wordPopup(`${e.pops} pops`, mid, VISIBLE_H * c * 0.46, c * 0.6, [0xffffff, 0xff9fe0], 1.6, 'rush');
+          this.later(0.45, () => {
+            this.fx.popup(`+${e.bonus.toLocaleString('en-US')}`, mid, VISIBLE_H * c * 0.56, 0xffd34d, c * 0.95);
+            this.fx.burstConfetti(mid, VISIBLE_H * c * 0.56, 40, [0xff7ad9, 0xffd34d, 0xffffff, 0x7cf0ff], 1.1);
+            this.jiggle(0.05);
+          });
+          break;
+        case 'levelBonus': {
+          // the efficiency bonus, tallied under the cleared jar: Drops under par, then a clean jar
+          const lines: [string, number][] = [];
+          if (e.speedBonus > 0) lines.push([`${e.par - e.drops} under par  +${e.speedBonus.toLocaleString('en-US')}`, 0x9ff3e0]);
+          if (e.clean) lines.push([`Clean jar!  +${e.cleanBonus.toLocaleString('en-US')}`, 0xffd34d]);
+          lines.forEach(([text, color], i) =>
+            this.later(0.5 + i * 0.45, () => {
+              this.fx.wordPopup(text, mid, VISIBLE_H * c * (0.62 + i * 0.09), c * 0.55, [0xffffff, color], 1.8, 'rush');
+              this.fx.burstConfetti(mid, VISIBLE_H * c * (0.62 + i * 0.09), 14, [color, 0xffffff], 0.8);
+            }),
+          );
+          break;
+        }
+        case 'shakeEarned':
+          this.later(1.3, () => this.fx.wordPopup('Sugar Shake earned!', mid, VISIBLE_H * c * 0.24, c * 0.6, [0xff9fe0, 0xffffff, 0x9ff3e0], 2.0, 'rush'));
+          break;
+        case 'shake':
+          // the rescue: the jar shakes, and the melted halves fizz away
+          this.fx.wordPopup('SUGAR SHAKE!', mid, VISIBLE_H * c * 0.36, c * 1.0, [0xff7ad9, 0xffffff, 0x7cf0ff], 1.8, 'announce', 0.9);
+          this.fx.wordPopup('Saved! Once a run', mid, VISIBLE_H * c * 0.47, c * 0.55, [0xffffff, 0xff9fe0], 2.0, 'rush');
+          this.fx.flash(0xffd6f2, 0.3, 0.4);
+          this.kick(10, 16);
+          this.jiggle(0.12);
+          for (const p of e.cells) this.fx.burst(this.px(p.x) + c / 2, this.py(p.y) + c / 2, 0xff9fe0, c, 4, 0.9);
           break;
         case 'rushRecharged':
           this.fx.wordPopup('Rush recharged', mid, VISIBLE_H * c * 0.3, c * 0.5, [0xff9fe0, 0xffffff], 1.1, 'rush');
@@ -844,7 +884,12 @@ export class JarView extends Container {
       this.toonVis = null;
       return;
     }
-    if (!this.toonVis || this.toonVis.x !== at.x || this.toonVis.kind !== at.kind) this.toonVis = { x: at.x, y: Math.min(at.y, VISIBLE_H - 0.75), kind: at.kind };
+    if (!this.toonVis || this.toonVis.kind !== at.kind) this.toonVis = { x: at.x, y: Math.min(at.y, VISIBLE_H - 0.75), kind: at.kind };
+    else if (this.toonVis.x !== at.x) {
+      // steered (2.0+): glide over, swinging a little under its parachute
+      this.toonSlide = { from: this.toonVis.x, at: t, dir: Math.sign(at.x - this.toonVis.x) };
+      this.toonVis.x = at.x;
+    }
     const v = this.toonVis;
     const target = Math.min(at.y, VISIBLE_H - 0.75);
     const wasFalling = v.y > target + 0.02;
@@ -896,7 +941,14 @@ export class JarView extends Container {
         if (fire < 0.3) rot = -Math.sin((fire / 0.3) * Math.PI) * 0.35;
       } else dy = -Math.sin(Math.min(1, fire) * Math.PI) * c * 0.7;
     }
-    const px = this.px(at.x);
+    let px = this.px(at.x);
+    const sl = this.toonSlide;
+    if (sl) {
+      const u = Math.min(1, (t - sl.at) / 0.12);
+      px += (this.px(sl.from) - this.px(at.x)) * (1 - u) * (1 - u);
+      if (falling) rot += -sl.dir * 0.22 * Math.sin(Math.min(1, (t - sl.at) / 0.45) * Math.PI);
+      if (t - sl.at > 0.5) this.toonSlide = null;
+    }
     const py = this.py(v.y);
     let look = { x: 0, y: 0 };
     if (dropCenter) {
@@ -909,6 +961,19 @@ export class JarView extends Container {
     if (showAge >= 0) this.spotlight(g, px + c / 2, this.py(at.y) + c / 2, Math.min(1, showAge / 0.3), TOON_TINT[at.kind], t);
     placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
     if (falling) drawParachute(g, c, t, Math.min(1, (t - this.toonInAt) / 0.3));
+    if (game.toonSteer) {
+      // it can be steered (2.0+): little arrows either side, nudging outward in a slow pulse
+      g.resetTransform();
+      const k = 0.55 + 0.45 * Math.sin(t * 6);
+      const ay = py + c * 0.5;
+      for (const d of [-1, 1]) {
+        const ax = px + c / 2 + d * c * (0.85 + 0.08 * k);
+        if ((d < 0 && at.x === 0) || (d > 0 && at.x === W - 1)) continue;
+        g.moveTo(ax - d * c * 0.1, ay - c * 0.16).lineTo(ax + d * c * 0.08, ay).lineTo(ax - d * c * 0.1, ay + c * 0.16)
+          .stroke({ width: Math.max(2.5, c * 0.09), color: 0xffffff, alpha: 0.55 + 0.35 * k, cap: 'round', join: 'round' });
+      }
+      placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
+    }
     else if (la >= 0 && la < 0.25) drawParachute(g, c, t, 1 - la / 0.25);
     drawToon(g, at.kind, c, { t, fire, look, accent: at.kind === 'copy' ? this.copyAccent(game, at.x, at.y) : undefined });
     g.resetTransform();
@@ -1251,18 +1316,6 @@ export class JarView extends Container {
           }
         }
       if (this.lastOneAt < 0) this.lastOneAt = t;
-      // solo only (versus jars stay quiet): once it's had a moment to notice it's alone, it says its piece
-      if (lonePos && game.finale && this.lastOneSaidAt < 0 && t - this.lastOneAt > TAUNT_S && game.phase === 'falling' && !findToon(game.board)) {
-        this.lastOneSaidAt = t;
-        const line = pickLastOneLine(lonePos.color);
-        const said = this.onLastOne?.(lonePos.color, line) || line.length * 0.05;
-        if (this.topBar) this.banner.say(lonePos.color, line, JarView.TAUNT_HOLD_S, said * 0.9);
-        else this.bubble.say(line, 2.8, { typeSeconds: said * 0.9 });
-      }
-      if (lonePos && !this.topBar && this.lastOneSaidAt >= 0 && t - this.lastOneSaidAt < 3.2) {
-        const c = this.cell;
-        this.bubbleAt = { x: this.px(lonePos.x) + c / 2, y: this.py(lonePos.y) + c / 2 - c * 0.62, h: c * 1.1 };
-      }
     } else this.lastOneAt = -1;
     const loneRamp = this.lastOneAt < 0 ? 0 : Math.min(1, (t - this.lastOneAt) / 0.8);
     // nervousness rises as the falling Drop gets close (1 = calm-ish, 2 = terrified)
@@ -1610,14 +1663,6 @@ export class JarView extends Container {
             // eyes dart side to side, glancing up now and then
             const dart = Math.sin(t * (2.2 * nerves) + Math.sin(t * 5.3) * 1.5);
             look = { x: Math.sign(dart) * 0.95 * T.eyeTrack, y: (Math.sin(t * 1.7) > 0.6 ? 0.7 : -0.1) * T.eyeTrack };
-            // ...then, just before its line, it stops and turns to look right at you
-            if (this.lastOneSaidAt < 0 && t - this.lastOneAt > TAUNT_S - 0.4) look = { x: 0, y: 0 };
-          }
-          // the taunt: a little hop as it pipes up, in character (Ruby cocky, Cobalt fretting, Amber cheery)
-          const tauntAge = key === loneKey && this.lastOneSaidAt >= 0 && !isClearing ? t - this.lastOneSaidAt : -1;
-          if (tauntAge >= 0 && tauntAge < 2.6 && !toonMood) {
-            mood = (['glee', 'worried', 'happy'] as const)[cell.color];
-            look = { x: 0, y: 0 };
           }
 
           if (toonMood) {
@@ -1749,11 +1794,6 @@ export class JarView extends Container {
               }
             }
           }
-          if (tauntAge >= 0 && tauntAge < 0.35) {
-            const k = Math.sin((tauntAge / 0.35) * Math.PI);
-            dy -= k * c * 0.22;
-            sy *= 1 + k * 0.08;
-          }
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           const rpc = repaint.get(key);
           drawJelly(g, rpc && showAge < rpc.at ? rpc.was : cell.color, c, t, isClearing ? (finAge >= 0 ? Math.max(0, (finAge - (FIN_S - 0.3)) / 0.3) * T.flash : flash) : 0, mood, key, look);
@@ -1800,13 +1840,6 @@ export class JarView extends Container {
     }
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c, lane);
     this.renderTickPill(game, t);
-    if (this.topBar) {
-      // in the gap between the strip and the jar, just overlapping the rim; it slides off when the last Jelly pops
-      if (finAge >= 0 || !lonePos || game.phase === 'won' || game.phase === 'lost') this.banner.dismiss();
-      const bh = (BAR_GAP + 0.12) * c;
-      const px = lonePos ? (this.px(lonePos.x) + c / 2) * this.stretch : W * c * this.stretch / 2;
-      this.banner.update(dt, t, c * 0.1, -BAR_GAP * c + c * 0.04, W * c * this.stretch - c * 0.2, bh, px);
-    }
 
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;
@@ -2094,11 +2127,19 @@ export class JarView extends Container {
     const r = this.statsRect;
     if (r) candyCard(s, r.x, r.y, r.w, r.h);
     // level start: the first Drop waits here so the player sees what they start with
-    const n = this.firstHeld && game.active ? { a: game.active.a, b: game.active.b } : game.nextDrop;
+    const held = this.firstHeld && game.active;
+    const n = held ? { a: game.active!.a, b: game.active!.b } : game.nextDrop;
+    // and the Drop after it: smaller and dimmed underneath, so the eye goes to NEXT first
+    const n2 = held ? game.nextDrop : game.afterNextDrop;
     const b = bounceAge < 0.3 ? 1 + 0.25 * Math.exp(-bounceAge * 14) * Math.cos(bounceAge * 30) : 1;
-    const pc = Math.min(c * 1.05, (boxW - c * 0.3) / 2, boxH - labelH - c * 0.2);
+    const pc = Math.min(c * 0.86, (boxW - c * 0.3) / 2);
     const px = x0 + (boxW - pc * 2) / 2;
-    const py = y0 + labelH + (boxH - labelH - pc) / 2;
+    const py = y0 + labelH + c * 0.02;
+    const c2 = pc * 0.55;
+    const p2 = { x: x0 + (boxW - c2 * 2) / 2, y: py + pc + c * 0.1 };
+    drawHalf(s.setTransform(1, 0, 0, 1, p2.x, p2.y), n2.a, 'R', c2, 0.7);
+    drawHalf(s.setTransform(1, 0, 0, 1, p2.x + c2, p2.y), n2.b, 'L', c2, 0.7);
+    s.resetTransform();
     const cx = x0 + boxW / 2;
     const cy = py + pc / 2;
     this.nextGeom = { px, py, pc };

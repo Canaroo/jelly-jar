@@ -10,3 +10,4 @@ export * from './randomizer';
 export * from './garbage';
 export * from './game';
 export * from './toon';
+export * from './journey';

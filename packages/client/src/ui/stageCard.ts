@@ -1,4 +1,5 @@
-import type { StageInfo } from './stages';
+import type { JourneyStage } from '@jelly/core';
+import { THEMES, type StageInfo } from './stages';
 
 const card = document.getElementById('stagecard')!;
 let timers: number[] = [];
@@ -7,6 +8,13 @@ let timers: number[] = [];
 export function showStageCard(info: StageInfo, holdSec: number): void {
   const lap = info.lap > 1 ? `<span class="lap">Lap ${info.lap}</span>` : '';
   showCard('LEVEL', String(info.display), info.theme.name, [`${info.jellies} Jellies`, `Speed ×${info.speed.toFixed(2)}`], holdSec, lap);
+}
+
+/** Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist. */
+export function showJourneyCard(st: JourneyStage, jellies: number, holdSec: number): void {
+  const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
+  const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
+  showCard(st.twist ? 'SPECIAL STAGE' : 'STAGE', st.id, THEMES[st.world].name, [`${jellies} Jellies`, `${speed} speed`], holdSec, twist);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */
