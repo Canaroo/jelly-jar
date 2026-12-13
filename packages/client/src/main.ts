@@ -21,18 +21,19 @@ import { installTunePanel } from './dev/tunePanel';
 import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
-import { hideStageCard, showJourneyCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { hideStageCard, onPointsTap, showJourneyCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
 const LAST_LEVEL = 98;
 /** Minimum intro, so the stage card can be read. */
-const CARD_HOLD = 1.9;
+const CARD_HOLD = 2.6; // 1.9 before 2.1: a little longer, so its "How points work" chip can be tapped
 
 const arena = document.getElementById('arena')!;
 const appEl = document.getElementById('app')!;
@@ -514,7 +515,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   const changed = applyTheme(level);
   const hold = jar.reset(game, true, CARD_HOLD);
   introUntil = time + hold;
-  showStageCard(stageInfo(level), hold);
+  showStageCard(stageInfo(level), hold, `Par ${game.par}`);
   beginRound(changed, !!toon);
 }
 
@@ -536,7 +537,43 @@ function beginRound(changed: boolean, toon: boolean): void {
   audio.stopMusic();
   audio.startMusic();
   updateHud(false);
+  if (!seen(POINTS_SEEN)) openPoints('Before your first jar', "Let's go!");
 }
+
+/** How points work for the level being played: its speed's multiplier, its par, Toon Blobs if it has them. */
+function curPoints(): PointsInfo | undefined {
+  return game ? pointsInfo(game.speed, game.par, game.level >= TOON_MIN_LEVEL) : undefined;
+}
+
+/**
+ * How points work over a level (2.0+): before the first level a player ever starts, or tapped on the stage card.
+ * The level waits underneath; the stage card's intro is over when it closes, so the first Drop comes straight in.
+ */
+function openPoints(kicker = '', label = 'Got it!'): void {
+  const p = curPoints();
+  if (!p || paused || mode !== 'solo') return;
+  const shownFor = game;
+  paused = true;
+  setInputEnabled(false);
+  hideTip();
+  showPoints(
+    p,
+    () => {
+      hideOverlay();
+      audio.ui();
+      if (game !== shownFor) return;
+      if (introPending && time < introUntil) {
+        introUntil = time;
+        hideStageCard();
+        jar.skipIntro();
+      }
+      resume();
+    },
+    label,
+    kicker,
+  );
+}
+onPointsTap(() => openPoints());
 
 // ------------------------------------------------------------------ Journey (2.0+)
 
@@ -620,7 +657,7 @@ function startStage(index: number): void {
   const changed = applyTheme(st.world); // world n wears theme n
   const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 : 0));
   introUntil = time + hold;
-  showJourneyCard(st, game.jellies, hold);
+  showJourneyCard(st, game.jellies, hold, `Par ${game.par}`);
   beginRound(changed, !!st.toon);
   shown.score = -1;
   updateHud(false);
@@ -738,8 +775,8 @@ function togglePause(): void {
     hideTip();
     if (journeyIdx !== null) {
       const i = journeyIdx;
-      showStagePause(settings, JOURNEY[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings);
-    } else showPause(settings, resume, quitLevel, applySettings, saveAndExit);
+      showStagePause(settings, JOURNEY[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
+    } else showPause(settings, resume, quitLevel, applySettings, saveAndExit, curPoints());
   }
 }
 

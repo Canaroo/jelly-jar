@@ -1,4 +1,5 @@
-import { JOURNEY, JOURNEY_STAGES, type JourneyStage } from '@jelly/core';
+import { JOURNEY, JOURNEY_STAGES, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
+import { pointsHtml, pointsInfo, pointsLine } from './points';
 import { leaderboardOn, stageBoard } from '../net/leaderboard';
 import { mapSvg, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
 import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
@@ -89,6 +90,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const nextT = have >= 1 && have < 3 ? tiers[have] : null;
   const toNext = nextT !== null && best ? Math.max(0, nextT - best.score) : 0;
   const pct = best ? Math.min(100, Math.round((best.score / st.targets[1]) * 100)) : 0;
+  const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
     ${st.twist ? '<div class="jflag">★ SPECIAL STAGE ★</div>' : '<div class="jgrab"></div>'}
     <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.id}</div>
@@ -101,6 +103,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     </div>
     <div class="jbest">${best ? `Your best: ${n(best.score)}${nextT !== null ? ` · ${n(toNext)} to the next star` : ' · all 3 stars!'}` : 'Not cleared yet. Every player gets this same jar.'}</div>
     <div class="jbar"><i style="width:${pct}%"></i></div>
+    <details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>
     ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
     <button class="jplay" id="jgo">${best ? 'Play again' : 'Play'} ${st.id}</button>`;
   sheet.classList.add('on');

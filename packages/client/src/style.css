@@ -1944,3 +1944,116 @@ body.beaten #arena canvas {
 
 /* the efficiency bonus breakdown under a cleared level's score (2.0+) */
 .bonus-line { margin: -4px 0 6px; font: 600 13px Fredoka, system-ui, sans-serif; color: #9ff3e0; }
+
+/* ------------------------------------------------------------------ How points work (2.0+) */
+.points {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 12px;
+  text-align: left;
+}
+.points .pt-row {
+  display: grid;
+  grid-template-columns: 26px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  font: 600 14px/1.25 Fredoka, system-ui, sans-serif;
+  color: #e9e4ff;
+}
+.points .pt-ic {
+  font-size: 18px;
+  text-align: center;
+}
+.points .pt-worth {
+  font: 700 15px Fredoka, system-ui, sans-serif;
+  color: #ffd23f;
+  text-align: right;
+  white-space: nowrap;
+}
+.points .pt-row:nth-child(2) .pt-worth {
+  font-size: 12px;
+  white-space: normal;
+  max-width: 120px;
+}
+.points .pt-note {
+  margin: 4px 2px 0;
+  font: 500 12.5px/1.35 Fredoka, system-ui, sans-serif;
+  color: #b3abd6;
+  text-align: center;
+}
+.pt-head {
+  margin: 18px 0 6px;
+  font: 700 18px Fredoka, system-ui, sans-serif;
+}
+.pt-kicker {
+  margin: 0 0 -4px;
+  font: 700 12px Fredoka, system-ui, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #9ff3e0;
+}
+#stagecard .pts {
+  pointer-events: auto;
+  display: block;
+  margin: 8px auto 0;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 210, 63, 0.18);
+  color: #fff;
+  font: 600 12.5px Fredoka, system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#stagecard .pts b {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: #ffd23f;
+  color: #1a1030;
+  font-size: 11px;
+}
+#stagecard .pts u {
+  margin-right: 2px;
+  color: #ffd23f;
+  text-underline-offset: 2px;
+}
+.jpts {
+  margin: 10px 0 4px;
+  border-radius: 14px;
+  background: rgba(255, 210, 63, 0.1);
+  border: 1.5px solid rgba(255, 210, 63, 0.35);
+}
+.jpts summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  list-style: none;
+  cursor: pointer;
+  font: 600 13.5px Fredoka, system-ui, sans-serif;
+  color: #e9e4ff;
+}
+.jpts summary::-webkit-details-marker {
+  display: none;
+}
+.jpts summary b {
+  color: #ffd23f;
+  white-space: nowrap;
+}
+.jpts summary b::after {
+  content: ' ▾';
+}
+.jpts[open] summary b::after {
+  content: ' ▴';
+}
+.jpts .points {
+  margin: 0 8px 10px;
+}
