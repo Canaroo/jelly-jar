@@ -21,6 +21,9 @@ export interface RunSave {
   rush?: number;
   /** Drops left in the Sugar Rush recharge (1.45+). */
   rushCooldown?: number;
+  /** Sugar Shake (1.51+): earned and not used yet, and whether this run has used it. */
+  shakeHeld?: boolean;
+  shakeUsed?: boolean;
   /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
   toonBag?: ToonKind[];
   toonLast?: ToonKind;

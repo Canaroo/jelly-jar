@@ -394,6 +394,16 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 /* the seconds (Rush) or Drops (recharging) left, on the stick */
 #rushbtn .rush-time { top: 78%; font-size: 12px; color: #fff; text-shadow: 0 0 2px #0b1020, 0 1px 2px #0b1020; opacity: 0; }
 
+/* a Sugar Shake is held (Endless): a little badge on the lolli's shoulder, wiggling now and then */
+#rushbtn .shake-tag {
+  position: absolute; left: -16%; top: -14%;
+  padding: 2px 5px; border-radius: 999px; border: 2px solid #0b1020;
+  background: #9ff3e0; color: #0b1020; font-size: 9px; font-weight: 900; letter-spacing: 0.4px;
+  pointer-events: none; opacity: 0; transform: scale(0.4); transition: opacity 200ms, transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+#rushbtn.shake .shake-tag { opacity: 1; transform: scale(1); animation: shakewiggle 3s ease-in-out infinite; }
+@keyframes shakewiggle { 0%, 86%, 100% { rotate: 0deg; } 89% { rotate: -14deg; } 93% { rotate: 12deg; } 97% { rotate: -6deg; } }
+
 /* full: it grins, wobbles on its stick, sparkles and says so */
 #rushbtn.ready { opacity: 1; }
 #rushbtn.ready .lolli { animation: lolliwobble 0.9s ease-in-out infinite; }

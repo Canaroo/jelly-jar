@@ -27,6 +27,10 @@ import {
   SPAWN_HOVER_FRAMES,
   HOVER_MIN_SHARE,
   RUSH_COOLDOWN_DROPS,
+  CRASH_MAX_POPS,
+  CRASH_PER_POP2,
+  SHAKE_FROM_Y,
+  SHAKE_MIN_POPS,
   RUSH_FRAMES,
   RUSH_GRAVITY,
   RUSH_PER_CHAIN,
@@ -76,7 +80,8 @@ export type GameEvent =
   | { type: 'rotate'; quick: boolean }
   | { type: 'hardDrop'; rows: number }
   | { type: 'lock'; cells: Pos[] }
-  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number; finale?: boolean }
+  /** `points`: what this step scored (already added to the score). */
+  | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number; points: number; finale?: boolean }
   | { type: 'pop'; cells: PoppedCell[] }
   | { type: 'fall' }
   | { type: 'settled' }
@@ -89,6 +94,12 @@ export type GameEvent =
   | { type: 'rushEnd' }
   /** The meter finished recharging after a Rush and can fill again (Dizzy-Tick cutting it short says so on tickBoost instead). */
   | { type: 'rushRecharged' }
+  /** Sugar Crash: the Rush just ended and its pops were paid out as one bonus (already added to the score). */
+  | { type: 'sugarCrash'; pops: number; bonus: number }
+  /** Sugar Shake: a big enough Crash earned the run's rescue (Endless). */
+  | { type: 'shakeEarned' }
+  /** Sugar Shake used: the jar was full, so these loose halves melted away and play goes on. */
+  | { type: 'shake'; cells: Pos[] }
   /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
   | { type: 'toonEarned'; kind: ToonKind }
   | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
@@ -130,6 +141,12 @@ export interface GameOptions {
    * TOON_PER_LEVEL; a repeat of the one before it is skipped, so the same blob never comes twice in a row.
    */
   toon?: ToonKind | readonly ToonKind[] | null;
+  /** Endless: a big Sugar Crash can earn a Sugar Shake, the run's one rescue. Off in Journey and versus. */
+  shake?: boolean;
+  /** Endless: a Shake earned on an earlier level of the run and not used yet. */
+  shakeHeld?: boolean;
+  /** Endless: this run has already used its Shake. */
+  shakeUsed?: boolean;
   /** Solo: the pop that clears the last Jellies is a slow final bow (FINALE_FRAMES). Off in versus, where every frame counts. */
   finale?: boolean;
 }
@@ -206,6 +223,14 @@ export class Game {
   rushCooldown = 0;
   /** Frames left in the current Rush (0 = not rushing). */
   rushFrames = 0;
+  /** Cells popped during the current Rush, paid out by the Sugar Crash when it ends. */
+  rushPops = 0;
+  /** Sugar Shake is part of this game (Endless). */
+  readonly shakeEnabled: boolean;
+  /** A Shake is waiting to rescue the next overflow. */
+  shakeHeld = false;
+  /** The run's Shake has been used. */
+  shakeUsed = false;
   /** The Toon Blobs this level can earn, in order (empty: none here). */
   readonly toonKinds: readonly ToonKind[];
   /** How many this level has earned so far (at most TOON_PER_LEVEL). */
@@ -260,6 +285,9 @@ export class Game {
     this.jellies = this.board.countJellies();
     this.startJellies = this.jellies;
     this.rushEnabled = !!opts.rush;
+    this.shakeEnabled = this.rushEnabled && !!opts.shake;
+    this.shakeHeld = this.shakeEnabled && !!opts.shakeHeld && !opts.shakeUsed;
+    this.shakeUsed = this.shakeEnabled && !!opts.shakeUsed;
     this.finale = !!opts.finale;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
     this.rushCooldown = this.rushEnabled ? Math.max(0, Math.min(RUSH_COOLDOWN_DROPS, Math.round(opts.rushCooldown ?? 0))) : 0;
@@ -298,6 +326,7 @@ export class Game {
         seed: 0,
         board: new Board(snap.cells.map((c) => (c ? { ...c } : null))),
         rush: !!f.rushEnabled,
+        shake: !!f.shakeEnabled,
         toon: f.toonKinds as ToonKind[],
       });
       const copy = JSON.parse(JSON.stringify(f)) as Record<string, unknown>;
@@ -327,6 +356,19 @@ export class Game {
     this.rushFrames = RUSH_FRAMES;
     this.version++;
     this.emit({ type: 'rushStart' });
+  }
+
+  /** The Rush is over: pay its pops out as one bonus, and maybe earn the Sugar Shake. */
+  private sugarCrash(): void {
+    const pops = this.rushPops;
+    this.rushPops = 0;
+    const bonus = CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2 * SPEEDS[this.speed].scoreMult;
+    this.score += bonus;
+    this.emit({ type: 'sugarCrash', pops, bonus });
+    if (this.shakeEnabled && !this.shakeHeld && !this.shakeUsed && pops >= SHAKE_MIN_POPS) {
+      this.shakeHeld = true;
+      this.emit({ type: 'shakeEarned' });
+    }
   }
 
   private fillRush(amount: number): void {
@@ -404,6 +446,7 @@ export class Game {
       this.rushCooldown = RUSH_COOLDOWN_DROPS;
       this.version++;
       this.emit({ type: 'rushEnd' });
+      this.sugarCrash();
     }
     switch (this.phase) {
       case 'falling':
@@ -607,6 +650,8 @@ export class Game {
         }
       }
       this.cycleLines.push(...m.lines.map((l) => l.color));
+      if (this.rushing) this.rushPops += m.cells.length;
+      const scoreWas = this.score;
       let jellies = 0;
       for (const p of m.cells) {
         if (this.board.get(p.x, p.y)?.kind === 'jelly') {
@@ -621,7 +666,7 @@ export class Game {
       this.finaleNow = this.finale && jellies >= this.jellies;
       this.timer = this.clearTotal = this.finaleNow ? FINALE_FRAMES : CLEAR_FRAMES;
       this.version++;
-      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, ...(this.finaleNow ? { finale: true } : {}) });
+      this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, points: this.score - scoreWas, ...(this.finaleNow ? { finale: true } : {}) });
       return;
     }
     if (this.fireToon()) return;
@@ -650,6 +695,8 @@ export class Game {
     }
     this.chain++;
     this.cycleLines.push(trig.color);
+    if (this.rushing) this.rushPops += cells.length;
+    const scoreWas = this.score;
     let jellies = 0;
     for (const p of cells) {
       const c = this.board.get(p.x, p.y);
@@ -668,7 +715,7 @@ export class Game {
     this.version++;
     this.emit({ type: 'toonFire', kind: t.kind, x: t.x, y: t.y, color: trig.color, trigger: trig.cells, cells, repainted });
     if (t.kind === 'tick') this.tickBoost();
-    this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies });
+    this.emit({ type: 'clear', cells, lines: 1, chain: this.chain, jellies, points: this.score - scoreWas });
     return true;
   }
 
@@ -707,6 +754,13 @@ export class Game {
     this.jellies -= clearCells(this.board, this.clearingCells);
     this.clearingCells = [];
     if (this.jellies === 0) {
+      if (this.rushing) {
+        // the level is cleared mid-Rush: it ends here, and its pops are paid out before the win
+        this.rushFrames = 0;
+        this.rushCooldown = RUSH_COOLDOWN_DROPS;
+        this.emit({ type: 'rushEnd' });
+        this.sugarCrash();
+      }
       this.phase = 'won';
       this.emit({ type: 'won' });
       return;
@@ -766,8 +820,33 @@ export class Game {
     this.spawn();
   }
 
+  /**
+   * Sugar Shake: the jar is full, so every loose half from SHAKE_FROM_Y up melts away (Jellies and Toon Blobs
+   * stay), and whatever was resting on them falls. Returns false if there was nothing to melt.
+   */
+  private sugarShake(): boolean {
+    const cells: Pos[] = [];
+    for (let y = SHAKE_FROM_Y; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const c = this.board.get(x, y);
+        if (c && c.kind === 'half' && !c.toon) cells.push({ x, y });
+      }
+    }
+    if (!cells.length) return false;
+    this.shakeHeld = false;
+    this.shakeUsed = true;
+    this.chain = 0;
+    clearCells(this.board, cells);
+    this.phase = 'settling';
+    this.timer = FALL_FRAMES;
+    this.version++;
+    this.emit({ type: 'shake', cells });
+    return true;
+  }
+
   private spawn(): void {
     if (this.board.get(SPAWN_X, SPAWN_Y) || this.board.get(SPAWN_X + 1, SPAWN_Y)) {
+      if (this.shakeHeld && this.sugarShake()) return;
       this.phase = 'lost';
       this.version++;
       this.emit({ type: 'lost' });

@@ -610,6 +610,12 @@ export class JarView extends Container {
           const cols = [...new Set(e.cells.map((p) => game.board.get(p.x, p.y)?.color).filter((x): x is Color => x !== undefined))].map((x) => PALETTE[x]);
           // the count pops where it happened; the cheer word owns a fixed callout spot
           const callY = VISIBLE_H * c * 0.3;
+          // what this pop was worth rises from it, bigger for bigger pops; a Rush says why it's doubled
+          if (e.points > 0) {
+            const sz = c * Math.min(0.78, 0.42 + Math.log10(e.points) * 0.06);
+            const label = `+${e.points.toLocaleString('en-US')}${game.rushing ? ' ×2' : ''}`;
+            this.fx.popup(label, cx, cy + (ch >= 2 ? c * 0.75 : 0), game.rushing ? 0xff9fe0 : 0xffd34d, sz);
+          }
           if (ch >= 2) {
             // shockwave rings, a confetti cannon, a flash and a rainbow rim: bigger every step
             this.fx.ring(cx, cy, 0xffffff, c * 0.3, c * (2 + big * 0.8), c * 0.22, 0.42);
@@ -772,7 +778,32 @@ export class JarView extends Container {
           }
           break;
         case 'rushEnd':
-          this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
+          break;
+        case 'sugarCrash':
+          if (e.pops <= 0) {
+            this.fx.wordPopup('Rush over', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 1.1, 'rush');
+            break;
+          }
+          // the cash-out: the Rush's pops counted, then paid in one big number
+          this.fx.wordPopup('SUGAR CRASH!', mid, VISIBLE_H * c * 0.36, c * 0.95, [0xff7ad9, 0xffffff, 0xffd34d], 1.6, 'announce', 0.7);
+          this.fx.wordPopup(`${e.pops} pops`, mid, VISIBLE_H * c * 0.46, c * 0.6, [0xffffff, 0xff9fe0], 1.6, 'rush');
+          this.later(0.45, () => {
+            this.fx.popup(`+${e.bonus.toLocaleString('en-US')}`, mid, VISIBLE_H * c * 0.56, 0xffd34d, c * 0.95);
+            this.fx.burstConfetti(mid, VISIBLE_H * c * 0.56, 40, [0xff7ad9, 0xffd34d, 0xffffff, 0x7cf0ff], 1.1);
+            this.jiggle(0.05);
+          });
+          break;
+        case 'shakeEarned':
+          this.later(1.3, () => this.fx.wordPopup('Sugar Shake earned!', mid, VISIBLE_H * c * 0.24, c * 0.6, [0xff9fe0, 0xffffff, 0x9ff3e0], 2.0, 'rush'));
+          break;
+        case 'shake':
+          // the rescue: the jar shakes, and the melted halves fizz away
+          this.fx.wordPopup('SUGAR SHAKE!', mid, VISIBLE_H * c * 0.36, c * 1.0, [0xff7ad9, 0xffffff, 0x7cf0ff], 1.8, 'announce', 0.9);
+          this.fx.wordPopup('Saved! Once a run', mid, VISIBLE_H * c * 0.47, c * 0.55, [0xffffff, 0xff9fe0], 2.0, 'rush');
+          this.fx.flash(0xffd6f2, 0.3, 0.4);
+          this.kick(10, 16);
+          this.jiggle(0.12);
+          for (const p of e.cells) this.fx.burst(this.px(p.x) + c / 2, this.py(p.y) + c / 2, 0xff9fe0, c, 4, 0.9);
           break;
         case 'rushRecharged':
           this.fx.wordPopup('Rush recharged', mid, VISIBLE_H * c * 0.3, c * 0.5, [0xff9fe0, 0xffffff], 1.1, 'rush');

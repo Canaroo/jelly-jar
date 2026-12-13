@@ -42,6 +42,16 @@ export const RUSH_PER_JELLY = 0.035;
 export const RUSH_PER_CHAIN = 0.065;
 /** After a Rush ends the meter recharges: it can't fill again until this many Drops have landed (1.45+). */
 export const RUSH_COOLDOWN_DROPS = 20;
+/**
+ * Sugar Crash (1.51+): when a Rush ends (or the level is cleared during one), everything it popped is paid out at
+ * once: CRASH_PER_POP2 × pops² (pops capped at CRASH_MAX_POPS), × the speed's score multiplier.
+ */
+export const CRASH_PER_POP2 = 50;
+export const CRASH_MAX_POPS = 40;
+/** Sugar Shake (Endless, 1.51+): a Crash of at least this many pops earns the run's one rescue. */
+export const SHAKE_MIN_POPS = 10;
+/** The Shake melts every loose half from this row up (Jellies stay). */
+export const SHAKE_FROM_Y = 9;
 export const DANGER_ROW = 13;
 
 export const PIECES_PER_SPEEDUP = 10; // 8 in 1.40–1.44
