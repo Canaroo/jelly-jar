@@ -8,7 +8,7 @@ import { readStoredName, writeStoredName } from './nameStore';
  */
 
 const RUN_KEY = 'jellyjar.run';
-/** Season 2 (1.51+): scoring was rescaled to a tenth, so this device's score list starts fresh (season 1's is kept). */
+/** Season 2 (2.0+): scoring was rescaled to a tenth, so this device's score list starts fresh (season 1's is kept). */
 export const SEASON = 2;
 const SCORES_KEY = 'jellyjar.scores2';
 const OLD_SCORES_KEY = 'jellyjar.scores';
@@ -29,9 +29,9 @@ export interface RunSave {
   rushCooldown?: number;
   /** Level the run started at (an Endless checkpoint), 0-based. */
   start?: number;
-  /** Scoring season the banked points are in (missing: season 1, before 1.51). */
+  /** Scoring season the banked points are in (missing: season 1, before 2.0). */
   season?: number;
-  /** Sugar Shake (1.51+): earned and not used yet, and whether this run has used it. */
+  /** Sugar Shake (2.0+): earned and not used yet, and whether this run has used it. */
   shakeHeld?: boolean;
   shakeUsed?: boolean;
   /** Toon Blobs still to meet, in order (refilled shuffled), and the last one met. */
@@ -92,7 +92,7 @@ export const displayName = (name: string) => cleanName(name) || 'Player';
 export function loadRun(): RunSave | null {
   const r = read<Partial<RunSave> | null>(RUN_KEY, null);
   if (!r || typeof r.level !== 'number' || !['low', 'med', 'hi'].includes(r.speed as string)) return null;
-  // a run saved before the rescale (1.51) carries on in the new scale: its points so far are a tenth of what they were
+  // a run saved before the rescale (2.0) carries on in the new scale: its points so far are a tenth of what they were
   const old = r.season !== SEASON;
   const rescale = (n: number) => (old ? Math.round(n / 10) : n);
   let game = r.game && typeof r.game === 'object' && (r.game as GameSnapshot).fields?.level === r.level ? r.game : undefined;

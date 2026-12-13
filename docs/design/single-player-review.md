@@ -348,7 +348,7 @@ Everything below ships together in one release. The Daily Jar is left for a late
 - **Scoring, rescaled to a tenth** so totals stay readable on the boards: a Jelly is 10, doubling with each one popped in the same chain up to ×16; a Toon Blob blast is 20 a cell; both ×2 in a Rush and × the speed (1, 2, 3).
 - **Floating points:** every pop shows its points over the jar, bigger for bigger pops, pink in a Rush.
 
-### Journey as built (1.51)
+### Journey as built (2.0)
 
 - **Stages:** stage *n* (0–29) uses Endless Level *n*'s rules. World *w* wears theme *w*.
 - **Speed by world:** worlds 1–3 slow, 4–7 medium, 8–10 fast. The specials marked "faster" go up one.

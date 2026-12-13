@@ -6,7 +6,7 @@
  *
  *   Menu (calm, low, bubbly): Bubble Bath
  *   Sugar Rush (excited, in the spirit of a sugar-plum dance): Candy Gallop
- *   Journey map (1.51, jaunty and on its way somewhere): Marker March
+ *   Journey map (2.0, jaunty and on its way somewhere): Marker March
  * Chosen in 1.37 from three of each (the others, Jelly Lullaby, Lava Lamp Lounge, Fizzy Chase and Twirl Waltz,
  * are in git history).
  */

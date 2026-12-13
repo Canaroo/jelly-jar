@@ -7,14 +7,14 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Season 1 (before 1.51): the highest score a run can have reached by `level` (0-based): every level's Jellies
+    // Season 1 (before 2.0): the highest score a run can have reached by `level` (0-based): every level's Jellies
     // (at most 84) popped at the top chain bonus (×32) during a Sugar Rush (×2), plus two Toon Blob blasts:
     // 561,600 a level at 1×.
     function maxScore(level, speed) {
       return (level + 1) * 561600 * (speed == 'low' ? 1 : (speed == 'med' ? 2 : 3));
     }
 
-    // Season 2 (1.51+, scoring at a tenth): per level played, 84 Jellies at the top bonus (×16) in a Rush (×2)
+    // Season 2 (2.0+, scoring at a tenth): per level played, 84 Jellies at the top bonus (×16) in a Rush (×2)
     // is 25,900, three whole-jar Toon Blob blasts in a Rush 17,280, three Sugar Crashes 6,000 and the efficiency
     // bonus (Drops under par, clean jar) at most 2,500: under 60,000
     // at 1×. A run from a checkpoint only counts the levels it played.
@@ -31,7 +31,7 @@ service cloud.firestore {
       return /databases/$(database)/documents/players/$(request.auth.uid);
     }
 
-    // A run as games before 1.51 post it (season 1: still accepted from older copies of the game, never shown).
+    // A run as games before 2.0 post it (season 1: still accepted from older copies of the game, never shown).
     function season1(d) {
       return d.keys().hasOnly(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
         && d.keys().hasAll(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v'])
@@ -39,7 +39,7 @@ service cloud.firestore {
         && d.score <= maxScore(d.level, d.speed);
     }
 
-    // A run from 1.51 on (season 2): it also says its season and the level it started at (an Endless checkpoint:
+    // A run from 2.0 on (season 2): it also says its season and the level it started at (an Endless checkpoint:
     // Level 1, 11, 21, …, never past the level reached).
     function season2(d) {
       return d.keys().hasOnly(['uid', 'name', 'score', 'level', 'speed', 'week', 'at', 'v', 'season', 'start'])
@@ -77,7 +77,7 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Journey (1.51+): each player's best score on each stage, one document per player per stage, named
+    // Journey (2.0+): each player's best score on each stage, one document per player per stage, named
     // "<stage>_<uid>" (e.g. "4-3_abc…"). It can only go up. Every stage is one level at a fixed speed, so its ceiling
     // is one level's 60,000 times that speed's multiplier (worlds 1–3 slow, 4–7 medium, 8–10 fast; 6-3 is fast).
     function stageMult(stage) {

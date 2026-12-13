@@ -150,7 +150,7 @@ export interface MenuHandlers {
   onNewGame: (s: Settings, start?: number) => void;
   onChange: (s: Settings) => void;
   onVersus?: () => void;
-  /** Open the Journey map (1.51+: the main Play button). */
+  /** Open the Journey map (2.0+: the main Play button). */
   onJourney?: () => void;
   /** Play a short sample of a music style (null: stop the sample). */
   onPreview?: (style: 'original' | 'fever' | null) => void;
@@ -487,7 +487,7 @@ export interface RunResult {
   rank?: number;
   /** Finished runs going on the world leaderboard: the post's id. */
   postId?: string | null;
-  /** A cleared level's efficiency bonus (1.51+). */
+  /** A cleared level's efficiency bonus (2.0+). */
   bonus?: LevelBonus | null;
 }
 

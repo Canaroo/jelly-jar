@@ -627,7 +627,7 @@ describe('Sugar Crash and Sugar Shake', () => {
   });
 });
 
-describe('last-Jelly mercy (1.51+)', () => {
+describe('last-Jelly mercy (2.0+)', () => {
   const reds = Array.from({ length: 12 }, () => ({ a: R, b: R }));
   const lastYellow = (mercy: boolean, scripted = reds) => {
     // one yellow Jelly left, a loose red half in the corner (so no spare Jelly is added)
@@ -652,7 +652,7 @@ describe('last-Jelly mercy (1.51+)', () => {
   });
 });
 
-describe('efficiency bonus (1.51+)', () => {
+describe('efficiency bonus (2.0+)', () => {
   const win = (par: number | boolean | undefined, rows = ['RRR....y'], speed: 'low' | 'hi' = 'low') => {
     const g = new Game({ level: 0, speed, seed: 1, board: boardWith(rows), scripted: [{ a: R, b: B }], par });
     g.step();

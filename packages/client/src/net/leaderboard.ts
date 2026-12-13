@@ -6,7 +6,7 @@ import { SEASON, cleanName, type ScoreEntry } from '../ui/profile';
 /**
  * The world leaderboard (Firebase Firestore). Finished Endless runs are posted with the player's name, and the boards
  * are read as top 50s: all time or this week (Monday to Sunday, UTC), one board per speed, this season only
- * (season 2 began with 1.51's rescaled scoring; season 1's runs stay in the database, unshown).
+ * (season 2 began with 2.0's rescaled scoring; season 1's runs stay in the database, unshown).
  * The Firebase code only loads the first time it's needed, so it costs nothing until then.
  * Rules (what may be posted) are in firebase/firestore.rules.
  *
@@ -102,7 +102,7 @@ interface Pending {
   speed: SpeedSetting;
   /** Level the run started at, 0-based. */
   start?: number;
-  /** Scoring season (missing: season 1, queued before 1.51). */
+  /** Scoring season (missing: season 1, queued before 2.0). */
   season?: number;
   /** When the run ended (its week). */
   date: number;

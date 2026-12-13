@@ -7,7 +7,7 @@ import type { Color, SpeedSetting, ToonKind } from './types';
 import { JOURNEY_TUNING } from './journeyTuning';
 
 /**
- * Journey (1.51+): 10 worlds × 3 stages, one world per theme. Every stage is the same for every player
+ * Journey (2.0+): 10 worlds × 3 stages, one world per theme. Every stage is the same for every player
  * (a fixed seed, speed and layout), so its scores can be compared. x-1 is easy, x-2 harder, and x-3 is a
  * special stage with a twist. Stars: ★ for clearing it, ★★ and ★★★ for clearing it with the stage's two
  * score targets (set by a bot, sim/journey.sim.ts, and kept in journeyTuning.ts).

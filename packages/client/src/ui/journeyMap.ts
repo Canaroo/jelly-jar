@@ -3,7 +3,7 @@ import { THEMES } from './stages';
 import { journeyStars, nextStage, stageOpen, worldOpen, type JourneyProgress } from './profile';
 
 /**
- * The Journey map (1.51+): a tall, scrolling cartoon map, one band per world, drawn as if with a playful marker.
+ * The Journey map (2.0+): a tall, scrolling cartoon map, one band per world, drawn as if with a playful marker.
  * Built as one SVG from the progress on this device. See docs/design/single-player-review.md, "Journey map look and feel".
  */
 

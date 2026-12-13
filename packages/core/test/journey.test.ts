@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, JOURNEY, JOURNEY_STAGES, journeyById, journeyOptions, starsFor, worldGate } from '../src';
 
-describe('Journey stages (1.51+)', () => {
+describe('Journey stages (2.0+)', () => {
   it('has 10 worlds of 3, special stage last', () => {
     expect(JOURNEY).toHaveLength(JOURNEY_STAGES);
     expect(JOURNEY.map((s) => s.id).slice(0, 4)).toEqual(['1-1', '1-2', '1-3', '2-1']);

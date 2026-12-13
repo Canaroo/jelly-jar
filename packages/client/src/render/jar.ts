@@ -886,7 +886,7 @@ export class JarView extends Container {
     }
     if (!this.toonVis || this.toonVis.kind !== at.kind) this.toonVis = { x: at.x, y: Math.min(at.y, VISIBLE_H - 0.75), kind: at.kind };
     else if (this.toonVis.x !== at.x) {
-      // steered (1.51+): glide over, swinging a little under its parachute
+      // steered (2.0+): glide over, swinging a little under its parachute
       this.toonSlide = { from: this.toonVis.x, at: t, dir: Math.sign(at.x - this.toonVis.x) };
       this.toonVis.x = at.x;
     }
@@ -962,7 +962,7 @@ export class JarView extends Container {
     placeUnit(g, px, py + dy, c, sx, sy, rot, 0.5, rot ? 0.5 : 1);
     if (falling) drawParachute(g, c, t, Math.min(1, (t - this.toonInAt) / 0.3));
     if (game.toonSteer) {
-      // it can be steered (1.51+): little arrows either side, nudging outward in a slow pulse
+      // it can be steered (2.0+): little arrows either side, nudging outward in a slow pulse
       g.resetTransform();
       const k = 0.55 + 0.45 * Math.sin(t * 6);
       const ay = py + c * 0.5;

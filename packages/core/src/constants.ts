@@ -43,34 +43,34 @@ export const RUSH_PER_CHAIN = 0.065;
 /** After a Rush ends the meter recharges: it can't fill again until this many Drops have landed (1.45+). */
 export const RUSH_COOLDOWN_DROPS = 20;
 /**
- * Scoring (1.51+, a tenth of the old scale so long runs stay readable; the boards started a new season with it).
+ * Scoring (2.0+, a tenth of the old scale so long runs stay readable; the boards started a new season with it).
  * A Jelly popped scores JELLY_POINTS, doubling for each further Jelly in the same cascade up to ×2^(JELLY_DOUBLINGS)
  * (10, 20, 40, 80, then 160 each), times the speed's multiplier, doubled in a Sugar Rush.
- * Before 1.51: 100 a Jelly, doubling up to ×32, and 200 a cell for a Toon Blob blast.
+ * Before 2.0: 100 a Jelly, doubling up to ×32, and 200 a cell for a Toon Blob blast.
  */
 export const JELLY_POINTS = 10;
 export const JELLY_DOUBLINGS = 4;
 /** Each cell a Toon Blob's blast takes out (not the blob itself), times the speed, doubled in a Rush. */
 export const TOON_CELL_POINTS = 20;
 /**
- * Sugar Crash (1.51+): when a Rush ends (or the level is cleared during one), everything it popped is paid out at
+ * Sugar Crash (2.0+): when a Rush ends (or the level is cleared during one), everything it popped is paid out at
  * once: CRASH_PER_POP2 × pops², rounded (pops capped at CRASH_MAX_POPS), × the speed's score multiplier.
  * 30 pops: 180, 60 (a typical good Rush): 720, 100: 2,000. About a level's worth for a great Rush, never more.
  */
 export const CRASH_PER_POP2 = 0.2;
 export const CRASH_MAX_POPS = 100;
-/** Sugar Shake (Endless, 1.51+): a Crash of at least this many pops earns the run's one rescue. */
+/** Sugar Shake (Endless, 2.0+): a Crash of at least this many pops earns the run's one rescue. */
 export const SHAKE_MIN_POPS = 30;
 /** The Shake melts every loose half from this row up (Jellies stay). */
 export const SHAKE_FROM_Y = 9;
 /**
- * Last-Jelly mercy (1.51+): with this many Jellies or fewer left, if none of the last MERCY_WINDOW Drops (the one
+ * Last-Jelly mercy (2.0+): with this many Jellies or fewer left, if none of the last MERCY_WINDOW Drops (the one
  * just dealt and the one showing next included) had a remaining Jelly's color, the Drop coming into view brings one.
  */
 export const MERCY_JELLIES = 2;
 export const MERCY_WINDOW = 4;
 /**
- * Efficiency bonus (1.51+, solo): clearing a level in fewer Drops than its par pays PAR_POINTS for each Drop under,
+ * Efficiency bonus (2.0+, solo): clearing a level in fewer Drops than its par pays PAR_POINTS for each Drop under,
  * at most PAR_CAP, plus CLEAN_POINTS if at most CLEAN_MAX loose halves are left in the jar; both × the speed.
  * Endless par is PAR_BASE + PAR_PER_JELLY a Jelly; Journey's comes from the bot (journeyTuning).
  */

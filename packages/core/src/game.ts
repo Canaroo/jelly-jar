@@ -114,7 +114,7 @@ export type GameEvent =
   /** Toon Blobs: earned by this cycle's chain; appears at the jar mouth; goes off. */
   | { type: 'toonEarned'; kind: ToonKind }
   | { type: 'toonIn'; kind: ToonKind; x: number; y: number }
-  /** The parachuting Toon Blob was steered a column over (1.51+), or sent straight down. */
+  /** The parachuting Toon Blob was steered a column over (2.0+), or sent straight down. */
   | { type: 'toonMove'; x: number; y: number; dir: -1 | 1 }
   | { type: 'toonDrop' }
   /** `repainted`: cells Copy-Cat turned to the trigger color just now (empty for the others). */
@@ -125,7 +125,7 @@ export type GameEvent =
   | { type: 'squishLand'; cells: Pos[]; rows: number }
   /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
   | { type: 'tickBoost'; meter: number; seconds: number; recharged: boolean }
-  /** Efficiency bonus (1.51+), paid just before `won`: Drops under par, and a clean jar. */
+  /** Efficiency bonus (2.0+), paid just before `won`: Drops under par, and a clean jar. */
   | { type: 'levelBonus'; drops: number; par: number; speedBonus: number; clean: boolean; cleanBonus: number; left: number }
   | { type: 'won' }
   | { type: 'lost' };
@@ -164,11 +164,11 @@ export interface GameOptions {
   /** Endless: this run has already used its Shake. */
   shakeUsed?: boolean;
   /**
-   * Solo (1.51+): the level's par in Drops for the efficiency bonus (true: Endless's, from the Jelly count;
+   * Solo (2.0+): the level's par in Drops for the efficiency bonus (true: Endless's, from the Jelly count;
    * a number: Journey's). Omitted: no bonus (versus).
    */
   par?: number | boolean;
-  /** Solo (1.51+): last-Jelly mercy (see Game.mercy). Off in versus, where both players share one Drop sequence. */
+  /** Solo (2.0+): last-Jelly mercy (see Game.mercy). Off in versus, where both players share one Drop sequence. */
   mercy?: boolean;
   /** Solo: the pop that clears the last Jellies is a slow final bow (FINALE_FRAMES). Off in versus, where every frame counts. */
   finale?: boolean;

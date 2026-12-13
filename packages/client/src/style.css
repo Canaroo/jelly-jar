@@ -1842,7 +1842,7 @@ body.beaten #arena canvas {
 }
 
 
-/* ------------------------------------------------------------------ Journey map (1.51+) */
+/* ------------------------------------------------------------------ Journey map (2.0+) */
 #journey {
   --ink: #17111f; --gold: #ffd34d;
   position: fixed; inset: 0; z-index: 12; background: #07061a; color: #fff;
@@ -1942,5 +1942,5 @@ body.beaten #arena canvas {
 @keyframes rstar { from { scale: 2.4; rotate: -30deg; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rstar.on { animation: none; } }
 
-/* the efficiency bonus breakdown under a cleared level's score (1.51+) */
+/* the efficiency bonus breakdown under a cleared level's score (2.0+) */
 .bonus-line { margin: -4px 0 6px; font: 600 13px Fredoka, system-ui, sans-serif; color: #9ff3e0; }

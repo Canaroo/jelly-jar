@@ -115,7 +115,7 @@ describe('posting a score', () => {
   });
 });
 
-describe('season 2 (1.51+): rescaled scores and Endless checkpoints', () => {
+describe('season 2 (2.0+): rescaled scores and Endless checkpoints', () => {
   const s2 = (over: Record<string, unknown> = {}) => ({ season: 2, start: 0, score: 3400, ...over });
 
   it('a season 2 run posts with its season and start level', async () => {
@@ -177,8 +177,8 @@ describe('reading the boards', () => {
   });
 });
 
-describe('Journey stage boards (1.51+)', () => {
-  const best = (uid: string, over: Record<string, unknown> = {}) => ({ uid, name: 'Jelly Fan', stage: '4-3', score: 9000, stars: 2, at: serverTimestamp(), v: '1.51', ...over });
+describe('Journey stage boards (2.0+)', () => {
+  const best = (uid: string, over: Record<string, unknown> = {}) => ({ uid, name: 'Jelly Fan', stage: '4-3', score: 9000, stars: 2, at: serverTimestamp(), v: '2.0', ...over });
   function postBest(uid: string, over: Record<string, unknown> = {}, id?: string) {
     const db = env.authenticatedContext(uid).firestore();
     const d = best(uid, over);

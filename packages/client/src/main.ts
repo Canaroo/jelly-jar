@@ -538,7 +538,7 @@ function beginRound(changed: boolean, toon: boolean): void {
   updateHud(false);
 }
 
-// ------------------------------------------------------------------ Journey (1.51+)
+// ------------------------------------------------------------------ Journey (2.0+)
 
 /** The Journey stage being played (null: Endless, versus or a dev stage). */
 let journeyIdx: number | null = null;
@@ -1115,7 +1115,7 @@ function rushFirstFill(g: Game): void {
 }
 let rushHinted = false;
 
-/** What the finger grips: the Drop, or the parachuting Toon Blob as a one-wide piece (it can be steered too, 1.51+). */
+/** What the finger grips: the Drop, or the parachuting Toon Blob as a one-wide piece (it can be steered too, 2.0+). */
 function steerable(g: Game): ActiveDrop | null {
   const t = g.toonSteer;
   return g.active ?? (t ? { x: t.x, y: t.y, rot: 1, a: 0, b: 0 } : null);
@@ -1175,7 +1175,7 @@ function updateRushButton(inIntro: boolean): void {
   }
 }
 
-// ------------------------------------------------------------------ skippable cinematics (1.51+)
+// ------------------------------------------------------------------ skippable cinematics (2.0+)
 
 /** Each cinematic plays in full once on this device; after that a tap skips the rest of it. */
 const CINE_INTRO = 'jellyjar.cine.intro';

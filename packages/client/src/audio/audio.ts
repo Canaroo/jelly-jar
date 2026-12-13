@@ -1208,7 +1208,7 @@ export class AudioEngine {
     } else this.haltMenu();
   }
 
-  /** Journey map (1.51+): the menu music player plays the map's own tune (Marker March) instead of the menu's. */
+  /** Journey map (2.0+): the menu music player plays the map's own tune (Marker March) instead of the menu's. */
   private onMap = false;
   mapMode(on: boolean): void {
     if (on === this.onMap) return;

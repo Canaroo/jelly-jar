@@ -455,7 +455,7 @@ describe('the new blobs', () => {
   });
 });
 
-describe('steering the parachuting Toon Blob (1.51+)', () => {
+describe('steering the parachuting Toon Blob (2.0+)', () => {
   /** Play the chain that earns the blob, and stop as it appears at the jar's mouth. */
   function arriving() {
     const g = chainGame(4);
