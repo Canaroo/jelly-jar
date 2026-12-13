@@ -372,3 +372,6 @@ Everything below ships together in one release. The Daily Jar is left for a late
 - **Boards:** each player's best per stage is one Firestore document (`stages/<stage>_<uid>`) that can only go up; the stage card shows the top 50.
 - **Toon Blobs:** from stage 2-2 (Level 5), three per stage, the same for everyone.
 - **Map music:** Marker March, its own tune; the ♪ in the map's top bar turns it off.
+- **Par and the efficiency bonus:** each stage's par is the bot's Drops × 1.3. Clearing under par pays 20 a Drop under × the speed (capped at 2,000 × the speed); 4 loose halves or fewer left adds a Clean jar 500 × the speed. The bot's score plus the bonus it would have earned sets ★★ and ★★★. Endless uses par 10 + 3.5 a Jelly.
+- **Mercy:** with 1–2 Jellies left and no Jelly color in the last 3 Drops or the Next one, the Drop after next gets a half in the top Jelly's color. Solo only, Journey and Endless.
+- **Skipping:** each cinematic (the stage card and pop-in, the final bow) plays in full once on a device; after that a tap skips it.

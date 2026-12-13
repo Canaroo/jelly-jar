@@ -15,7 +15,8 @@ service cloud.firestore {
     }
 
     // Season 2 (1.51+, scoring at a tenth): per level played, 84 Jellies at the top bonus (×16) in a Rush (×2)
-    // is 25,900, three whole-jar Toon Blob blasts in a Rush 17,280, and three Sugar Crashes 6,000: under 60,000
+    // is 25,900, three whole-jar Toon Blob blasts in a Rush 17,280, three Sugar Crashes 6,000 and the efficiency
+    // bonus (Drops under par, clean jar) at most 2,500: under 60,000
     // at 1×. A run from a checkpoint only counts the levels it played.
     function maxScore2(level, start, speed) {
       return (level - start + 1) * 60000 * (speed == 'low' ? 1 : (speed == 'med' ? 2 : 3));

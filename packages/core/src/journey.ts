@@ -63,6 +63,8 @@ export interface JourneyStage {
   twist: Twist | null;
   /** The Toon Blobs it can earn, the same for everyone. */
   toon: ToonKind[] | null;
+  /** Par in Drops for the efficiency bonus (the bot's Drop count plus 30%). */
+  par: number;
   /** Score targets for ★★ and ★★★ (clearing it is ★). */
   targets: readonly [number, number];
 }
@@ -93,6 +95,7 @@ export function journeyStage(index: number): JourneyStage {
     seed: tune.seed,
     twist,
     toon,
+    par: tune.par,
     targets: [tune.two, tune.three],
   };
 }
@@ -162,6 +165,8 @@ export function journeyOptions(s: JourneyStage): GameOptions {
     rushMeter: k === 'rushStart' || k === 'finale' ? 1 : 0,
     toon: s.toon,
     finale: true,
+    mercy: true,
+    par: s.par,
     ...(shaped ? { board: generateLevel(s.level, s.seed, shape) } : {}),
     ...(k === 'solid' || k === 'solidFast' ? { scripted: solidDrops(s.seed) } : {}),
   };

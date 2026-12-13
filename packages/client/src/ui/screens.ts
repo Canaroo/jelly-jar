@@ -487,6 +487,24 @@ export interface RunResult {
   rank?: number;
   /** Finished runs going on the world leaderboard: the post's id. */
   postId?: string | null;
+  /** A cleared level's efficiency bonus (1.51+). */
+  bonus?: LevelBonus | null;
+}
+
+/** The efficiency bonus of a cleared level: Drops under par, and a clean jar. */
+export interface LevelBonus {
+  speedBonus: number;
+  cleanBonus: number;
+  under: number;
+}
+
+/** "Jellies 8,400 · 12 under par +480 · Clean jar +500", under a cleared level's score. */
+function bonusLine(score: number, b: LevelBonus | null | undefined): string {
+  if (!b || (!b.speedBonus && !b.cleanBonus)) return '';
+  const parts = [`Popping ${(score - b.speedBonus - b.cleanBonus).toLocaleString()}`];
+  if (b.speedBonus) parts.push(`${b.under} under par +${b.speedBonus.toLocaleString()}`);
+  if (b.cleanBonus) parts.push(`Clean jar +${b.cleanBonus.toLocaleString()}`);
+  return `<p class="bonus-line">${parts.join(' · ')}</p>`;
 }
 
 export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void, onPrize?: (place: Place) => void): void {
@@ -495,6 +513,7 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
   show(`
     <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? 'Jar cleared!' : r.quit ? 'Run ended' : 'Jar overflowed'}</h1>
     <div class="result-score"><small>${r.won ? 'Run total' : 'Final score'}</small><b>${r.total.toLocaleString()}</b></div>
+    ${r.won ? bonusLine(r.levelScore, r.bonus) : ''}
     <p>${r.won ? `This level ${r.levelScore.toLocaleString()}` : `Run over at Level ${r.entry.level + 1}${r.rank ? (r.rank === 1 ? ' · New best on this device!' : ` · #${r.rank} on your scores`) : ''}`}${r.next ? `<br><span class="next-up">Next: ${r.next}</span>` : ''}</p>
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the scores</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.postId ? `<p class="world-note" id="world-note">${needName ? 'It goes on the world scores when you leave this screen.' : 'Posting to the world scores…'}</p>` : ''}
@@ -685,6 +704,7 @@ export interface StageResult {
   next: string | null;
   /** The best went on its way to the stage's world top 50. */
   posted: boolean;
+  bonus?: LevelBonus | null;
 }
 
 /**
@@ -699,6 +719,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Jar overflowed'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
+    ${r.won ? bonusLine(r.score, r.bonus) : ''}
     <p>${r.won ? (r.newBest && r.oldStars ? 'New best on this stage!' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : 'First clear!') : r.quit ? 'Left the stage. Your stars are safe.' : 'So close. Same jar, same Drops: try it again!'}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${'★'.repeat(r.stars + 1)}</span>` : ''}</p>
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the stage's world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.won && r.next ? `<button class="btn primary" id="rnext">Next: stage ${r.next}</button><div class="row2"><button class="btn" id="rretry">Retry</button><button class="btn" id="rmap">Map</button></div>` : `<button class="btn primary" id="rretry">Retry ${r.id}</button><button class="btn" id="rmap">Map</button>`}

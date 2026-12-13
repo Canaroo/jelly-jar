@@ -77,6 +77,12 @@ export class Touch {
     el.addEventListener('pointercancel', () => (this.t = null));
   }
 
+  /** Let go of the finger in progress (a tap that skipped a cinematic shouldn't also rotate the first Drop). */
+  release(): void {
+    this.t = null;
+    this.pending = [];
+  }
+
   /** Fast drop from the floating ⤓ button. */
   drop(): void {
     if (this.enabled) this.pending.push('hard');

@@ -6,6 +6,14 @@ import {
   FALL_FRAMES,
   FPS,
   H,
+  MERCY_JELLIES,
+  CLEAN_MAX,
+  CLEAN_POINTS,
+  PAR_BASE,
+  PAR_CAP,
+  PAR_PER_JELLY,
+  PAR_POINTS,
+  MERCY_WINDOW,
   INPUT_BUFFER_FRAMES,
   LOCK_DELAY_FRAMES,
   LOCK_DELAY_MIN_FRAMES,
@@ -117,6 +125,8 @@ export type GameEvent =
   | { type: 'squishLand'; cells: Pos[]; rows: number }
   /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
   | { type: 'tickBoost'; meter: number; seconds: number; recharged: boolean }
+  /** Efficiency bonus (1.51+), paid just before `won`: Drops under par, and a clean jar. */
+  | { type: 'levelBonus'; drops: number; par: number; speedBonus: number; clean: boolean; cleanBonus: number; left: number }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -153,6 +163,13 @@ export interface GameOptions {
   shakeHeld?: boolean;
   /** Endless: this run has already used its Shake. */
   shakeUsed?: boolean;
+  /**
+   * Solo (1.51+): the level's par in Drops for the efficiency bonus (true: Endless's, from the Jelly count;
+   * a number: Journey's). Omitted: no bonus (versus).
+   */
+  par?: number | boolean;
+  /** Solo (1.51+): last-Jelly mercy (see Game.mercy). Off in versus, where both players share one Drop sequence. */
+  mercy?: boolean;
   /** Solo: the pop that clears the last Jellies is a slow final bow (FINALE_FRAMES). Off in versus, where every frame counts. */
   finale?: boolean;
 }
@@ -176,6 +193,11 @@ export interface GameSnapshot {
 
 /** Fields not copied as plain data: rebuilt (board, queue, random streams) or per-step scratch (events). */
 const SNAPSHOT_SKIP = new Set(['board', 'queue', 'garbageRng', 'toonRng', 'events']);
+
+/** Endless's par for the efficiency bonus: PAR_BASE + PAR_PER_JELLY Drops a Jelly. */
+export function endlessPar(jellies: number): number {
+  return Math.round(PAR_BASE + PAR_PER_JELLY * jellies);
+}
 
 /** How far into the level-scaled timings a level is: 0 on Level 1, 1 from Level 20 on. */
 const lateness = (level: number) => Math.min(1, Math.max(0, level) / LATE_LEVEL);
@@ -297,6 +319,8 @@ export class Game {
     this.shakeHeld = this.shakeEnabled && !!opts.shakeHeld && !opts.shakeUsed;
     this.shakeUsed = this.shakeEnabled && !!opts.shakeUsed;
     this.finale = !!opts.finale;
+    this.mercyOn = !!opts.mercy;
+    this.par = opts.par === true ? endlessPar(this.jellies) : typeof opts.par === 'number' ? Math.max(0, Math.round(opts.par)) : 0;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
     this.rushCooldown = this.rushEnabled ? Math.max(0, Math.min(RUSH_COOLDOWN_DROPS, Math.round(opts.rushCooldown ?? 0))) : 0;
     const kinds: ToonKind[] = [];
@@ -608,6 +632,7 @@ export class Game {
     const halves = lockDrop(this.board, this.active!);
     this.active = null;
     this.piecesLocked++;
+    this.drops++;
     if (this.tickDrop) {
       this.tickDrop = false;
       this.tickHover = Math.max(0, this.tickHover - 1);
@@ -774,6 +799,7 @@ export class Game {
         this.emit({ type: 'rushEnd' });
         this.sugarCrash();
       }
+      this.levelBonus();
       this.phase = 'won';
       this.emit({ type: 'won' });
       return;
@@ -857,6 +883,59 @@ export class Game {
     return true;
   }
 
+  /** Skip the rest of the final bow (solo, a tap once it's been seen): the last pop lands on the next frame. */
+  skipFinale(): boolean {
+    if (!this.finaleNow || this.phase !== 'clearing' || this.timer <= 1) return false;
+    this.timer = 1;
+    return true;
+  }
+
+  /** The efficiency bonus, when a level is cleared: Drops under par, and a clean jar. */
+  private levelBonus(): void {
+    if (!this.par) return;
+    const mult = SPEEDS[this.speed].scoreMult;
+    const speedBonus = Math.min(PAR_CAP, Math.max(0, this.par - this.drops) * PAR_POINTS) * mult;
+    let left = 0;
+    for (const c of this.board.cells) if (c && c.kind !== 'jelly' && !c.toon) left++;
+    const clean = left <= CLEAN_MAX;
+    const cleanBonus = clean ? CLEAN_POINTS * mult : 0;
+    this.score += speedBonus + cleanBonus;
+    this.emit({ type: 'levelBonus', drops: this.drops, par: this.par, speedBonus, clean, cleanBonus, left });
+  }
+
+  /** The last Drops dealt (for last-Jelly mercy), oldest first. */
+  recentDrops: DropColors[] = [];
+  /** How many times mercy stepped in this level (tests, tuning). */
+  mercies = 0;
+  /** Last-Jelly mercy is on (solo). */
+  mercyOn = false;
+  /** Efficiency bonus par in Drops (0: no bonus). */
+  par = 0;
+  /** Drops placed this level (the Drop count the par is measured against). */
+  drops = 0;
+
+  /**
+   * Last-Jelly mercy: near the end of a level, a long run of Drops without the color you need is the genre's dull
+   * spot. If none of the last MERCY_WINDOW Drops (just dealt and showing next) has a remaining Jelly's color, the Drop
+   * now coming into view (after next) gets one in its first half. Invisible, and the same for everyone on a seed.
+   */
+  private mercy(): void {
+    if (!this.mercyOn || this.jellies <= 0 || this.jellies > MERCY_JELLIES) return;
+    const left = this.jelliesByColor();
+    const window = [...this.recentDrops, this.queue.peek()];
+    if (window.some((d) => left[d.a] > 0 || left[d.b] > 0)) return;
+    // the color of the highest Jelly: the one easiest to reach
+    let want: Color | null = null;
+    for (let y = H - 1; y >= 0 && want === null; y--) for (let x = 0; x < W && want === null; x++) {
+      const cell = this.board.get(x, y);
+      if (cell?.kind === 'jelly') want = cell.color;
+    }
+    if (want === null) return;
+    const d = this.queue.peekAt(1);
+    this.queue.replace(1, { a: want, b: d.b });
+    this.mercies++;
+  }
+
   private spawn(): void {
     if (this.board.get(SPAWN_X, SPAWN_Y) || this.board.get(SPAWN_X + 1, SPAWN_Y)) {
       if (this.shakeHeld && this.sugarShake()) return;
@@ -866,6 +945,8 @@ export class Game {
       return;
     }
     const c = this.queue.next();
+    this.recentDrops = [...this.recentDrops, { a: c.a, b: c.b }].slice(-(MERCY_WINDOW - 1));
+    this.mercy();
     this.active = { x: SPAWN_X, y: SPAWN_Y, rot: 0, a: c.a, b: c.b };
     this.phase = 'falling';
     this.lockTimer = 0;

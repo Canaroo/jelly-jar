@@ -424,6 +424,13 @@ export class JarView extends Container {
   }
 
   /** End of the stage card: the first Drop hops from the Next box to its spawn spot. */
+  /** Skip the Jellies' pop-in (a tap, once it's been seen): everyone's in place at once. */
+  skipIntro(): void {
+    if (this.introStart < 0) return;
+    this.introStart = this.now - 10;
+    this.plipped = this.introCount;
+  }
+
   releaseFirst(): void {
     if (!this.firstHeld) return;
     this.firstHeld = false;
@@ -795,6 +802,19 @@ export class JarView extends Container {
             this.jiggle(0.05);
           });
           break;
+        case 'levelBonus': {
+          // the efficiency bonus, tallied under the cleared jar: Drops under par, then a clean jar
+          const lines: [string, number][] = [];
+          if (e.speedBonus > 0) lines.push([`${e.par - e.drops} under par  +${e.speedBonus.toLocaleString('en-US')}`, 0x9ff3e0]);
+          if (e.clean) lines.push([`Clean jar!  +${e.cleanBonus.toLocaleString('en-US')}`, 0xffd34d]);
+          lines.forEach(([text, color], i) =>
+            this.later(0.5 + i * 0.45, () => {
+              this.fx.wordPopup(text, mid, VISIBLE_H * c * (0.62 + i * 0.09), c * 0.55, [0xffffff, color], 1.8, 'rush');
+              this.fx.burstConfetti(mid, VISIBLE_H * c * (0.62 + i * 0.09), 14, [color, 0xffffff], 0.8);
+            }),
+          );
+          break;
+        }
         case 'shakeEarned':
           this.later(1.3, () => this.fx.wordPopup('Sugar Shake earned!', mid, VISIBLE_H * c * 0.24, c * 0.6, [0xff9fe0, 0xffffff, 0x9ff3e0], 2.0, 'rush'));
           break;

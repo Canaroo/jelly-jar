@@ -63,6 +63,23 @@ export const CRASH_MAX_POPS = 100;
 export const SHAKE_MIN_POPS = 30;
 /** The Shake melts every loose half from this row up (Jellies stay). */
 export const SHAKE_FROM_Y = 9;
+/**
+ * Last-Jelly mercy (1.51+): with this many Jellies or fewer left, if none of the last MERCY_WINDOW Drops (the one
+ * just dealt and the one showing next included) had a remaining Jelly's color, the Drop coming into view brings one.
+ */
+export const MERCY_JELLIES = 2;
+export const MERCY_WINDOW = 4;
+/**
+ * Efficiency bonus (1.51+, solo): clearing a level in fewer Drops than its par pays PAR_POINTS for each Drop under,
+ * at most PAR_CAP, plus CLEAN_POINTS if at most CLEAN_MAX loose halves are left in the jar; both × the speed.
+ * Endless par is PAR_BASE + PAR_PER_JELLY a Jelly; Journey's comes from the bot (journeyTuning).
+ */
+export const PAR_POINTS = 20;
+export const PAR_CAP = 2000;
+export const PAR_BASE = 10;
+export const PAR_PER_JELLY = 3.5;
+export const CLEAN_POINTS = 500;
+export const CLEAN_MAX = 4;
 export const DANGER_ROW = 13;
 
 export const PIECES_PER_SPEEDUP = 10; // 8 in 1.40–1.44

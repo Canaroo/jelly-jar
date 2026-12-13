@@ -506,7 +506,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   saveSettings(settings); // progress survives the app being closed: the menu reopens at this level
   if (saved) game = saved; // the Toon Blobs it can earn were dealt when the level first started
   else {
-    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, shake: true, shakeHeld: run.shakeHeld, shakeUsed: run.shakeUsed, toon, finale: true });
+    game = new Game({ level, speed: settings.speed, seed: (Math.random() * 2 ** 32) >>> 0, rush: true, rushMeter: run.rush, rushCooldown: run.rushCooldown, shake: true, shakeHeld: run.shakeHeld, shakeUsed: run.shakeUsed, toon, finale: true, mercy: true, par: true });
     game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
     if (isDecember()) putOnSantaHats(game);
   }
@@ -643,7 +643,7 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   const after = won ? stageAfter(st.index) : null;
   const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
   showStageResult(
-    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted },
+    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null },
     {
       onNext: () => (after ? startStage(after.index) : openJourney()),
       onRetry: () => startStage(st.index),
@@ -870,6 +870,9 @@ jar.onBored = (act, color) => {
 };
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
 let bumpSoundAt = -9;
+/** The efficiency bonus of the level just cleared (for the result card's breakdown). */
+let lastBonus: (Extract<GameEvent, { type: 'levelBonus' }> & { game: Game }) | null = null;
+const bonusOf = (g: Game) => (lastBonus?.game === g ? { speedBonus: lastBonus.speedBonus, cleanBonus: lastBonus.cleanBonus, under: lastBonus.par - lastBonus.drops } : null);
 /** The game whose "one Jelly left" sting has played. */
 let lastOneFor: Game | null = null;
 
@@ -992,6 +995,11 @@ function onGameEvents(events: GameEvent[]): void {
           haptic('chain');
         }
         break;
+      case 'levelBonus':
+        lastBonus = { game: game!, ...e };
+        if (e.speedBonus > 0) setTimeout(() => [0, 1, 2].forEach((i) => setTimeout(() => audio.plip(i * 3, 9), i * 70)), 500);
+        if (e.clean) setTimeout(() => audio.shootingStar(), 950);
+        break;
       case 'shakeEarned':
         setTimeout(() => audio.shakeEarned(), 1300);
         break;
@@ -1019,7 +1027,7 @@ function onGameEvents(events: GameEvent[]): void {
           break;
         }
         if (journeyIdx !== null) {
-          setTimeout(() => game === g && stageOver(g, won), g.finaleNow ? 2700 : 1900);
+          scheduleResult(() => game === g && stageOver(g, won), g.finaleNow ? 2700 : 1900);
           break;
         }
         const next = won ? Math.min(LAST_LEVEL, g.level + 1) : 0;
@@ -1037,10 +1045,10 @@ function onGameEvents(events: GameEvent[]): void {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
           ({ entry, rank, total, postId } = endRun(g));
         }
-        setTimeout(
+        scheduleResult(
           () =>
             showResult(
-              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId },
+              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId, bonus: won ? bonusOf(g) : null },
               () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
               onPrize,
@@ -1167,6 +1175,72 @@ function updateRushButton(inIntro: boolean): void {
   }
 }
 
+// ------------------------------------------------------------------ skippable cinematics (1.51+)
+
+/** Each cinematic plays in full once on this device; after that a tap skips the rest of it. */
+const CINE_INTRO = 'jellyjar.cine.intro';
+const CINE_BOW = 'jellyjar.cine.bow';
+const cineSeen = (k: string) => {
+  try {
+    return !!localStorage.getItem(k);
+  } catch {
+    return false;
+  }
+};
+const cineMark = (k: string) => {
+  try {
+    localStorage.setItem(k, '1');
+  } catch {
+    /* storage blocked */
+  }
+};
+/** The result card waiting for the final bow to finish (a tap can bring it straight up). */
+let pendingResult: { timer: number; show: () => void } | null = null;
+/** The bow was skipped: the result card follows right away instead of after the ghost's kisses. */
+let bowSkipped = false;
+
+function scheduleResult(show: () => void, ms: number): void {
+  if (pendingResult) clearTimeout(pendingResult.timer);
+  const p = {
+    show,
+    timer: window.setTimeout(() => {
+      if (pendingResult === p) pendingResult = null;
+      cineMark(CINE_BOW);
+      show();
+    }, bowSkipped ? 350 : ms),
+  };
+  pendingResult = p;
+  bowSkipped = false;
+}
+
+/** A tap or Enter: skip the rest of the stage card and pop-in, or of the final bow. Solo only. */
+function skipCinematic(): void {
+  if (mode !== 'solo' || !game || game === abandoned) return;
+  if (!paused && introPending && time < introUntil && cineSeen(CINE_INTRO)) {
+    introUntil = time;
+    hideStageCard();
+    jar.skipIntro();
+    touch.release();
+    return;
+  }
+  if (!cineSeen(CINE_BOW)) return;
+  if (pendingResult) {
+    const p = pendingResult;
+    pendingResult = null;
+    clearTimeout(p.timer);
+    p.show();
+    return;
+  }
+  if (!paused && game.skipFinale()) {
+    bowSkipped = true;
+    touch.release();
+  }
+}
+document.getElementById('app')!.addEventListener('pointerdown', skipCinematic);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' || e.key === ' ') skipCinematic();
+});
+
 app.ticker.add((ticker) => {
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
@@ -1175,6 +1249,7 @@ app.ticker.add((ticker) => {
   if (game && !paused && introPending && !inIntro) {
     // stage card gone: the first Drop hops out of the Next box into the jar
     introPending = false;
+    cineMark(CINE_INTRO);
     jar.releaseFirst();
     introUntil = time + FIRST_FLY;
     inIntro = true;

@@ -75,7 +75,7 @@ npx firebase-tools deploy --only firestore --project YOUR-PROJECT-ID
   `low`, `med` or `hi`, this week's or last week's week number, and the server's own time.
 - **No impossible scores:** a score can't be more than a run could reach by that level.
   - Season 2 (1.51+, scoring at a tenth): 60,000 a level played × the speed's multiplier (1, 2 or 3), counting
-    the biggest chains in a Sugar Rush, three Toon Blob blasts and the Sugar Crashes. A run from an Endless
+    the biggest chains in a Sugar Rush, three Toon Blob blasts, the Sugar Crashes and the efficiency bonus (at most 2,500 a level). A run from an Endless
     checkpoint counts only the levels it played. Posts also carry `season: 2` and `start` (Level 1, 11, 21, …,
     never past the level reached).
   - Season 1 (older copies of the game): 561,600 a level × the speed. Still accepted, never shown: the boards

@@ -1941,3 +1941,6 @@ body.beaten #arena canvas {
 .rstar.on.new { filter: drop-shadow(0 0 10px #ffd34d); }
 @keyframes rstar { from { scale: 2.4; rotate: -30deg; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rstar.on { animation: none; } }
+
+/* the efficiency bonus breakdown under a cleared level's score (1.51+) */
+.bonus-line { margin: -4px 0 6px; font: 600 13px Fredoka, system-ui, sans-serif; color: #9ff3e0; }

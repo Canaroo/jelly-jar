@@ -128,6 +128,7 @@ export const STAGES: Record<string, Stage> = {
     },
     active: { x: 3, y: 12, rot: 0, a: R, b: Y },
     autoDrop: true,
+    opts: { par: 30 }, // the efficiency bonus too: well under par, and a clean jar
   },
 
   // one Jelly pops on its own, the rest stay: to watch a single ghost leave

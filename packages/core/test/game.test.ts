@@ -26,6 +26,12 @@ import {
   SHAKE_FROM_Y,
   SHAKE_MIN_POPS,
   JELLY_POINTS,
+  CLEAN_POINTS,
+  PAR_BASE,
+  PAR_CAP,
+  PAR_PER_JELLY,
+  PAR_POINTS,
+  endlessPar,
 } from '../src';
 
 const R = 0 as Color;
@@ -618,5 +624,64 @@ describe('Sugar Crash and Sugar Shake', () => {
     run(r, RUSH_FRAMES + 5);
     expect(r.shakeHeld).toBe(true);
     expect(Game.restore(r.snapshot())!.shakeHeld).toBe(true);
+  });
+});
+
+describe('last-Jelly mercy (1.51+)', () => {
+  const reds = Array.from({ length: 12 }, () => ({ a: R, b: R }));
+  const lastYellow = (mercy: boolean, scripted = reds) => {
+    // one yellow Jelly left, a loose red half in the corner (so no spare Jelly is added)
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['Y......r']), scripted, mercy });
+    g.step();
+    return g;
+  };
+
+  it('brings the missing color into view when none of the last Drops had it', () => {
+    const g = lastYellow(true);
+    expect(g.nextDrop).toEqual({ a: R, b: R }); // what was already showing never changes
+    expect(g.afterNextDrop.a).toBe(Y);
+    expect(g.mercies).toBe(1);
+  });
+
+  it('stays out of it when a recent Drop had the color, with more Jellies left, and when off', () => {
+    expect(lastYellow(true, [{ a: R, b: R }, { a: R, b: Y }, ...reds]).mercies).toBe(0);
+    expect(lastYellow(false).afterNextDrop).toEqual({ a: R, b: R });
+    const many = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['YYB....r', 'B.......']), scripted: reds, mercy: true });
+    many.step();
+    expect(many.mercies).toBe(0);
+  });
+});
+
+describe('efficiency bonus (1.51+)', () => {
+  const win = (par: number | boolean | undefined, rows = ['RRR....y'], speed: 'low' | 'hi' = 'low') => {
+    const g = new Game({ level: 0, speed, seed: 1, board: boardWith(rows), scripted: [{ a: R, b: B }], par });
+    g.step();
+    const ev = run(g, 400, ['hard']);
+    expect(g.phase).toBe('won');
+    return { g, ev };
+  };
+  const jellyScore = JELLY_POINTS + JELLY_POINTS * 2 + JELLY_POINTS * 4;
+
+  it('pays Drops under par and a clean jar, before the win', () => {
+    const { g, ev } = win(10);
+    const b = ev.find((e) => e.type === 'levelBonus');
+    expect(b).toMatchObject({ drops: 1, par: 10, speedBonus: 9 * PAR_POINTS, clean: true, cleanBonus: CLEAN_POINTS });
+    expect(ev.findIndex((e) => e.type === 'levelBonus')).toBeLessThan(ev.findIndex((e) => e.type === 'won'));
+    expect(g.score).toBe(jellyScore + 9 * PAR_POINTS + CLEAN_POINTS);
+  });
+
+  it('scales with speed, caps, and needs a clean jar for the clean bonus', () => {
+    const fast = win(10_000, ['RRR....y'], 'hi').g;
+    expect(fast.score).toBe(jellyScore * 3 + PAR_CAP * 3 + CLEAN_POINTS * 3);
+    const messy = win(1, ['RRR....y', 'bybyby.b', 'ybybyb.y']).ev.find((e) => e.type === 'levelBonus');
+    expect(messy).toMatchObject({ speedBonus: 0, clean: false, cleanBonus: 0 });
+  });
+
+  it('Endless par comes from the Jelly count; no par, no bonus (versus)', () => {
+    expect(endlessPar(4)).toBe(Math.round(PAR_BASE + PAR_PER_JELLY * 4));
+    expect(new Game({ level: 0, speed: 'low', seed: 1, par: true }).par).toBe(endlessPar(4));
+    const { g, ev } = win(undefined);
+    expect(ev.some((e) => e.type === 'levelBonus')).toBe(false);
+    expect(g.score).toBe(jellyScore);
   });
 });

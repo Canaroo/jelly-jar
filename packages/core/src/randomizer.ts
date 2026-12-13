@@ -63,6 +63,12 @@ export class DropQueue {
     return this.buf[i];
   }
 
+  /** Change a Drop already dealt ahead (`i` as in peekAt): last-Jelly mercy. Only for one not shown yet. */
+  replace(i: number, d: DropColors): void {
+    this.peekAt(i);
+    this.buf[i] = { ...d };
+  }
+
   next(): DropColors {
     this.fill();
     const d = this.buf.shift()!;
