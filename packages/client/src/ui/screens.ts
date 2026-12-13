@@ -14,9 +14,13 @@ import {
   renameScore,
   saveName,
   shareScore,
+  checkpoints,
   type RunSave,
   type ScoreEntry,
 } from './profile';
+
+/** The checkpoint last picked to start Endless from (this session). */
+let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
 import { flushPosts, leaderboardOn, placeOf, renamePost, topScores, type Period, type WorldRow } from '../net/leaderboard';
@@ -139,7 +143,8 @@ export interface MenuHandlers {
   /** Resume the saved run (only when there is one). */
   onContinue?: () => void;
   /** Start a fresh run (always at Level 1) at this speed. */
-  onNewGame: (s: Settings) => void;
+  /** A new Endless run, from Level 1 or a checkpoint (0-based start level). */
+  onNewGame: (s: Settings, start?: number) => void;
   onChange: (s: Settings) => void;
   onVersus?: () => void;
   /** Play a short sample of a music style (null: stop the sample). */
@@ -185,7 +190,7 @@ const SWITCHES: { key: Toggle; label: string; hint: string }[] = [
 
 function scoreRow(e: ScoreEntry, i: number): string {
   const d = new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  return `<li><span class="rk">${i + 1}</span><span class="who"><b>${esc(displayName(e.name))}</b><small>Level ${e.level + 1} · ${SPEED_NAME[e.speed]} · ${d}</small></span><span class="pts">${e.score.toLocaleString()}</span><button class="icon-btn" data-share="${i}" aria-label="Share this score">${ICON.share}</button></li>`;
+  return `<li><span class="rk">${i + 1}</span><span class="who"><b>${esc(displayName(e.name))}</b><small>Level ${e.level + 1}${e.start ? ` (from ${e.start + 1})` : ''} · ${SPEED_NAME[e.speed]} · ${d}</small></span><span class="pts">${e.score.toLocaleString()}</span><button class="icon-btn" data-share="${i}" aria-label="Share this score">${ICON.share}</button></li>`;
 }
 
 async function doShare(e: ScoreEntry): Promise<void> {
@@ -198,7 +203,7 @@ let scoresTab: 'world' | 'mine' = 'world';
 const board: { period: Period; speed: SpeedSetting | null } = { period: 'week', speed: null };
 
 function worldRow(r: WorldRow, i: number): string {
-  return `<li class="${r.mine ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="who"><b>${esc(r.name)}${r.mine ? ' <i class="you">you</i>' : ''}</b><small>Level ${r.level + 1}</small></span><span class="pts">${r.score.toLocaleString()}</span></li>`;
+  return `<li class="${r.mine ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="who"><b>${esc(r.name)}${r.mine ? ' <i class="you">you</i>' : ''}</b><small>Level ${r.level + 1}${r.start ? ` (from ${r.start + 1})` : ''}</small></span><span class="pts">${r.score.toLocaleString()}</span></li>`;
 }
 
 /** The World tab: this week / all time, one board per speed (opens on the speed you play). */
@@ -291,6 +296,10 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     } else if (view === 'new') {
       // what's chosen here: the current speed, and the music (Original, Fever or Off)
       let music: Track = !s.music ? 'off' : s.fever ? 'fever' : 'original';
+      // Endless checkpoints: Level 1 (the default: the full run scores the most), or the first level of any lap reached
+      const starts = checkpoints();
+      let startAt = starts.includes(lastStart) ? lastStart : 0;
+      const startSub = () => `Level ${startAt + 1} · ${stageInfo(startAt).theme.name}`;
       const pickBtn = (group: string, v: string, on: boolean, icon: string, label: string, sub: string) =>
         `<button class="pick${on ? ' on' : ''}" data-g="${group}" data-v="${v}" aria-pressed="${on}"><span class="pk-ico">${icon}</span><b>${label}</b><small>${sub}</small></button>`;
       show(`
@@ -308,9 +317,15 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             ${pickBtn('music', 'fever', music === 'fever', '🔥', 'Fever', 'Fast & wild')}
             ${pickBtn('music', 'off', music === 'off', '🔇', 'Off', 'Just sounds')}
           </div>
+          ${
+            starts.length > 1
+              ? `<h3>Start at <span class="hint">skipped levels score nothing</span></h3>
+          <div class="picks starts">${starts.map((l) => pickBtn('start', String(l), l === startAt, l ? '🚩' : '🏁', `Level ${l + 1}`, stageInfo(l).theme.name)).join('')}</div>`
+              : ''
+          }
         </div>
-        ${run ? `<p class="note">Starts a new run at Level 1. Your saved run (Level ${run.level + 1}) will be replaced.</p>` : ''}
-        <button class="btn primary big" id="start"><span class="b-main">Let's go!</span><span class="b-sub">Level 1 · ${stageInfo(0).theme.name}</span></button>
+        ${run ? `<p class="note" id="replace-note">Starts a new run. Your saved run (Level ${run.level + 1}) will be replaced.</p>` : ''}
+        <button class="btn primary big" id="start"><span class="b-main">Let's go!</span><span class="b-sub" id="start-sub">${startSub()}</span></button>
       `);
       panel.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) =>
         b.addEventListener('click', () => {
@@ -320,7 +335,11 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             o.setAttribute('aria-pressed', String(o === b));
           });
           if (g === 'speed') s.speed = b.dataset.v as SpeedSetting;
-          else {
+          else if (g === 'start') {
+            startAt = Number(b.dataset.v);
+            lastStart = startAt;
+            panel.querySelector('#start-sub')!.textContent = startSub();
+          } else {
             music = b.dataset.v as Track;
             h.onPreview?.(music === 'off' ? null : music);
             previewing = music !== 'off';
@@ -337,7 +356,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         previewing = false;
         saveSettings(s);
         hideOverlay();
-        h.onNewGame(s);
+        h.onNewGame(s, startAt);
       });
     } else if (view === 'settings') {
       show(`

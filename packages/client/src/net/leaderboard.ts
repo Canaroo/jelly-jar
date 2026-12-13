@@ -1,11 +1,12 @@
 import type { SpeedSetting } from '@jelly/core';
 import { FIREBASE_CONFIG } from './firebaseConfig';
 import { APP_VERSION } from '../update';
-import { cleanName, type ScoreEntry } from '../ui/profile';
+import { SEASON, cleanName, type ScoreEntry } from '../ui/profile';
 
 /**
- * The world leaderboard (Firebase Firestore). Finished runs are posted with the player's name, and the boards
- * are read as top 50s: all time or this week (Monday to Sunday, UTC), one board per speed.
+ * The world leaderboard (Firebase Firestore). Finished Endless runs are posted with the player's name, and the boards
+ * are read as top 50s: all time or this week (Monday to Sunday, UTC), one board per speed, this season only
+ * (season 2 began with 1.51's rescaled scoring; season 1's runs stay in the database, unshown).
  * The Firebase code only loads the first time it's needed, so it costs nothing until then.
  * Rules (what may be posted) are in firebase/firestore.rules.
  *
@@ -26,6 +27,8 @@ export interface WorldRow {
   /** Level reached, 0-based. */
   level: number;
   speed: SpeedSetting;
+  /** Level the run started at, 0-based (an Endless checkpoint; 0: Level 1). */
+  start: number;
   /** This device's own score (same anonymous player). */
   mine: boolean;
 }
@@ -97,6 +100,10 @@ interface Pending {
   score: number;
   level: number;
   speed: SpeedSetting;
+  /** Level the run started at, 0-based. */
+  start?: number;
+  /** Scoring season (missing: season 1, queued before 1.51). */
+  season?: number;
   /** When the run ended (its week). */
   date: number;
   tries: number;
@@ -126,7 +133,7 @@ const newId = () => `run-${Date.now().toString(36)}-${Math.random().toString(36)
 export function queuePost(e: ScoreEntry): string | null {
   if (!CONFIG || e.score <= 0) return null;
   const id = newId();
-  writePosts([...readPosts(), { id, name: e.name, score: Math.round(e.score), level: e.level, speed: e.speed, date: e.date, tries: 0 }]);
+  writePosts([...readPosts(), { id, name: e.name, score: Math.round(e.score), level: e.level, speed: e.speed, start: e.start ?? 0, season: SEASON, date: e.date, tries: 0 }]);
   return id;
 }
 
@@ -148,8 +155,8 @@ export function flushPosts(): Promise<string[]> {
     try {
       const { fs, db, uid } = await connect();
       for (const p of readPosts()) {
-        // too old for the rules' "this week or last week": drop it
-        if (weekOf(Date.now()) - weekOf(p.date) > 1) {
+        // too old for the rules' "this week or last week", or queued in the old scoring season: drop it
+        if (weekOf(Date.now()) - weekOf(p.date) > 1 || p.season !== SEASON) {
           writePosts(readPosts().filter((q) => q.id !== p.id));
           continue;
         }
@@ -161,6 +168,8 @@ export function flushPosts(): Promise<string[]> {
             score: p.score,
             level: Math.max(0, Math.min(98, p.level)),
             speed: p.speed,
+            season: SEASON,
+            start: Math.max(0, Math.min(p.level, p.start ?? 0)),
             week: weekOf(p.date),
             at: fs.serverTimestamp(),
             v: String(APP_VERSION).slice(0, 12),
@@ -187,12 +196,12 @@ export function flushPosts(): Promise<string[]> {
 /** One board: the top 50 for a speed, all time or this week. Throws when it can't be reached. */
 export async function topScores(speed: SpeedSetting, period: Period): Promise<WorldRow[]> {
   const { fs, db, uid } = await connect();
-  const where = [fs.where('speed', '==', speed)];
+  const where = [fs.where('speed', '==', speed), fs.where('season', '==', SEASON)];
   if (period === 'week') where.push(fs.where('week', '==', weekOf(Date.now())));
   const snap = await fs.getDocs(fs.query(fs.collection(db, 'scores'), ...where, fs.orderBy('score', 'desc'), fs.limit(BOARD_SIZE)));
   return snap.docs.map((d) => {
     const v = d.data();
-    return { id: d.id, name: String(v.name ?? 'Player'), score: Number(v.score) || 0, level: Number(v.level) || 0, speed, mine: v.uid === uid };
+    return { id: d.id, name: String(v.name ?? 'Player'), score: Number(v.score) || 0, level: Number(v.level) || 0, start: Number(v.start) || 0, speed, mine: v.uid === uid };
   });
 }
 

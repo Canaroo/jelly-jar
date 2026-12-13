@@ -24,7 +24,7 @@ import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showToonIntro, type Settings } from './ui/screens';
-import { addScore, displayName, loadName, loadRun, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
+import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, noteReached, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -441,15 +441,17 @@ function setInputEnabled(on: boolean): void {
  * (A saved run past Level 1 with nothing banked is a leftover from before 1.12, when an overflow
  * kept the run at the level it died on: it no longer counts.)
  */
-let run: RunSave | null = ((r) => (r && r.level > 0 && r.banked <= 0 ? null : r))(loadRun());
+let run: RunSave | null = ((r) => (r && r.level > (r.start ?? 0) && r.banked <= 0 ? null : r))(loadRun());
 if (!run && settings.level !== 0) {
   settings.level = 0;
   saveSettings(settings);
 }
 
-function newRun(s: Settings): void {
-  run = { level: 0, speed: s.speed, banked: 0 };
-  startLevel(0);
+/** A new Endless run, at Level 1 or a checkpoint (nothing banked: skipping levels gives up their points). */
+function newRun(s: Settings, start = 0): void {
+  const from = checkpoints().includes(start) ? start : 0;
+  run = { level: from, speed: s.speed, banked: 0, start: from, season: SEASON };
+  startLevel(from);
 }
 
 function continueRun(): void {
@@ -479,7 +481,9 @@ function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
   settings.level = level;
   staged = false;
-  run = { banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+  // keep everything the run carries (Rush recharge, Sugar Shake, checkpoint, season…): only the level, speed and save change
+  run = { ...run, banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, start: run?.start ?? 0, season: SEASON, game: undefined };
+  noteReached(level);
   // Level 5+: this level's Toon Blobs (TOON_PER_LEVEL), dealt from a shuffled bag so you meet all six in turn.
   // None repeats the one before it: the first differs from the last blob earned, each later one from the one before.
   let toon: ToonKind[] | null = null;
@@ -540,10 +544,10 @@ function toMenu(): void {
       audio.ui();
       continueRun();
     },
-    onNewGame: (s) => {
+    onNewGame: (s, start) => {
       applySettings(s);
       audio.ui();
-      newRun(s);
+      newRun(s, start);
     },
     onChange: applySettings,
     onVersus: enterVersus,
@@ -612,7 +616,7 @@ let abandoned: Game | null = null;
  */
 function endRun(g: Game): { entry: ScoreEntry; rank: number; total: number; postId: string | null } {
   const total = runTotal();
-  const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now() };
+  const entry: ScoreEntry = { name: loadName(), score: total, level: g.level, speed: g.speed, date: Date.now(), ...(run?.start ? { start: run.start } : {}) };
   const rank = addScore(entry);
   const postId = settings.worldScores ? queuePost(entry) : null; // the world leaderboard, if the game has one
   run = null;
@@ -879,7 +883,7 @@ function onGameEvents(events: GameEvent[]): void {
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           // (the Toon Blob bag and who's been met carry over too: they used to be dropped here, reshuffling the blobs)
-          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, shakeHeld: g.shakeHeld, shakeUsed: g.shakeUsed, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, shakeHeld: g.shakeHeld, shakeUsed: g.shakeUsed, start: run?.start, season: SEASON, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1

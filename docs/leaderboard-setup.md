@@ -27,12 +27,16 @@ a small config block, and it goes into [`packages/client/src/net/firebaseConfig.
    mode**.
 4. **Paste the rules.** In Firestore, open the **Rules** tab, replace everything with the contents of
    [`firebase/firestore.rules`](../firebase/firestore.rules), and press **Publish**.
-5. **Add the two indexes** (the boards need them). In Firestore, **Indexes → Composite → Create index**, twice:
+5. **Add the indexes** (the boards need them). In Firestore, **Indexes → Composite → Create index**, once for each:
 
    | Collection ID | Fields | Query scope |
    | --- | --- | --- |
    | `scores` | `speed` Ascending, `score` Descending | Collection |
    | `scores` | `speed` Ascending, `week` Ascending, `score` Descending | Collection |
+   | `scores` | `speed` Ascending, `season` Ascending, `score` Descending | Collection |
+   | `scores` | `speed` Ascending, `season` Ascending, `week` Ascending, `score` Descending | Collection |
+
+   The last two are for season 2 (1.51+). The deploy command below adds all of them from `firestore.indexes.json`.
 
    They take a few minutes to build ("Building…" → "Enabled").
 6. **Register the web app and copy its config.** Click the gear → **Project settings → General → Your apps →
@@ -68,9 +72,24 @@ npx firebase-tools deploy --only firestore --project YOUR-PROJECT-ID
 - The post must have exactly the expected fields: a name of 1 to 16 characters (no `<`, `>` or control
   characters, no leading or trailing spaces), a whole-number score above 0, a level of 1 to 99, a speed of
   `low`, `med` or `hi`, this week's or last week's week number, and the server's own time.
-- **No impossible scores:** a score can't be more than a run could reach by that level. Points only come from
-  popping Jellies (at most 84 a level), so the cap is 561,600 a level × the speed's multiplier (1, 2 or 3),
-  counting the biggest chains during a Sugar Rush plus two Toon Blob blasts.
+- **No impossible scores:** a score can't be more than a run could reach by that level.
+  - Season 2 (1.51+, scoring at a tenth): 60,000 a level played × the speed's multiplier (1, 2 or 3), counting
+    the biggest chains in a Sugar Rush, three Toon Blob blasts and the Sugar Crashes. A run from an Endless
+    checkpoint counts only the levels it played. Posts also carry `season: 2` and `start` (Level 1, 11, 21, …,
+    never past the level reached).
+  - Season 1 (older copies of the game): 561,600 a level × the speed. Still accepted, never shown: the boards
+    read season 2 only.
+
+## Starting season 2 (1.51)
+
+Deploy the new rules and indexes **before** releasing 1.51 (the new rules accept both seasons, so older copies of
+the game keep working):
+
+```bash
+npx firebase-tools deploy --only firestore --project YOUR-PROJECT-ID
+```
+
+Wait until the two new indexes show **Enabled**, then release. Season 1's runs stay in the database.
 - **No spam:** one post per player every 20 seconds.
 - Names are also screened in the game for obvious swear words and slurs (it falls back to "Player"). The rules
   can't do that, so anything that slips by, delete in the console.
