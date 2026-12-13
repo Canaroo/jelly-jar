@@ -502,21 +502,100 @@ export interface LevelBonus {
 }
 
 /** "Jellies 8,400 · 12 under par +480 · Clean jar +500", under a cleared level's score. */
-function bonusLine(score: number, b: LevelBonus | null | undefined): string {
-  if (!b || (!b.speedBonus && !b.cleanBonus)) return '';
-  const parts = [`Popping ${(score - b.speedBonus - b.cleanBonus).toLocaleString()}`];
-  if (b.speedBonus) parts.push(`${b.under} under par +${b.speedBonus.toLocaleString()}`);
-  if (b.cleanBonus) parts.push(`Clean jar +${b.cleanBonus.toLocaleString()}`);
-  return `<p class="bonus-line">${parts.join(' · ')}</p>`;
+/**
+ * The result card tallies itself (2.3+): each line counts up in turn (popping, under par, clean jar), the big
+ * number climbs with them, and anything waiting (the stars) comes after. A tap on the card finishes it at once.
+ */
+interface TallyRow {
+  label: string;
+  value: number;
+  cls?: string;
+}
+function tallyRows(score: number, b: LevelBonus | null | undefined): TallyRow[] {
+  if (!b || (!b.speedBonus && !b.cleanBonus)) return [];
+  const rows: TallyRow[] = [{ label: 'Popping', value: score - b.speedBonus - b.cleanBonus }];
+  if (b.speedBonus) rows.push({ label: `${b.under} under par`, value: b.speedBonus, cls: 'par' });
+  if (b.cleanBonus) rows.push({ label: 'Clean jar', value: b.cleanBonus, cls: 'clean' });
+  return rows;
+}
+const tallyHtml = (rows: TallyRow[]) =>
+  rows.length ? `<div class="rtally">${rows.map((r) => `<div class="trow ${r.cls ?? ''}"><span>${r.label}</span><b>+0</b></div>`).join('')}</div>` : '';
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Runs the tally; returns when (in seconds from now) it's done. `onTick` for the tick sound, `onLine` as a line lands. */
+function runTally(rows: TallyRow[], total: HTMLElement, from: number, to: number, onTick?: (k: number) => void, onLine?: (i: number) => void): number {
+  const els = [...panel.querySelectorAll<HTMLElement>('.rtally .trow')];
+  const PER = 0.5;
+  const GAP = 0.12;
+  const START = 0.25;
+  const dur = rows.length ? START + rows.length * (PER + GAP) : 0.7;
+  const fmt = (v: number) => v.toLocaleString();
+  const finish = () => {
+    els.forEach((el, i) => {
+      el.classList.add('in', 'done');
+      el.querySelector('b')!.textContent = `+${fmt(rows[i].value)}`;
+    });
+    total.textContent = fmt(to);
+    total.classList.add('landed');
+  };
+  if (reduceMotion()) {
+    finish();
+    return 0;
+  }
+  total.textContent = fmt(from);
+  const t0 = performance.now();
+  let stopped = false;
+  let lastTick = -1;
+  const landed = new Set<number>();
+  const frame = () => {
+    if (stopped || !total.isConnected) return;
+    const t = (performance.now() - t0) / 1000;
+    if (t >= dur) {
+      finish();
+      return;
+    }
+    const k = Math.min(1, t / dur);
+    total.textContent = fmt(Math.round(from + (to - from) * (1 - (1 - k) ** 2)));
+    els.forEach((el, i) => {
+      const a = (t - START - i * (PER + GAP)) / PER;
+      if (a <= 0) return;
+      el.classList.add('in');
+      const v = Math.round(rows[i].value * Math.min(1, 1 - (1 - Math.min(1, a)) ** 3));
+      el.querySelector('b')!.textContent = `+${fmt(v)}`;
+      if (a >= 1 && !landed.has(i)) {
+        landed.add(i);
+        el.classList.add('done');
+        onLine?.(i);
+      }
+    });
+    const tick = Math.floor(t / 0.1);
+    if (tick !== lastTick) {
+      lastTick = tick;
+      onTick?.(k);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  // a tap anywhere on the card: the whole tally at once
+  panel.addEventListener(
+    'pointerdown',
+    () => {
+      if (stopped) return;
+      stopped = true;
+      finish();
+    },
+    { once: true },
+  );
+  return dur;
 }
 
-export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void, onPrize?: (place: Place) => void): void {
+export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void, onPrize?: (place: Place) => void, onTally?: { tick: (k: number) => void; line: (i: number) => void }): void {
   const finished = r.rank !== undefined;
   const needName = finished && !loadName();
   show(`
     <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? 'Jar cleared!' : r.quit ? 'Run ended' : 'Jar overflowed'}</h1>
     <div class="result-score"><small>${r.won ? 'Run total' : 'Final score'}</small><b>${r.total.toLocaleString()}</b></div>
-    ${r.won ? bonusLine(r.levelScore, r.bonus) : ''}
+    ${r.won ? tallyHtml(tallyRows(r.levelScore, r.bonus)) : ''}
     <p>${r.won ? `This level ${r.levelScore.toLocaleString()}` : `Run over at Level ${r.entry.level + 1}${r.rank ? (r.rank === 1 ? ' · New best on this device!' : ` · #${r.rank} on your scores`) : ''}`}${r.next ? `<br><span class="next-up">Next: ${r.next}</span>` : ''}</p>
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the scores</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.postId ? `<p class="world-note" id="world-note">${needName ? 'It goes on the world scores when you leave this screen.' : 'Posting to the world scores…'}</p>` : ''}
@@ -526,6 +605,11 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
       <button class="btn" id="share">${ICON.share} Share</button>
     </div>
   `);
+  {
+    // the big number climbs: a cleared level's points pile onto the run so far; a finished run counts up whole
+    const rows = r.won ? tallyRows(r.levelScore, r.bonus) : [];
+    runTally(rows, panel.querySelector<HTMLElement>('.result-score b')!, r.won ? r.total - r.levelScore : 0, r.total, onTally?.tick, onTally?.line);
+  }
   const entry = r.entry;
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
   nameInput?.addEventListener('input', () => {
@@ -717,15 +801,19 @@ export interface StageResult {
  * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
  * on a clear the next stage is, with Retry beside it for more stars.
  */
-export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void }): void {
+export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void }): void {
   const needName = r.posted && !loadName();
-  const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${0.25 + i * 0.35}s">★</span>`).join('');
+  const rows = r.won ? tallyRows(r.score, r.bonus) : [];
+  // the stars stamp in once the score has counted up
+  const tallyLen = reduceMotion() ? 0 : rows.length ? 0.25 + rows.length * 0.62 : 0.7;
+  const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
+  const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">★</span>`).join('');
   const nextT = r.won && r.stars < 3 ? r.targets[r.stars - 1] : null;
   show(`
     <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Jar overflowed'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
-    ${r.won ? bonusLine(r.score, r.bonus) : ''}
+    ${r.won ? tallyHtml(rows) : ''}
     <p>${r.won ? (r.newBest && r.oldStars ? 'New best on this stage!' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : 'First clear!') : r.quit ? 'Left the stage. Your stars are safe.' : 'So close. Same jar, same Drops: try it again!'}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${'★'.repeat(r.stars + 1)}</span>` : ''}</p>
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the stage's world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.won && r.next ? `<button class="btn primary" id="rnext">Next: stage ${r.next}</button><div class="row2"><button class="btn" id="rretry">Retry</button><button class="btn" id="rmap">Map</button></div>` : `<button class="btn primary" id="rretry">Retry ${r.id}</button><button class="btn" id="rmap">Map</button>`}
@@ -735,7 +823,8 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     saveName(nameInput.value);
     h.onName?.(cleanName(nameInput.value));
   });
-  if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), (0.25 + i * 0.35) * 1000 + 200);
+  runTally(rows, panel.querySelector<HTMLElement>('.result-score b')!, 0, r.score, h.onTick, h.onLine);
+  if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), starAt(i) * 1000 + 200);
   panel.querySelector('#rnext')?.addEventListener('click', () => {
     hideOverlay();
     h.onNext();

@@ -27,7 +27,7 @@ import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, 
 import { hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
-import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
+import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -538,6 +538,8 @@ function beginRound(changed: boolean, toon: boolean): void {
   audio.resume();
   audio.stopMusic();
   audio.startMusic();
+  starSetup();
+  bestSetup();
   updateHud(false);
   if (!seen(POINTS_SEEN)) openPoints('Before your first jar', "Let's go!");
 }
@@ -693,6 +695,8 @@ function stageOver(g: Game, won: boolean, quit = false): void {
       onRetry: () => startStage(st.index),
       onMap: () => openJourney({ focus: after?.index ?? st.index }),
       onName: (name) => renameStageBests(name),
+      onTick: (k) => audio.tally(k),
+      onLine: (i) => audio.plip(3 + i * 2, 8),
       onStar: (i) => {
         audio.plip(i * 2, 6); // each star a step higher
         if (i === 2) audio.shootingStar();
@@ -701,6 +705,9 @@ function stageOver(g: Game, won: boolean, quit = false): void {
     },
   );
 }
+
+/** The result card's count-up sounds. */
+const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => audio.plip(3 + i * 2, 8) };
 
 function toMenu(): void {
   hideTip();
@@ -821,7 +828,7 @@ function quitLevel(): void {
   roundOnScreen = false;
   audio.stopMusic();
   const { entry, rank, total, postId } = endRun(g);
-  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize);
+  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize, tallySounds);
 }
 
 /** Leave a Journey stage from the pause screen (restart, or back to the map): nothing is lost or kept. */
@@ -865,6 +872,130 @@ window.addEventListener('pagehide', () => {
 
 
 const shown = { score: -1, jellies: -1 };
+
+// ------------------------------------------------------------------ score juice (2.3+)
+
+/** The number in the top bar: it rolls toward the score, less whatever is still flying in. */
+let scoreRoll = 0;
+const hudScoreStat = hud.score.closest('.stat') as HTMLElement;
+function setScoreShown(v: number): void {
+  scoreRoll = v;
+  if (v === shown.score) return;
+  const grew = v.toLocaleString().length !== hud.score.textContent?.length;
+  hud.score.textContent = v.toLocaleString();
+  if (grew) fitHud();
+  shown.score = v;
+  starBar(v);
+  bestCheck(v);
+}
+function rollScore(dt: number): void {
+  if (!game || mode !== 'solo') return;
+  const goal = runTotal() - jar.fx.inFlight();
+  if (goal < scoreRoll) return setScoreShown(goal);
+  if (goal === scoreRoll) return;
+  // quick at first, easing in, never slower than a few points a frame
+  const step = Math.max(Math.ceil((goal - scoreRoll) * Math.min(1, dt * 9)), Math.ceil(dt * 60));
+  setScoreShown(Math.min(goal, scoreRoll + step));
+}
+jar.fx.scoreTarget = () => {
+  if (mode !== 'solo' || !roundOnScreen) return null;
+  const r = hud.score.getBoundingClientRect();
+  if (!r.width) return null;
+  const cr = app.canvas.getBoundingClientRect();
+  return { x: r.left + Math.min(r.width, 44) / 2 - cr.left, y: r.top + r.height / 2 - cr.top };
+};
+jar.fx.onScoreArrive = (_value, tier) => {
+  hudScoreStat.classList.remove('gain', 'gain1', 'gain2', 'gain3');
+  void hudScoreStat.offsetWidth;
+  hudScoreStat.classList.add('gain', `gain${tier}`);
+  if (tier >= 1) audio.plip(2 + tier, 8);
+  if (tier >= 2) haptic('lock');
+};
+jar.fx.onScoreTick = (_tier, k) => audio.plip(Math.round(k * 5), 9);
+
+/** Journey: a thin bar under the score fills toward ★★ and ★★★; each star pops as the score crosses it. */
+const starEl = document.createElement('div');
+starEl.id = 'hud-stars';
+starEl.className = 'hidden';
+starEl.innerHTML = '<i></i><b class="s2" title="★★">★</b><b class="s3" title="★★★">★</b>';
+hudEl.appendChild(starEl);
+const starFill = starEl.querySelector('i')!;
+let starGot = 0;
+function starSetup(): void {
+  starGot = 0;
+  const st = journeyIdx !== null ? JOURNEY[journeyIdx] : null;
+  starEl.classList.toggle('hidden', !st);
+  if (!st) return;
+  const top = st.targets[1] * 1.08;
+  starEl.style.setProperty('--s2', `${(st.targets[0] / top) * 100}%`);
+  starEl.style.setProperty('--s3', `${(st.targets[1] / top) * 100}%`);
+  for (const b of starEl.querySelectorAll('b')) b.classList.remove('got', 'pop');
+  starFill.style.width = '0%';
+}
+function starBar(v: number): void {
+  if (journeyIdx === null || mode !== 'solo') return;
+  const st = JOURNEY[journeyIdx];
+  starFill.style.width = `${Math.min(100, (v / (st.targets[1] * 1.08)) * 100)}%`;
+  const got = v >= st.targets[1] ? 2 : v >= st.targets[0] ? 1 : 0;
+  while (starGot < got) {
+    starGot++;
+    const b = starEl.querySelector<HTMLElement>(starGot === 1 ? '.s2' : '.s3')!;
+    b.classList.add('got', 'pop');
+    audio.plip(starGot * 3, 6);
+    if (starGot === 2) audio.shootingStar();
+    haptic('chain');
+    jar.celebrate(starGot === 1 ? '★★ reached!' : '★★★ reached!', [0xffd34d, 0xffffff]);
+  }
+}
+
+/** New personal best during play: Endless runs a ribbon across the jar; Journey a smaller cheer. */
+let bestMark = 0;
+let bestFired = true;
+function bestSetup(): void {
+  if (journeyIdx !== null) {
+    bestMark = loadJourney()[JOURNEY[journeyIdx].id]?.score ?? 0;
+    bestFired = bestMark <= 0;
+    return;
+  }
+  if (!run?.banked) bestFired = false;
+  bestMark = Math.max(0, ...loadScores().map((e) => e.score));
+  if (bestMark <= 0 || runTotal() > bestMark) bestFired = true;
+}
+const ribbon = document.createElement('div');
+ribbon.id = 'bestribbon';
+ribbon.className = 'hidden';
+ribbon.innerHTML = '<span>NEW BEST!</span>';
+appEl.appendChild(ribbon);
+function bestCheck(v: number): void {
+  if (bestFired || mode !== 'solo' || v <= bestMark) return;
+  bestFired = true;
+  audio.shootingStar();
+  haptic('chain');
+  if (journeyIdx !== null) {
+    jar.celebrate('New best!', [0x9ff3e0, 0xffffff]);
+    return;
+  }
+  jar.celebrate(null, [0xffd34d, 0xffffff], true);
+  ribbon.classList.remove('hidden', 'go');
+  void ribbon.offsetWidth;
+  ribbon.classList.add('go');
+  setTimeout(() => ribbon.classList.add('hidden'), 2000);
+}
+
+jar.onParty = (level) => {
+  const bd = document.getElementById('backdrop')!;
+  bd.classList.remove('party');
+  void bd.offsetWidth;
+  bd.style.setProperty('--party', String(0.12 + level * 0.04));
+  bd.classList.add('party');
+};
+jar.onStreak = (n, broke) => {
+  if (n === 3 || n === 5 || n === 10 || (n > 10 && n % 5 === 0)) {
+    audio.plip(Math.min(7, 2 + Math.floor(n / 3)), 8);
+    if (n >= 5) haptic('lock');
+  }
+  if (broke >= 3) audio.ui();
+};
 function bump(el: HTMLElement): void {
   el.classList.remove('bump');
   void el.offsetWidth; // restart the CSS animation
@@ -874,14 +1005,9 @@ function bump(el: HTMLElement): void {
 function updateHud(animate = true): void {
   if (!game) return;
   hud.level.textContent = journeyIdx !== null ? JOURNEY[journeyIdx].id : String(game.level + 1);
-  const score = runTotal(); // solo: the whole run's score
-  if (score !== shown.score) {
-    const grew = score.toLocaleString().length !== hud.score.textContent?.length;
-    hud.score.textContent = score.toLocaleString();
-    if (grew) fitHud();
-    if (animate) bump(hud.score);
-    shown.score = score;
-  }
+  // solo: the whole run's score. It rolls up as each pop's points fly in (rollScore, every frame); a new
+  // level or run (animate false) snaps straight to it
+  if (!animate || mode !== 'solo') setScoreShown(runTotal());
   if (game.jellies !== shown.jellies) {
     hud.jellies.textContent = String(game.jellies);
     if (animate) bump(hud.jellies);
@@ -1096,6 +1222,7 @@ function onGameEvents(events: GameEvent[]): void {
               () => (won ? startLevel(next) : newRun(settings)),
               toMenu,
               onPrize,
+              tallySounds,
             ),
           g.finaleNow ? 2700 : 1900, // after a final bow, let its ghost finish blowing kisses
         );
@@ -1296,6 +1423,7 @@ window.addEventListener('keydown', (e) => {
 app.ticker.add((ticker) => {
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
+  rollScore(dt / 1000);
 
   let inIntro = !!game && time < introUntil;
   if (game && !paused && introPending && !inIntro) {
@@ -1709,7 +1837,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries
