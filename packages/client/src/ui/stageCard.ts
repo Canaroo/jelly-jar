@@ -50,7 +50,91 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
 }
 
 export function hideStageCard(): void {
+  hideSpecialCard();
   timers.forEach(clearTimeout);
   timers = [];
   card.className = 'hidden';
+}
+
+// ------------------------------------------------------------------ special stage card (2.2+)
+
+const TWIST_ICON: Record<string, string> = {
+  rushStart: '⚡',
+  towers: '🏰',
+  solid: '🎨',
+  tall: '🗼',
+  checker: '🏁',
+  faster: '💨',
+  heart: '💖',
+  solidFast: '🎨💨',
+  tallFast: '🌙',
+  finale: '🎆',
+};
+const CONFETTI = ['#ff2a55', '#0088ff', '#ffbe00', '#ff7ad9', '#9ff3e0', '#ffffff'];
+
+let special: HTMLElement | null = null;
+let specialTimers: number[] = [];
+let specialDone: (() => void) | null = null;
+let specialEnds = 0;
+
+/**
+ * A Journey special stage (x-3): before the usual stage card, a party card floats up over the jar to say so:
+ * "SPECIAL STAGE!", the twist's icon and name and what it does, with confetti. It leaves on its own after
+ * `holdSec` (or sooner, see hurrySpecial), then `onDone` brings on the stage card.
+ */
+export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () => void): void {
+  hideSpecialCard();
+  if (!st.twist) return onDone();
+  const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  special = document.createElement('div');
+  special.id = 'specialcard';
+  special.setAttribute('role', 'status');
+  special.setAttribute('aria-live', 'polite');
+  const bits = Array.from({ length: 22 }, (_, i) => {
+    const a = (i / 22) * Math.PI * 2 + Math.random() * 0.3;
+    const r = 120 + Math.random() * 90;
+    return `<i style="--dx:${Math.round(Math.cos(a) * r)}px;--dy:${Math.round(Math.sin(a) * r - 40)}px;--r:${Math.round(Math.random() * 720 - 360)}deg;--d:${(0.15 + Math.random() * 0.25).toFixed(2)}s;background:${CONFETTI[i % CONFETTI.length]}"></i>`;
+  }).join('');
+  special.innerHTML = `
+    <div class="sp-fx" aria-hidden="true">${bits}</div>
+    <div class="sp-card">
+      <div class="sp-burst" aria-hidden="true"></div>
+      <div class="sp-rib">SPECIAL STAGE!</div>
+      <div class="sp-id">${e(st.id)}</div>
+      <div class="sp-ic" aria-hidden="true">${TWIST_ICON[st.twist.kind] ?? '★'}</div>
+      <div class="sp-name">${e(st.twist.name)}</div>
+      <div class="sp-text">${e(st.twist.text)}</div>
+    </div>`;
+  card.parentElement!.appendChild(special);
+  specialDone = onDone;
+  specialEnds = performance.now() + holdSec * 1000;
+  specialTimers.push(window.setTimeout(() => hurrySpecial(), holdSec * 1000));
+}
+
+/** The special card is up: seconds it still has to go, else 0. */
+export function specialLeft(): number {
+  return special && !special.classList.contains('out') ? Math.max(0, (specialEnds - performance.now()) / 1000) : 0;
+}
+
+/** Send the special card off now (a tap, or its time is up) and bring on what follows. */
+export function hurrySpecial(): void {
+  if (!special || special.classList.contains('out')) return;
+  const el = special;
+  specialTimers.forEach(clearTimeout);
+  specialTimers = [];
+  el.classList.add('out');
+  window.setTimeout(() => el.remove(), 400);
+  special = null;
+  const done = specialDone;
+  specialDone = null;
+  done?.();
+}
+
+/** Gone at once, and nothing follows (leaving the stage, or the whole intro skipped). */
+export function hideSpecialCard(): void {
+  specialTimers.forEach(clearTimeout);
+  specialTimers = [];
+  specialDone = null;
+  special?.remove();
+  special = null;
 }
