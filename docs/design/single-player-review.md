@@ -312,3 +312,36 @@ Each step can ship on its own as a numbered release.
   - an interactive first level;
   - a calmer-effects setting;
   - a Retry-first result card.
+
+### The big release: scope and scoring (decided)
+
+Everything below ships together in one release. The Daily Jar is left for a later release.
+
+- **Modes:** Play opens Journey at your next stage; Endless is a second button.
+- **Journey:**
+  - 10 worlds × 3 stages, on the map described above.
+  - Each stage has a fixed seed and a fixed speed, so every player gets the same board and the same Drops.
+  - 1–3 stars from three score targets, set by simulation with a simple bot, not by hand.
+  - Losing retries the stage at once.
+  - No rescue in Journey.
+- **Endless:**
+  - Today's run: back to back, and one overflow ends it.
+  - Speed stays the player's choice (low, medium, high).
+  - **Checkpoints:** once you've reached a lap (Level 11, 21, …), you can start a run there. Nothing is banked, so the run starts at 0. Skipping the early levels saves time but gives up their points, so a run from Level 1 can always score the most.
+- **Scoreboards:**
+  - **Endless:** as today, one board per speed, this week and all time. A **new season** starts with this release: older runs stay in the database but are no longer shown, since they were scored without Sugar Crash or the rescue.
+  - **Journey:** a top 50 per stage, shown on the stage card. Every player gets the same seed, so it's the fairest race in the game. Your best score and stars are also kept on the device.
+  - The Firestore rules are updated:
+    - the score ceiling now includes the Sugar Crash bonus;
+    - Endless posts carry a season and a start level;
+    - Journey posts go to their own collection, with a ceiling per stage.
+- **Sugar Crash:**
+  - When a Rush ends, its pops are counted and paid out as one bonus: 50 × pops², capped, times the speed multiplier.
+  - It applies in both modes, and the bonus counts toward Journey stars.
+- **Sugar Shake (the rescue):**
+  - Endless only.
+  - Earned in the run: a Sugar Crash of 10 or more pops fills a Shake token, at most one held.
+  - When the jar overflows while you hold one, Lolli shakes the jar: the top 3 rows of loose halves melt away (Jellies stay) and play goes on.
+  - At most once per run.
+  - Everyone can earn it the same way, so the boards stay fair.
+- **Steerable Toons:** the Toon Blob comes down slowly under its parachute and can be dragged or moved left and right like a Drop. If it isn't touched within about 2 s, it falls into the shortest column as today.
