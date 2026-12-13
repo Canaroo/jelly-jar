@@ -1,14 +1,15 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
+import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
 import { startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
-import { flushPosts, queuePost } from './net/leaderboard';
+import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
 import { FIRST_FLY, JarView } from './render/jar';
 import { Keyboard } from './input/keyboard';
@@ -20,11 +21,12 @@ import { installTunePanel } from './dev/tunePanel';
 import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
-import { hideStageCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { hideStageCard, showJourneyCard, showRoundCard, showStageCard } from './ui/stageCard';
+import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showToonIntro, type Settings } from './ui/screens';
-import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, noteReached, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -469,16 +471,18 @@ function continueRun(): void {
  */
 function saveMidLevel(): boolean {
   const g = game;
-  if (mode !== 'solo' || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
+  if (mode !== 'solo' || journeyIdx !== null || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
   run.game = g.snapshot();
   saveRun(run);
   return true;
 }
 
-const runTotal = () => (mode === 'solo' && run ? run.banked : 0) + (game?.score ?? 0);
+const runTotal = () => (mode === 'solo' && run && journeyIdx === null ? run.banked : 0) + (game?.score ?? 0);
 
 function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
+  journeyIdx = null;
+  setHudLabel('Level');
   settings.level = level;
   staged = false;
   // keep everything the run carries (Rush recharge, Sugar Shake, checkpoint, season…): only the level, speed and save change
@@ -511,6 +515,11 @@ function startLevel(level: number, saved: Game | null = null): void {
   const hold = jar.reset(game, true, CARD_HOLD);
   introUntil = time + hold;
   showStageCard(stageInfo(level), hold);
+  beginRound(changed, !!toon);
+}
+
+/** The shared start of a solo level or Journey stage, once the game, theme and stage card are set up. */
+function beginRound(changed: boolean, toon: boolean): void {
   if (changed) {
     audio.stageIn();
     jar.jiggle(0.08);
@@ -527,6 +536,126 @@ function startLevel(level: number, saved: Game | null = null): void {
   audio.stopMusic();
   audio.startMusic();
   updateHud(false);
+}
+
+// ------------------------------------------------------------------ Journey (1.51+)
+
+/** The Journey stage being played (null: Endless, versus or a dev stage). */
+let journeyIdx: number | null = null;
+const MAP_MUSIC_KEY = 'jellyjar.mapMusic';
+const mapMusicOn = () => {
+  try {
+    return localStorage.getItem(MAP_MUSIC_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
+function setHudLabel(text: string): void {
+  const el = hudEl.querySelector('.stat .label');
+  if (el) el.textContent = text;
+}
+
+/** The Journey map, over everything; `focus` scrolls to a stage, `card` opens its card. */
+function openJourney(opts: { focus?: number; card?: number } = {}): void {
+  hideTip();
+  roundOnScreen = false;
+  journeyIdx = null;
+  clearBeaten();
+  paused = true;
+  setInputEnabled(false);
+  audio.stopMusic();
+  hideStageCard();
+  hideOverlay();
+  setMood(null);
+  audio.mapMode(true);
+  audio.menuMode(mapMusicOn() && settings.music);
+  void flushStageBests();
+  showJourney(
+    {
+      onPlay: (i) => {
+        hideJourney();
+        audio.mapMode(false);
+        startStage(i);
+      },
+      onBack: () => {
+        hideJourney();
+        audio.mapMode(false);
+        toMenu();
+      },
+      onMusic: () => {
+        const on = !mapMusicOn();
+        try {
+          localStorage.setItem(MAP_MUSIC_KEY, on ? 'on' : 'off');
+        } catch {
+          /* storage blocked */
+        }
+        audio.unlock();
+        audio.menuMode(on && settings.music);
+        return on;
+      },
+      musicOn: () => mapMusicOn() && settings.music,
+      onUi: () => {
+        audio.unlock();
+        audio.ui();
+      },
+    },
+    opts,
+  );
+}
+
+/** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
+function startStage(index: number): void {
+  const st = JOURNEY[index];
+  audio.unlock();
+  journeyIdx = index;
+  staged = false;
+  abandoned = null;
+  roundOnScreen = true;
+  setHudLabel('Stage');
+  game = new Game(journeyOptions(st));
+  game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  if (isDecember()) putOnSantaHats(game);
+  hideOverlay();
+  const changed = applyTheme(st.world); // world n wears theme n
+  const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 : 0));
+  introUntil = time + hold;
+  showJourneyCard(st, game.jellies, hold);
+  beginRound(changed, !!st.toon);
+  shown.score = -1;
+  updateHud(false);
+}
+
+/** A stage is over: stars, best and its world top 50, then the result card. */
+function stageOver(g: Game, won: boolean, quit = false): void {
+  const st = JOURNEY[journeyIdx!];
+  const stars = starsFor(st, won, g.score);
+  let oldStars = 0;
+  let newBest = false;
+  let posted = false;
+  if (won) {
+    ({ oldStars, newBest } = noteStage(st.id, g.score, stars));
+    if (newBest && settings.worldScores) {
+      posted = queueStageBest(st.id, displayName(loadName()), g.score, Math.max(stars, oldStars));
+      if (posted && loadName()) void flushStageBests();
+    }
+  }
+  const after = won ? stageAfter(st.index) : null;
+  const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
+  showStageResult(
+    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted },
+    {
+      onNext: () => (after ? startStage(after.index) : openJourney()),
+      onRetry: () => startStage(st.index),
+      onMap: () => openJourney({ focus: after?.index ?? st.index }),
+      onName: (name) => renameStageBests(name),
+      onStar: (i) => {
+        audio.plip(i * 2, 6); // each star a step higher
+        if (i === 2) audio.shootingStar();
+        haptic(i === 2 ? 'chain' : 'lock');
+      },
+    },
+  );
 }
 
 function toMenu(): void {
@@ -551,6 +680,10 @@ function toMenu(): void {
     },
     onChange: applySettings,
     onVersus: enterVersus,
+    onJourney: () => {
+      audio.ui();
+      openJourney();
+    },
     onPreview: previewMusic,
     onPop: () => {
       audio.unlock();
@@ -603,7 +736,10 @@ function togglePause(): void {
     setInputEnabled(false);
     audio.suspend();
     hideTip();
-    showPause(settings, resume, quitLevel, applySettings, saveAndExit);
+    if (journeyIdx !== null) {
+      const i = journeyIdx;
+      showStagePause(settings, JOURNEY[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings);
+    } else showPause(settings, resume, quitLevel, applySettings, saveAndExit);
   }
 }
 
@@ -642,6 +778,13 @@ function quitLevel(): void {
   audio.stopMusic();
   const { entry, rank, total, postId } = endRun(g);
   showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize);
+}
+
+/** Leave a Journey stage from the pause screen (restart, or back to the map): nothing is lost or kept. */
+function leaveStage(then: () => void): void {
+  if (game) abandoned = game;
+  audio.stopMusic();
+  then();
 }
 
 /** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
@@ -686,7 +829,7 @@ function bump(el: HTMLElement): void {
 
 function updateHud(animate = true): void {
   if (!game) return;
-  hud.level.textContent = String(game.level + 1);
+  hud.level.textContent = journeyIdx !== null ? JOURNEY[journeyIdx].id : String(game.level + 1);
   const score = runTotal(); // solo: the whole run's score
   if (score !== shown.score) {
     const grew = score.toLocaleString().length !== hud.score.textContent?.length;
@@ -712,6 +855,7 @@ jar.onToonSay = (kind, text, seconds) => audio.toonTalk(kind, text, seconds);
 // a blob wears a name tag (what it does) the first time it shows up in a run; on dev test stages, every time
 jar.firstMeet = (kind) => {
   if (staged) return true;
+  if (journeyIdx !== null) return !seen(`jellyjar.jmet.${kind}`); // Journey: the first time you meet each one there
   if (mode !== 'solo' || !run || run.toonsMet?.includes(kind)) return false;
   run.toonsMet = [...(run.toonsMet ?? []), kind];
   saveRun(run);
@@ -872,6 +1016,10 @@ function onGameEvents(events: GameEvent[]): void {
         updateHud();
         if (mode === 'versus') {
           net.send({ t: 'result', outcome: won ? 'cleared' : 'toppedOut' });
+          break;
+        }
+        if (journeyIdx !== null) {
+          setTimeout(() => game === g && stageOver(g, won), g.finaleNow ? 2700 : 1900);
           break;
         }
         const next = won ? Math.min(LAST_LEVEL, g.level + 1) : 0;
@@ -1132,6 +1280,11 @@ function homeActions() {
 if (NATIVE) {
   void NativeApp.addListener('backButton', () => {
     const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
+    if (journeyShown()) {
+      hideJourney();
+      audio.mapMode(false);
+      return toMenu();
+    }
     if (game && !overlayUp && (mode === 'versus' || !paused)) togglePause();
     else if (overlayUp && mode === 'solo' && game && paused && game.phase !== 'won' && game.phase !== 'lost') togglePause();
     else void NativeApp.minimizeApp();
@@ -1429,7 +1582,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries

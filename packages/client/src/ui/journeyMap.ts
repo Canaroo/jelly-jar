@@ -1,0 +1,240 @@
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, worldGate, type JourneyStage } from '@jelly/core';
+import { THEMES } from './stages';
+import { journeyStars, nextStage, stageOpen, worldOpen, type JourneyProgress } from './profile';
+
+/**
+ * The Journey map (1.51+): a tall, scrolling cartoon map, one band per world, drawn as if with a playful marker.
+ * Built as one SVG from the progress on this device. See docs/design/single-player-review.md, "Journey map look and feel".
+ */
+
+/** What each world is about, under its banner. */
+export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale'];
+export const SPEED_LABEL = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
+
+const INK = '#17111f';
+const GOLD = '#ffd34d';
+const W = 412;
+const BAND = 650;
+const H = BAND * JOURNEY_WORLDS + 170;
+const STAR = 'M0,-1 L0.29,-0.4 L0.95,-0.31 L0.47,0.15 L0.59,0.81 L0,0.5 L-0.59,0.81 L-0.47,0.15 L-0.95,-0.31 L-0.29,-0.4 Z';
+/** Each world's drifting decorations. */
+const MOTIF = ['cloud', 'bubble', 'leaf', 'fizz', 'slice', 'berry', 'puff', 'fizz', 'star', 'star'] as const;
+
+const baseOf = (w: number) => H - 110 - w * BAND;
+const yOf = (w: number, s: number) => baseOf(w) - 175 - s * 165 - (s === 2 ? 25 : 0);
+const xOf = (w: number, s: number) => (w % 2 === 0 ? [118, 296, 128] : [294, 116, 284])[s];
+const posOf = (st: JourneyStage): [number, number] => [xOf(st.world, st.stage), yOf(st.world, st.stage)];
+
+/** A tiny seeded random, so the decorations sit in the same places every time. */
+function rand(seed: number): () => number {
+  let s = seed >>> 0 || 1;
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+}
+
+const f1 = (n: number) => n.toFixed(1);
+
+function star(x: number, y: number, r: number, fill: string, ink = INK, w = 0.34): string {
+  // a fat marker-outlined star: the ink stroke is painted under the fill, so the outline is chunky but even
+  return `<path d="${STAR}" transform="translate(${f1(x)},${f1(y)}) scale(${r})" fill="${fill}" stroke="${ink}" stroke-width="${w}" stroke-linejoin="round" paint-order="stroke"/>`;
+}
+
+function starPill(cx: number, cy: number, n: number, reached: boolean): string {
+  let out = `<rect x="${cx - 38}" y="${cy - 16}" width="76" height="32" rx="16" fill="${INK}" opacity=".78"/>`;
+  for (let i = 0; i < 3; i++) {
+    const x = cx + (i - 1) * 23;
+    const y = cy + (i === 1 ? 0 : 2);
+    out += reached && i < n
+      ? star(x, y, 10, GOLD) + `<circle cx="${x - 3}" cy="${y - 3}" r="1.8" fill="#fff" opacity=".9"/>`
+      : star(x, y, 9, reached ? '#3a3350' : '#2a2438', reached ? '#8e86a8' : '#5a5370', 0.14);
+  }
+  return out;
+}
+
+function burst(x: number, y: number, r: number, n: number, fill: string): string {
+  const p: string[] = [];
+  for (let i = 0; i < n * 2; i++) {
+    const a = (Math.PI * i) / n;
+    const rr = i % 2 === 0 ? r : r * 0.78;
+    p.push(`${f1(x + rr * Math.cos(a))},${f1(y + rr * Math.sin(a))}`);
+  }
+  return `<polygon points="${p.join(' ')}" fill="${fill}" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
+}
+
+type JarState = 'done' | 'current' | 'open' | 'ahead' | 'locked';
+
+function jar(st: JourneyStage, accent: string, state: JarState): string {
+  const [x, y] = posOf(st);
+  const special = !!st.twist;
+  let body = { done: accent, current: '#ffffff', open: '#d6d9ea', ahead: '#8f94b4', locked: '#2c2442' }[state];
+  if (special && (state === 'ahead' || state === 'open')) body = '#f2d27a'; // special jars stay golden before you reach them
+  const k = special ? 1.22 : 1;
+  let out = `<g class="jjar" data-stage="${st.index}" role="button" aria-label="Stage ${st.id}${special ? ', special' : ''}">`;
+  out += `<circle cx="${x}" cy="${y}" r="${62 * k}" fill="transparent"/>`; // a big, forgiving tap target
+  if (state === 'current') out += `<circle cx="${x}" cy="${y}" r="${48 * k}" fill="${accent}" opacity=".35" class="jpulse"/>`;
+  if (special) {
+    const dim = state === 'locked' ? ' opacity=".45"' : '';
+    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, '#ff7ad9')}</g>`;
+    out += `<g${dim}>${burst(x, y + 2, 46, 10, GOLD)}</g>`;
+  }
+  const w = 60 * k;
+  const h = 56 * k;
+  out +=
+    `<g filter="url(#jmk)"><rect x="${x - w / 2 + 4}" y="${y - h / 2 - 12 * k}" width="${w - 8}" height="${13 * k}" rx="6" fill="${INK}"/>` +
+    `<rect x="${x - w / 2}" y="${y - h / 2 + 2}" width="${w}" height="${h}" rx="${20 * k}" fill="${body}" stroke="${INK}" stroke-width="5"/></g>` +
+    `<rect x="${x - w / 2 + 9}" y="${y - h / 2 + 9}" width="${14 * k}" height="${8 * k}" rx="4" fill="#fff" opacity=".6"/>`;
+  if (state === 'locked') {
+    out +=
+      `<rect x="${x - 9}" y="${y}" width="18" height="14" rx="3" fill="#9aa3c7" stroke="${INK}" stroke-width="2"/>` +
+      `<path d="M${x - 6},${y} v-5 a6,6 0 0 1 12,0 v5" fill="none" stroke="#9aa3c7" stroke-width="3"/>`;
+  } else {
+    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${st.id}</text>`;
+  }
+  if (special) {
+    // a ribbon across the jar's foot: the stage reads as SPECIAL even with no colour cues
+    const ry = y + h / 2 + 4;
+    out +=
+      `<g filter="url(#jmk)"${state === 'locked' ? ' opacity=".6"' : ''}>` +
+      `<path d="M${x - 58},${ry - 4} l-10,12 l10,12 h14 v-24 z" fill="#c93a8e" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
+      `<path d="M${x + 58},${ry - 4} l10,12 l-10,12 h-14 v-24 z" fill="#c93a8e" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
+      `<rect x="${x - 50}" y="${ry - 10}" width="100" height="26" rx="6" fill="#ff5fc8" stroke="${INK}" stroke-width="4"/></g>` +
+      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">SPECIAL!</text>`;
+  }
+  return out + '</g>';
+}
+
+/** The player's Ruby Jelly, hopping on the current stage. */
+function jelly(x: number, y: number): string {
+  return (
+    `<g transform="translate(${x},${y})"><g class="jhop">` +
+    `<ellipse cx="0" cy="30" rx="16" ry="4" fill="#000" opacity=".3"/>` +
+    `<path d="M-9,-14 L-6,-25 L-1,-14 L2,-28 L6,-14 L10,-24 L12,-12 Z" fill="#ff2a55" stroke="${INK}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>` +
+    `<rect x="-19" y="-16" width="38" height="34" rx="14" fill="#ff2a55" stroke="${INK}" stroke-width="4"/>` +
+    `<circle cx="-7" cy="-1" r="5" fill="#fff"/><circle cx="7" cy="-1" r="5" fill="#fff"/>` +
+    `<circle cx="-6" cy="0" r="2.4" fill="${INK}"/><circle cx="8" cy="0" r="2.4" fill="${INK}"/>` +
+    `<path d="M-6,8 Q0,13 6,8" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></g></g>`
+  );
+}
+
+/** Drifting, theme-matched decorations: they make each world's background feel alive. */
+function motif(w: number, accent: string): string {
+  const r = rand(w * 7 + 3);
+  const u = (a: number, b: number) => a + (b - a) * r();
+  const base = baseOf(w);
+  const kind = MOTIF[w];
+  let out = '';
+  for (let i = 0; i < 11; i++) {
+    const x = u(16, W - 16);
+    const y = u(base - BAND + 50, base - 70);
+    const s = u(6, 13);
+    const dl = `animation-delay:-${u(0, 9).toFixed(1)}s`;
+    if (kind === 'cloud') out += `<g class="jdrift" style="${dl}" opacity=".4" fill="#fff"><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(s)}"/><circle cx="${f1(x + s)}" cy="${f1(y + 2)}" r="${f1(s * 0.8)}"/><circle cx="${f1(x - s)}" cy="${f1(y + 3)}" r="${f1(s * 0.7)}"/></g>`;
+    else if (kind === 'bubble' || kind === 'fizz') out += `<circle class="jrise" style="${dl}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(s * 0.8)}" fill="none" stroke="${kind === 'bubble' ? '#fff' : accent}" stroke-width="2.5" opacity=".45"/>`;
+    else if (kind === 'leaf') out += `<g class="jsway" style="${dl};transform-origin:${f1(x)}px ${f1(y)}px"><ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(s)}" ry="${f1(s * 0.5)}" transform="rotate(${Math.round(u(-50, 50))} ${f1(x)} ${f1(y)})" fill="${accent}" opacity=".4"/></g>`;
+    else if (kind === 'slice') out += `<g class="jsway" style="${dl};transform-origin:${f1(x)}px ${f1(y)}px" opacity=".4"><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(s)}" fill="${accent}"/><path d="M${f1(x - s)},${f1(y)} h${f1(2 * s)} M${f1(x)},${f1(y - s)} v${f1(2 * s)}" stroke="#fff" stroke-width="1.5"/></g>`;
+    else if (kind === 'berry' || kind === 'puff') out += `<circle class="jdrift" style="${dl}" cx="${f1(x)}" cy="${f1(y)}" r="${f1(s * 0.75)}" fill="${accent}" opacity=".35"/>`;
+    else out += `<g class="jtwinkle" style="${dl};transform-origin:${f1(x)}px ${f1(y)}px">${star(x, y, s * 0.7, accent, 'none', 0)}</g>`;
+  }
+  return out;
+}
+
+function road(points: [number, number][], lead = 0): string {
+  let d = `M ${points[0][0]} ${points[0][1] + lead} L ${points[0][0]} ${points[0][1]}`;
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1];
+    const [x1, y1] = points[i];
+    const my = (y0 + y1) / 2;
+    d += ` C ${x0} ${my}, ${x1} ${my}, ${x1} ${y1}`;
+  }
+  return d;
+}
+
+export function stateOf(st: JourneyStage, p: JourneyProgress, current: number): JarState {
+  if (!worldOpen(st.world, p)) return 'locked';
+  if (st.index === current) return 'current';
+  if (p[st.id]) return 'done';
+  return stageOpen(st.index, p) ? 'open' : 'ahead';
+}
+
+/** Why a world is still shut, for its banner (null: it's open). */
+export function worldLock(world: number, p: JourneyProgress): string | null {
+  if (worldOpen(world, p)) return null;
+  const need = worldGate(world);
+  if (journeyStars(p) < need) return `Collect ${need} ★ to open`;
+  return `Clear ${JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1].id} to open`;
+}
+
+/** The whole map as SVG markup, and where the current stage sits on it. */
+export function mapSvg(p: JourneyProgress): { svg: string; height: number; focusY: number; current: number } {
+  const current = nextStage(p);
+  const pts = JOURNEY.map(posOf);
+  const parts: string[] = [
+    `<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>`,
+    ...THEMES.map((t, w) => `<linearGradient id="jg${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.top}"/><stop offset="1" stop-color="${t.bottom}"/></linearGradient>`),
+    '</defs>',
+  ];
+  for (let w = 0; w < JOURNEY_WORLDS; w++) {
+    const base = baseOf(w);
+    const t = THEMES[w];
+    parts.push(`<rect x="0" y="${base - BAND}" width="${W}" height="${BAND + 2}" fill="url(#jg${w})"/>`, motif(w, t.accent));
+    parts.push(`<ellipse cx="${W / 2}" cy="${base - BAND / 2 + 10}" rx="188" ry="240" fill="${t.accent}" opacity=".13"/>`);
+  }
+  // the candy road: the walked part bright, the road ahead a little paler
+  for (const [d, op] of [
+    [road(pts.slice(0, current + 1), 140), 1],
+    [road(pts.slice(current)), 0.72],
+  ] as const) {
+    if (!d) continue;
+    parts.push(
+      `<g opacity="${op}"><path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linecap="round" filter="url(#jmk)"/>` +
+        `<path d="${d}" fill="none" stroke="#fff4fb" stroke-width="20" stroke-linecap="round"/>` +
+        `<path d="${d}" fill="none" stroke="#ff7ad9" stroke-width="20" stroke-dasharray="12 14"/></g>`,
+    );
+  }
+  // marker arrows halfway along each stretch, pointing the way up
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
+    const a = (Math.atan2(0.75 * (y1 - y0), 1.5 * (x1 - x0)) * 180) / Math.PI;
+    parts.push(`<path d="M-6,-8 L5,0 L-6,8" transform="translate(${(x0 + x1) / 2},${(y0 + y1) / 2}) rotate(${Math.round(a)})" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="${i <= current ? 1 : 0.7}"/>`);
+  }
+  for (let w = 0; w < JOURNEY_WORLDS; w++) {
+    const base = baseOf(w);
+    const t = THEMES[w];
+    const lock = worldLock(w, p);
+    const stages = JOURNEY.filter((s) => s.world === w);
+    const got = stages.reduce((n, s) => n + (p[s.id]?.stars ?? 0), 0);
+    if (lock) parts.push(`<rect x="0" y="${base - BAND}" width="${W}" height="${BAND}" fill="#07061a" opacity=".4"/>`);
+    const by = base - 52;
+    const tilt = w % 2 === 0 ? -1.5 : 1.5;
+    parts.push(
+      `<g transform="rotate(${tilt} ${W / 2} ${by})"><rect x="64" y="${by - 26}" width="${W - 128}" height="52" rx="14" fill="${INK}" stroke="${t.accent}" stroke-width="4" filter="url(#jmk)"/>` +
+        `<text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">WORLD ${w + 1} · ${t.name.toUpperCase()}</text>` +
+        `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${lock ? GOLD : '#e4e7f7'}">${lock ? `🔒 ${lock}` : `${WORLD_IDEAS[w]} · ${got}/9 ★`}</text></g>`,
+    );
+    for (const st of stages) {
+      const state = stateOf(st, p, current);
+      parts.push(jar(st, t.accent, state));
+      const [x, y] = posOf(st);
+      const sx = st.twist ? x + (x > W / 2 ? -118 : 118) : x + (x > W / 2 ? 78 : -78);
+      parts.push(starPill(sx, y + 4, p[st.id]?.stars ?? 0, !!p[st.id] && state !== 'locked'));
+    }
+  }
+  // "Next up!": hand-lettered, with a curly marker arrow into the current jar, and your Jelly hopping on it
+  const [cx, cy] = pts[current];
+  const left = cx > W / 2;
+  const nx = left ? cx - 160 : cx + 56;
+  const ny = cy - 40;
+  parts.push(jelly(cx, cy - 64));
+  parts.push(
+    `<text x="${nx}" y="${ny}" class="jhand" transform="rotate(${left ? -8 : 8} ${nx} ${ny})">Next up!</text>` +
+      (left
+        ? `<path d="M${nx + 70},${ny + 14} C ${nx + 92},${ny + 60} ${cx - 90},${ny + 70} ${cx - 42},${cy + 6}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
+          `<path d="M${cx - 58},${cy - 2} L${cx - 41},${cy + 7} L${cx - 50},${cy + 22}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="M${nx + 40},${ny + 14} C ${nx + 20},${ny + 60} ${cx + 90},${ny + 70} ${cx + 42},${cy + 6}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
+          `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`),
+  );
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet">${parts.join('')}</svg>`, height: H, focusY: cy, current };
+}
+
+/** Where a stage's jar sits down the map (map units). */
+export const stageY = (st: JourneyStage): number => posOf(st)[1];

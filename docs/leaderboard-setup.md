@@ -35,8 +35,9 @@ a small config block, and it goes into [`packages/client/src/net/firebaseConfig.
    | `scores` | `speed` Ascending, `week` Ascending, `score` Descending | Collection |
    | `scores` | `speed` Ascending, `season` Ascending, `score` Descending | Collection |
    | `scores` | `speed` Ascending, `season` Ascending, `week` Ascending, `score` Descending | Collection |
+   | `stages` | `stage` Ascending, `score` Descending | Collection |
 
-   The last two are for season 2 (1.51+). The deploy command below adds all of them from `firestore.indexes.json`.
+   The last three are new in 1.51: season 2's boards and the Journey stage boards. The deploy command below adds all of them from `firestore.indexes.json`.
 
    They take a few minutes to build ("Building…" → "Enabled").
 6. **Register the web app and copy its config.** Click the gear → **Project settings → General → Your apps →
@@ -89,7 +90,12 @@ the game keep working):
 npx firebase-tools deploy --only firestore --project YOUR-PROJECT-ID
 ```
 
-Wait until the two new indexes show **Enabled**, then release. Season 1's runs stay in the database.
+Wait until the three new indexes show **Enabled**, then release.
+
+**Journey stage boards (1.51+):** a `stages` collection holds each player's best on each Journey stage, one document
+per player per stage, named `<stage>_<uid>` (e.g. `4-3_abc…`). A post can only raise it. The ceiling is one level's
+60,000 × the stage's speed (worlds 1–3 slow, 4–7 medium, 8–10 fast, and 6-3 fast), and it shares the 20-second limit
+with runs. Remove a bad one the same way: Firestore → stages → the document → Delete. Season 1's runs stay in the database.
 - **No spam:** one post per player every 20 seconds.
 - Names are also screened in the game for obvious swear words and slurs (it falls back to "Player"). The rules
   can't do that, so anything that slips by, delete in the console.

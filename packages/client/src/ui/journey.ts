@@ -1,0 +1,131 @@
+import { JOURNEY, JOURNEY_STAGES, type JourneyStage } from '@jelly/core';
+import { leaderboardOn, stageBoard } from '../net/leaderboard';
+import { mapSvg, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
+import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
+import { THEMES } from './stages';
+import { toast } from './toast';
+
+export interface JourneyHandlers {
+  onPlay: (index: number) => void;
+  onBack: () => void;
+  /** Turns the map music on or off; returns whether it's on now. */
+  onMusic: () => boolean;
+  musicOn: () => boolean;
+  /** A button sound. */
+  onUi: () => void;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const n = (v: number) => v.toLocaleString();
+const starsText = (k: number) => '★'.repeat(k);
+
+let root: HTMLElement | null = null;
+
+export const journeyShown = () => !!root?.isConnected && !root.classList.contains('hidden');
+
+export function hideJourney(): void {
+  root?.classList.add('hidden');
+  root?.querySelector('.jsheet')?.classList.remove('on');
+}
+
+/** Open the map, scrolled to the current stage (or `focus`); `card` opens that stage's card at once. */
+export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number } = {}): void {
+  const p = loadJourney();
+  const { svg, height, current } = mapSvg(p);
+  root ??= Object.assign(document.createElement('div'), { id: 'journey' });
+  if (!root.isConnected) document.getElementById('app')!.append(root);
+  const cur = JOURNEY[current];
+  root.innerHTML = `
+    <div class="jtop">
+      <button class="jback" aria-label="Back">‹</button>
+      <h1>Journey</h1>
+      <button class="jsnd${h.musicOn() ? '' : ' off'}" aria-label="Map music">♪</button>
+      <div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>
+    </div>
+    <div class="jmap">${svg}</div>
+    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.id}<small>${esc(THEMES[cur.world].name)} · ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
+    <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
+  root.classList.remove('hidden');
+  const map = root.querySelector<HTMLElement>('.jmap')!;
+  const sheet = root.querySelector<HTMLElement>('.jsheet')!;
+  const focus = opts.focus !== undefined ? JOURNEY[opts.focus] : cur;
+  requestAnimationFrame(() => {
+    const svgH = map.querySelector('svg')!.getBoundingClientRect().height;
+    map.scrollTop = (stageY(focus) / height) * svgH - map.clientHeight / 2 + 40;
+  });
+  root.querySelector('.jback')!.addEventListener('click', () => {
+    h.onUi();
+    h.onBack();
+  });
+  root.querySelector('.jsnd')!.addEventListener('click', (e) => (e.currentTarget as HTMLElement).classList.toggle('off', !h.onMusic()));
+  root.querySelector('#jplay')!.addEventListener('click', () => {
+    h.onUi();
+    openCard(cur, h);
+  });
+  map.addEventListener('click', (e) => {
+    const g = (e.target as Element).closest<SVGGElement>('.jjar');
+    if (!g) return;
+    const st = JOURNEY[Number(g.dataset.stage)];
+    const lock = worldLock(st.world, loadJourney());
+    if (lock) return toast(`World ${st.world + 1}: ${lock.charAt(0).toLowerCase()}${lock.slice(1)}.`);
+    if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${JOURNEY[st.index - 1].id} first.`);
+    h.onUi();
+    openCard(st, h);
+  });
+  sheet.addEventListener('click', (e) => {
+    if (e.target === sheet) sheet.classList.remove('on');
+  });
+  if (opts.card !== undefined) openCard(JOURNEY[opts.card], h);
+}
+
+function openCard(st: JourneyStage, h: JourneyHandlers): void {
+  const sheet = root!.querySelector<HTMLElement>('.jsheet')!;
+  const card = sheet.querySelector<HTMLElement>('.jcard')!;
+  const p = loadJourney();
+  const best = p[st.id];
+  const t = THEMES[st.world];
+  const tiers = [0, st.targets[0], st.targets[1]];
+  const have = best?.stars ?? 0;
+  const nextT = have >= 1 && have < 3 ? tiers[have] : null;
+  const toNext = nextT !== null && best ? Math.max(0, nextT - best.score) : 0;
+  const pct = best ? Math.min(100, Math.round((best.score / st.targets[1]) * 100)) : 0;
+  card.innerHTML = `
+    ${st.twist ? '<div class="jflag">★ SPECIAL STAGE ★</div>' : '<div class="jgrab"></div>'}
+    <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.id}</div>
+      <div><h2>${esc(t.name)}</h2><div class="jsub">World ${st.world + 1} · ${WORLD_IDEAS[st.world]} · ${SPEED_LABEL[st.speed]} speed</div></div></div>
+    ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
+    <div class="jtgt">
+      <div class="${have >= 1 ? 'got' : ''}"><span>★</span>Clear it</div>
+      <div class="${have >= 2 ? 'got' : ''}"><span>★★</span>${n(st.targets[0])}</div>
+      <div class="${have >= 3 ? 'got' : ''}"><span>★★★</span>${n(st.targets[1])}</div>
+    </div>
+    <div class="jbest">${best ? `Your best: ${n(best.score)}${nextT !== null ? ` · ${n(toNext)} to the next star` : ' · all 3 stars!'}` : 'Not cleared yet. Every player gets this same jar.'}</div>
+    <div class="jbar"><i style="width:${pct}%"></i></div>
+    ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
+    <button class="jplay" id="jgo">${best ? 'Play again' : 'Play'} ${st.id}</button>`;
+  sheet.classList.add('on');
+  card.querySelector('#jgo')!.addEventListener('click', () => {
+    h.onUi();
+    sheet.classList.remove('on');
+    h.onPlay(st.index);
+  });
+  const ol = card.querySelector<HTMLElement>('.jrows');
+  if (ol) {
+    stageBoard(st.id)
+      .then((rows) => {
+        if (!ol.isConnected) return;
+        ol.innerHTML = rows.length
+          ? rows.map((r, i) => `<li class="${r.mine ? 'mine' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><em>${starsText(r.stars)}</em><i>${n(r.score)}</i></li>`).join('')
+          : '<li class="jwait">No scores yet. Be the first!</li>';
+      })
+      .catch(() => ol.isConnected && (ol.innerHTML = '<li class="jwait">The world scores can’t be reached right now.</li>'));
+  }
+}
+
+/** For the result card: is there a stage after this one, and can it be played now? */
+export function stageAfter(index: number): JourneyStage | null {
+  const next = JOURNEY[index + 1];
+  return next && stageOpen(next.index, loadJourney()) ? next : null;
+}
+
+export { nextStage, stateOf };

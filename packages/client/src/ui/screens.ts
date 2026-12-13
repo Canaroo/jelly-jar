@@ -1,6 +1,6 @@
 import { bindHowTo, howToHtml } from './howto';
 import { boingLetter, menuBackdrop } from './menubg';
-import { type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import {
@@ -15,6 +15,9 @@ import {
   saveName,
   shareScore,
   checkpoints,
+  journeyStars,
+  loadJourney,
+  nextStage,
   type RunSave,
   type ScoreEntry,
 } from './profile';
@@ -147,6 +150,8 @@ export interface MenuHandlers {
   onNewGame: (s: Settings, start?: number) => void;
   onChange: (s: Settings) => void;
   onVersus?: () => void;
+  /** Open the Journey map (1.51+: the main Play button). */
+  onJourney?: () => void;
   /** Play a short sample of a music style (null: stop the sample). */
   onPreview?: (style: 'original' | 'fever' | null) => void;
   /** A Drop in the menu backdrop was tapped and popped. */
@@ -243,9 +248,17 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     if (view === 'home') {
       const name = loadName();
       const best = bestScore();
-      const go = run
-        ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()} pts` : ''}${run.game ? ' · saved mid-level' : ''}</span>`
-        : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
+      const jp = loadJourney();
+      const js = JOURNEY[nextStage(jp)];
+      const jStars = journeyStars(jp);
+      const go = h.onJourney
+        ? `<span class="b-main">Play</span><span class="b-sub">Journey · ${Object.keys(jp).length ? `stage ${js.id}` : 'start at 1-1'}${jStars ? ` · ★ ${jStars}` : ''}</span>`
+        : run
+          ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}</span>`
+          : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
+      const endless = run
+        ? `<span class="b-main">Endless · Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()} pts` : ''}${run.game ? ' · saved mid-level' : ''}</span>`
+        : `<span class="b-main">Endless</span><span class="b-sub">One jar after another, for the world scores</span>`;
       show(`
         <div class="home">
           <button class="me-chip" data-go="settings">
@@ -259,7 +272,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           </div>
           <div class="home-actions">
             <button class="btn primary big" id="go">${go}</button>
-            ${run ? '<button class="linkbtn" data-go="new">Start over at Level 1</button>' : ''}
+            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}</button>` : ''}
+            ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Multiplayer</span><span class="b-sub">Host or join a game with friends</span></button>' : ''}
           </div>
           <nav class="iconbar">
@@ -270,12 +284,18 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           <div class="version">Jelly Jar version ${APP_VERSION}</div>
         </div>
       `);
-      panel.querySelector('#go')!.addEventListener('click', () => {
+      const endlessGo = () => {
         if (!(run && h.onContinue)) return render('new'); // a new run always starts by picking speed and music
         saveSettings(s);
         hideOverlay();
         h.onContinue();
+      };
+      panel.querySelector('#go')!.addEventListener('click', () => {
+        if (!h.onJourney) return endlessGo();
+        saveSettings(s);
+        h.onJourney();
       });
+      panel.querySelector('#endless')?.addEventListener('click', endlessGo);
       // the title is a toy: tap a letter and it boings; the first time, the letters drop in
       const logo = panel.querySelector<HTMLElement>('.jj2')!;
       if (!logoIntroDone) {
@@ -644,5 +664,86 @@ export function showPause(
     end.dataset.armed = '1';
     end.classList.add('danger');
     end.textContent = 'Tap again to end your run';
+  });
+}
+
+// ------------------------------------------------------------------------------------------------ Journey
+
+export interface StageResult {
+  id: string;
+  won: boolean;
+  /** The player left from the pause screen. */
+  quit?: boolean;
+  score: number;
+  stars: number;
+  /** Stars this stage had before (0: first clear). */
+  oldStars: number;
+  newBest: boolean;
+  best: number;
+  targets: readonly [number, number];
+  /** The stage after it, if it's open now ("4-1"), else null. */
+  next: string | null;
+  /** The best went on its way to the stage's world top 50. */
+  posted: boolean;
+}
+
+/**
+ * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
+ * on a clear the next stage is, with Retry beside it for more stars.
+ */
+export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void }): void {
+  const needName = r.posted && !loadName();
+  const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${0.25 + i * 0.35}s">★</span>`).join('');
+  const nextT = r.won && r.stars < 3 ? r.targets[r.stars - 1] : null;
+  show(`
+    <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Jar overflowed'}</h1>
+    ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
+    <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
+    <p>${r.won ? (r.newBest && r.oldStars ? 'New best on this stage!' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : 'First clear!') : r.quit ? 'Left the stage. Your stars are safe.' : 'So close. Same jar, same Drops: try it again!'}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${'★'.repeat(r.stars + 1)}</span>` : ''}</p>
+    ${needName ? `<div class="field"><label for="rname"><span>Your name for the stage's world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
+    ${r.won && r.next ? `<button class="btn primary" id="rnext">Next: stage ${r.next}</button><div class="row2"><button class="btn" id="rretry">Retry</button><button class="btn" id="rmap">Map</button></div>` : `<button class="btn primary" id="rretry">Retry ${r.id}</button><button class="btn" id="rmap">Map</button>`}
+  `);
+  const nameInput = panel.querySelector<HTMLInputElement>('#rname');
+  nameInput?.addEventListener('input', () => {
+    saveName(nameInput.value);
+    h.onName?.(cleanName(nameInput.value));
+  });
+  if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), (0.25 + i * 0.35) * 1000 + 200);
+  panel.querySelector('#rnext')?.addEventListener('click', () => {
+    hideOverlay();
+    h.onNext();
+  });
+  panel.querySelector('#rretry')!.addEventListener('click', () => {
+    hideOverlay();
+    h.onRetry();
+  });
+  panel.querySelector('#rmap')!.addEventListener('click', () => {
+    hideOverlay();
+    h.onMap();
+  });
+}
+
+/** Pause, in a Journey stage: resume, start the stage over, or go back to the map. */
+export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void): void {
+  show(`
+    <h1>Paused</h1>
+    <p>Stage ${id}</p>
+    ${togglesHtml(settings)}
+    <button class="btn primary" id="resume">Resume</button>
+    <div class="row2"><button class="btn" id="pretry">Restart</button><button class="btn" id="pmap">Map</button></div>
+    <p class="note">Leaving a stage keeps the stars you already have.</p>
+  `);
+  bindToggles(settings, onChange);
+  panel.querySelector('#resume')!.addEventListener('click', () => {
+    hideOverlay();
+    onResume();
+  });
+  panel.querySelector('#pretry')!.addEventListener('click', () => {
+    hideOverlay();
+    onRetry();
+  });
+  panel.querySelector('#pmap')!.addEventListener('click', () => {
+    hideOverlay();
+    onMap();
   });
 }

@@ -176,3 +176,49 @@ describe('reading the boards', () => {
     await assertFails(getDoc(doc(db, 'secrets', 'x')));
   });
 });
+
+describe('Journey stage boards (1.51+)', () => {
+  const best = (uid: string, over: Record<string, unknown> = {}) => ({ uid, name: 'Jelly Fan', stage: '4-3', score: 9000, stars: 2, at: serverTimestamp(), v: '1.51', ...over });
+  function postBest(uid: string, over: Record<string, unknown> = {}, id?: string) {
+    const db = env.authenticatedContext(uid).firestore();
+    const d = best(uid, over);
+    const b = writeBatch(db);
+    b.set(doc(db, 'stages', id ?? `${d.stage}_${uid}`), d);
+    b.set(doc(db, 'players', uid), { last: serverTimestamp() });
+    return b.commit();
+  }
+  const later = (uid: string) =>
+    env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'players', uid), { last: Timestamp.fromMillis(Date.now() - 30_000) }));
+
+  it('posts a best, named by stage and player', async () => {
+    await assertSucceeds(postBest('alice'));
+    await later('bob');
+    await assertFails(postBest('bob', {}, '4-3_alice')); // someone else's
+    await assertFails(postBest('bob', {}, '4-2_bob')); // the name doesn't match the stage
+  });
+
+  it('only goes up', async () => {
+    await assertSucceeds(postBest('alice'));
+    await later('alice');
+    await assertFails(postBest('alice', { score: 8000 }));
+    await later('alice');
+    await assertFails(postBest('alice', { score: 9000 }));
+    await later('alice');
+    await assertSucceeds(postBest('alice', { score: 9500, stars: 3, name: 'Alice' }));
+  });
+
+  it('checks the stage, stars and each stage\'s ceiling', async () => {
+    for (const over of [{ stage: '11-1' }, { stage: '0-1' }, { stage: '4-4' }, { stars: 0 }, { stars: 4 }, { score: 0 }, { score: 120001 }, { extra: 1 }]) {
+      await assertFails(postBest('alice', over));
+    }
+    await assertFails(postBest('alice', { stage: '1-1', score: 60001 })); // slow stage
+    await assertSucceeds(postBest('alice', { stage: '6-3', score: 180000 })); // 6-3 is fast
+  });
+
+  it('anyone reads a stage board, top 50', async () => {
+    await assertSucceeds(postBest('alice'));
+    const db = env.unauthenticatedContext().firestore();
+    await assertSucceeds(getDocs(query(collection(db, 'stages'), where('stage', '==', '4-3'), orderBy('score', 'desc'), limit(50))));
+    await assertFails(getDocs(query(collection(db, 'stages'), limit(500))));
+  });
+});

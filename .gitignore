@@ -5,3 +5,4 @@ dist-pub
 .DS_Store
 .claude/*
 !.claude/skills/
+packages/core/sim/journey-results.jsonl

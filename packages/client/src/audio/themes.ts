@@ -6,6 +6,7 @@
  *
  *   Menu (calm, low, bubbly): Bubble Bath
  *   Sugar Rush (excited, in the spirit of a sugar-plum dance): Candy Gallop
+ *   Journey map (1.51, jaunty and on its way somewhere): Marker March
  * Chosen in 1.37 from three of each (the others, Jelly Lullaby, Lava Lamp Lounge, Fizzy Chase and Twirl Waltz,
  * are in git history).
  */
@@ -152,3 +153,59 @@ const candyGallop: Theme = {
 
 export const MENU_THEMES: readonly Theme[] = [bubbleBath];
 export const RUSH_THEMES: readonly Theme[] = [candyGallop];
+
+// ---------------------------------------------------------------------------------------------- Journey map
+
+/**
+ * Marker March (112 BPM, G major): the Journey map's own tune. A walking pizzicato bass, a bouncy marimba tune
+ * that climbs like the road does, toy-drum taps and a little bell fanfare every 8 bars. Setting off somewhere.
+ */
+const MARCH_ROOTS = [43, 40, 36, 38, 43, 47, 36, 38];
+const MARCH_CHORDS = [
+  [55, 59, 62], // G
+  [52, 55, 59], // Em
+  [48, 52, 55], // C
+  [50, 54, 57], // D
+  [55, 59, 62], // G
+  [47, 50, 54], // Bm
+  [48, 52, 55], // C
+  [50, 54, 57], // D
+];
+const MARCH_MEL: Record<number, number>[] = [
+  { 0: 74, 2: 71, 4: 74, 6: 79, 8: 78, 12: 74 },
+  { 0: 76, 2: 74, 4: 71, 8: 67, 10: 71, 12: 74 },
+  { 0: 72, 2: 76, 4: 79, 6: 76, 8: 72, 12: 76 },
+  { 0: 74, 4: 78, 6: 81, 8: 78, 12: 74, 14: 76 },
+  { 0: 79, 2: 78, 4: 76, 6: 74, 8: 79, 12: 83 },
+  { 0: 81, 2: 78, 4: 74, 8: 78, 10: 81, 12: 83 },
+  { 0: 84, 2: 83, 4: 81, 6: 79, 8: 76, 10: 79, 12: 84 },
+  { 0: 81, 4: 78, 6: 81, 8: 86 },
+];
+const markerMarch: Theme = {
+  name: 'Marker March',
+  bpm: 112,
+  stepsPerBar: 16,
+  bars: 8,
+  swing: 0.18,
+  play(kit, s, t, bus) {
+    const bar = Math.floor(s / 16);
+    const i = s % 16;
+    const ch = MARCH_CHORDS[bar];
+    const root = MARCH_ROOTS[bar];
+    // walking bass: root, fifth, octave, a step toward the next chord
+    const walk = [root, root + 7, root + 12, MARCH_ROOTS[(bar + 1) % 8] + (i === 12 ? -1 : 0)];
+    if (i % 4 === 0) kit.osc('triangle', mtof(walk[i / 4]), t, 0.3, 0.22, bus);
+    // off-beat marimba chords: the "oom-pah" of a march
+    if (i % 4 === 2) for (const n of ch) kit.marimba(n, t, 0.12, bus);
+    const m = MARCH_MEL[bar][i];
+    if (m) kit.marimba(m, t, 0.4, bus);
+    // toy drum: a tap on 1 and 3, a little roll into every other bar
+    if (i === 0 || i === 8) kit.noise(t, 0.05, 0.05, 'bandpass', 1800, bus);
+    if (bar % 2 === 1 && i >= 13) kit.noise(t, 0.03, 0.03, 'bandpass', 2400, bus);
+    if (i % 2 === 1) kit.noise(t, 0.015, 0.008, 'highpass', 8000, bus);
+    // bell fanfare at the end of the tune
+    if (bar === 7 && m) kit.bell(m + 12, t + 0.01, 0.16, bus, 0.3);
+  },
+};
+
+export const MAP_THEME: Theme = markerMarch;

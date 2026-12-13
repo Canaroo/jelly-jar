@@ -336,12 +336,39 @@ Everything below ships together in one release. The Daily Jar is left for a late
     - Endless posts carry a season and a start level;
     - Journey posts go to their own collection, with a ceiling per stage.
 - **Sugar Crash:**
-  - When a Rush ends, its pops are counted and paid out as one bonus: 50 × pops², capped, times the speed multiplier.
+  - When a Rush ends, its pops are counted and paid out as one bonus: pops² ÷ 5, counting at most 100 pops (2,000 at most), times the speed multiplier. A level cleared mid-Rush pays it before the win.
   - It applies in both modes, and the bonus counts toward Journey stars.
 - **Sugar Shake (the rescue):**
   - Endless only.
-  - Earned in the run: a Sugar Crash of 10 or more pops fills a Shake token, at most one held.
-  - When the jar overflows while you hold one, Lolli shakes the jar: the top 3 rows of loose halves melt away (Jellies stay) and play goes on.
+  - Earned in the run: a Sugar Crash of 30 or more pops fills a Shake token, at most one held.
+  - When the jar overflows while you hold one, the jar shakes: every loose half from the middle row up melts away (Jellies and Toon Blobs stay) and play goes on.
   - At most once per run.
   - Everyone can earn it the same way, so the boards stay fair.
-- **Steerable Toons:** the Toon Blob comes down slowly under its parachute and can be dragged or moved left and right like a Drop. If it isn't touched within about 2 s, it falls into the shortest column as today.
+- **Steerable Toons:** the Toon Blob comes down slowly under its parachute and can be dragged or moved left and right like a Drop, or dropped fast. Left alone, it lands where it was headed, as before.
+- **Scoring, rescaled to a tenth** so totals stay readable on the boards: a Jelly is 10, doubling with each one popped in the same chain up to ×16; a Toon Blob blast is 20 a cell; both ×2 in a Rush and × the speed (1, 2, 3).
+- **Floating points:** every pop shows its points over the jar, bigger for bigger pops, pink in a Rush.
+
+### Journey as built (1.51)
+
+- **Stages:** stage *n* (0–29) uses Endless Level *n*'s rules. World *w* wears theme *w*.
+- **Speed by world:** worlds 1–3 slow, 4–7 medium, 8–10 fast. The specials marked "faster" go up one.
+- **Special stages (x-3):**
+
+  | Stage | Twist | What it does |
+  | --- | --- | --- |
+  | 1-3 | Sugar to start | The Rush meter starts full |
+  | 2-3 | Twin towers | Jellies only in two 2-wide towers, up to row 13 |
+  | 3-3 | Solid Drops | Every Drop is one flavor, both halves |
+  | 4-3 | Fizz tower | Jellies stacked up to row 14 (at most 56, as for every tall stack) |
+  | 5-3 | Checkerboard | Jellies only on a checkerboard |
+  | 6-3 | Speed up | One speed faster |
+  | 7-3 | Sweetheart | Jellies packed into a heart |
+  | 8-3 | Solid and speedy | One-flavor Drops, one speed faster |
+  | 9-3 | Midnight tower | A tall stack, one speed faster |
+  | 10-3 | Grand finale | A tall stack, a full Rush, top speed |
+
+- **Stars:** ★ for clearing; ★★ and ★★★ at two score targets. A bot plays each stage at a human pace (`sim/journey.sim.ts`): ★★★ is 85% of its score, ★★ 45%. Each stage keeps the first seed the bot wins (its score at a slower pace is logged too); ★★ is never below 1.4× and ★★★ never below 2.2× the stage's plain score (every Jelly popped on its own), so ★★★ always takes popping Jellies together.
+- **Worlds open** with the world before cleared and 1.6 stars a stage so far (world 2 at 5 ★, world 10 at 43 ★).
+- **Boards:** each player's best per stage is one Firestore document (`stages/<stage>_<uid>`) that can only go up; the stage card shows the top 50.
+- **Toon Blobs:** from stage 2-2 (Level 5), three per stage, the same for everyone.
+- **Map music:** Marker March, its own tune; the ♪ in the map's top bar turns it off.

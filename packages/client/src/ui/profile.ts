@@ -1,4 +1,4 @@
-import { TOON_KINDS, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, TOON_KINDS, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -186,4 +186,63 @@ export async function shareScore(e: ScoreEntry): Promise<'shared' | 'copied' | '
   } catch {
     return 'failed';
   }
+}
+
+// ------------------------------------------------------------------------------------------------ Journey
+
+const JOURNEY_KEY = 'jellyjar.journey';
+
+/** Your best on a Journey stage (only cleared stages are kept). */
+export interface StageBest {
+  score: number;
+  stars: number;
+}
+
+export type JourneyProgress = Record<string, StageBest>;
+
+export function loadJourney(): JourneyProgress {
+  try {
+    const v = JSON.parse(localStorage.getItem(JOURNEY_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A cleared stage: keeps the best score and the most stars (a lower score never takes stars away).
+ * Says what's new, for the result card.
+ */
+export function noteStage(id: string, score: number, stars: number): { newBest: boolean; firstClear: boolean; oldStars: number } {
+  const all = loadJourney();
+  const old = all[id];
+  all[id] = { score: Math.max(old?.score ?? 0, score), stars: Math.max(old?.stars ?? 0, stars) };
+  try {
+    localStorage.setItem(JOURNEY_KEY, JSON.stringify(all));
+  } catch {
+    /* storage blocked */
+  }
+  return { newBest: score > (old?.score ?? 0), firstClear: !old, oldStars: old?.stars ?? 0 };
+}
+
+export const journeyStars = (p: JourneyProgress): number => Object.values(p).reduce((n, b) => n + (b.stars || 0), 0);
+
+/** A world opens with enough stars and once the world before it is cleared. */
+export function worldOpen(world: number, p: JourneyProgress): boolean {
+  if (world <= 0) return true;
+  const prevLast = JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1];
+  return !!p[prevLast.id] && journeyStars(p) >= worldGate(world);
+}
+
+/** A stage can be played once its world is open and the stage before it is cleared. */
+export function stageOpen(index: number, p: JourneyProgress): boolean {
+  const s = JOURNEY[index];
+  if (!s || !worldOpen(s.world, p)) return false;
+  return index === 0 || !!p[JOURNEY[index - 1].id];
+}
+
+/** Where Play goes: the first open stage not cleared yet; else the first one short of 3 stars; else the last. */
+export function nextStage(p: JourneyProgress): number {
+  const open = JOURNEY.filter((s) => stageOpen(s.index, p));
+  return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
 }
