@@ -299,7 +299,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       // Endless checkpoints: Level 1 (the default: the full run scores the most), or the first level of any lap reached
       const starts = checkpoints();
       let startAt = starts.includes(lastStart) ? lastStart : 0;
-      const startSub = () => `Level ${startAt + 1} · ${stageInfo(startAt).theme.name}`;
+      const startSub = () => (startAt ? `Level ${startAt + 1} · Lap ${stageInfo(startAt).lap}` : `Level 1 · ${stageInfo(0).theme.name}`);
       const pickBtn = (group: string, v: string, on: boolean, icon: string, label: string, sub: string) =>
         `<button class="pick${on ? ' on' : ''}" data-g="${group}" data-v="${v}" aria-pressed="${on}"><span class="pk-ico">${icon}</span><b>${label}</b><small>${sub}</small></button>`;
       show(`
@@ -320,7 +320,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           ${
             starts.length > 1
               ? `<h3>Start at <span class="hint">skipped levels score nothing</span></h3>
-          <div class="picks starts">${starts.map((l) => pickBtn('start', String(l), l === startAt, l ? '🚩' : '🏁', `Level ${l + 1}`, stageInfo(l).theme.name)).join('')}</div>`
+          <div class="picks starts">${starts.map((l) => pickBtn('start', String(l), l === startAt, l ? '🚩' : '🏁', `Level ${l + 1}`, l ? `Lap ${stageInfo(l).lap}` : 'From the top')).join('')}</div>`
               : ''
           }
         </div>
