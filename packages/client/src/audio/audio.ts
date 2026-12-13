@@ -815,6 +815,13 @@ export class AudioEngine {
     this.osc('sine', mtof(m), this.now, 0.12, 0.07, this.sfxBus, { freqEnd: mtof(m + 7) });
   }
 
+  /** A result-card tally tick: a tiny, quiet click that climbs with the count (k 0..1). */
+  tally(k: number): void {
+    if (!this.ok()) return;
+    const m = 72 + Math.round(k * 14);
+    this.osc('triangle', mtof(m), this.now, 0.04, 0.035, this.sfxBus);
+  }
+
   go(): void {
     if (!this.ok()) return;
     const t = this.now;

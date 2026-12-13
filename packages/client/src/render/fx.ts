@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Point, Text } from 'pixi.js';
 import { T } from '../tuning';
 import { easeOutBack, star } from './jelly';
 import { DISPLAY_FONT } from './theme';
@@ -38,6 +38,53 @@ interface Popup {
   max: number;
   y0: number;
 }
+
+/**
+ * A pop's points (2.3+): tiered by value, counts up from 0, holds a beat, then flies into the score in the top bar
+ * with a sparkle trail. 0 small (white), 1 good (gold, bounce), 2 great (orange-pink, slams in), 3 huge (rainbow,
+ * slams in, shakes). In a Rush everything glows pink and wears a ×2 badge.
+ */
+interface ScorePop {
+  box: Container;
+  num: Text;
+  value: number;
+  shown: number;
+  tier: number;
+  rush: boolean;
+  x: number;
+  y: number;
+  age: number;
+  count: number;
+  hold: number;
+  fly: number;
+  /** In flight: where it set off from, and the score's spot it heads for (popups' own coordinates). */
+  fx: number;
+  fy: number;
+  tx: number;
+  ty: number;
+  flying: boolean;
+  /** No score to fly to (versus): it just floats up and fades, the old way. */
+  floatOnly: boolean;
+  lastTick: number;
+  done: boolean;
+}
+
+interface Sparkle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: number;
+  life: number;
+  max: number;
+  r: number;
+}
+
+export const SCORE_TIERS = [50, 200, 800] as const;
+export const scoreTier = (v: number) => (v >= SCORE_TIERS[2] ? 3 : v >= SCORE_TIERS[1] ? 2 : v >= SCORE_TIERS[0] ? 1 : 0);
+const TIER_FILL = [0xffffff, 0xffd34d, 0xff8f4a, 0xffffff];
+const TIER_STROKE = [0x8a5a00, 0x5a2a00, 0x7a0f4a, 0x1a1030];
+const RAINBOW = [0xff2a55, 0xff8f4a, 0xffd34d, 0x6be08a, 0x4ab8ff, 0xb57cff];
 
 interface Word {
   tag?: string;
@@ -148,6 +195,12 @@ export class Fx {
   /** Drawn over the cells: droplets, trails. */
   readonly over = new Graphics();
   readonly popups = new Container();
+  /** Sparkles live with the popups (unstretched, and free to follow points out of the jar to the score). */
+  private readonly sparkG = new Graphics();
+
+  constructor() {
+    this.popups.addChild(this.sparkG);
+  }
 
   private droplets: Droplet[] = [];
   private stains: Stain[] = [];
@@ -159,6 +212,14 @@ export class Fx {
   private confetti: Confetto[] = [];
   private ghosts: Ghost[] = [];
   private hearts: Heart[] = [];
+  private scores: ScorePop[] = [];
+  private sparkles: Sparkle[] = [];
+  /** Where the score is on screen (canvas pixels), for points to fly into; null: they float off instead. */
+  scoreTarget: (() => { x: number; y: number } | null) | null = null;
+  /** A pop's points reached the score. */
+  onScoreArrive: ((value: number, tier: number) => void) | null = null;
+  /** A tick while a pop's points count up (tier ≥ 2), k from 0 to 1. */
+  onScoreTick: ((tier: number, k: number) => void) | null = null;
   private time = 0;
   private flashColor = 0xffffff;
   private flashLife = 0;
@@ -482,6 +543,146 @@ export class Fx {
     this.texts = [];
     for (const w of this.words) w.box.destroy({ children: true });
     this.words = [];
+    for (const sp of this.scores) sp.box.destroy({ children: true });
+    this.scores = [];
+    this.sparkles = [];
+  }
+
+  /** Points still on their way to the score (the top bar holds them back until they land). */
+  inFlight(): number {
+    let n = 0;
+    for (const sp of this.scores) if (!sp.floatOnly && !sp.done) n += sp.value;
+    return n;
+  }
+
+  /** Little twinkles: a sparkle trail, a burst around a big number. */
+  sparkle(x: number, y: number, color: number, n = 1, speed = 1): void {
+    const c = this.cell;
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2);
+      const sp = rand(0.4, 2.2) * c * speed;
+      const max = rand(0.35, 0.7);
+      this.sparkles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, color, life: max, max, r: rand(0.06, 0.13) * c });
+    }
+    if (this.sparkles.length > 160) this.sparkles.splice(0, this.sparkles.length - 160);
+  }
+
+  /** A pop's points: see ScorePop. x, y in jar pixels (like popup). */
+  scorePop(value: number, x: number, y: number, rush: boolean): void {
+    const c = this.cell;
+    const tier = scoreTier(value);
+    const size = c * [0.5, 0.64, 0.82, 1.0][tier] * T.popupSize;
+    const box = new Container();
+    const num = new Text({
+      text: '+0',
+      style: {
+        fontFamily: DISPLAY_FONT,
+        fontWeight: '900',
+        fontSize: size,
+        fill: rush && tier < 3 ? 0xff9fe0 : TIER_FILL[tier],
+        stroke: { color: rush ? 0x6a0f4a : TIER_STROKE[tier], width: Math.max(3, size * (tier >= 2 ? 0.2 : 0.16)), join: 'round' },
+      },
+    });
+    num.anchor.set(0.5);
+    box.addChild(num);
+    if (rush) {
+      const badge = new Text({
+        text: '×2',
+        style: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: size * 0.5, fill: 0xffffff, stroke: { color: 0xff2a9a, width: Math.max(3, size * 0.14), join: 'round' } },
+      });
+      badge.anchor.set(0, 0.5);
+      badge.rotation = -0.2;
+      box.addChild(badge);
+    }
+    // keep the full number inside the jar
+    const W = this.w * this.xScale;
+    x *= this.xScale;
+    const half = size * (String(value).length * 0.32 + 0.6) + (rush ? size * 0.5 : 0);
+    box.position.set(W > half * 2 ? Math.min(Math.max(x, half), W - half) : W / 2, y);
+    this.popups.addChild(box);
+    const count = [0.12, 0.3, 0.45, 0.6][tier];
+    const hold = [0.3, 0.35, 0.45, 0.55][tier];
+    this.scores.push({ box, num, value, shown: -1, tier, rush, x: box.x, y, age: 0, count, hold, fly: 0.42, fx: 0, fy: 0, tx: 0, ty: 0, flying: false, floatOnly: !this.scoreTarget?.(), lastTick: -1, done: false });
+    if (this.scores.length > 10) {
+      // a runaway chain: the oldest ones land at once
+      const old = this.scores.shift()!;
+      if (!old.done && !old.floatOnly) this.onScoreArrive?.(old.value, old.tier);
+      old.box.destroy({ children: true });
+    }
+    if (tier >= 2) this.sparkle(box.x, y, tier === 3 ? 0xffffff : 0xffd34d, tier === 3 ? 14 : 8, 1.4);
+  }
+
+  private updateScores(dt: number, cell: number): void {
+    for (const sp of this.scores) {
+      sp.age += dt;
+      const a = sp.age;
+      const ck = Math.min(1, a / sp.count);
+      // count up (ease out: fast, then settling on the number)
+      const v = Math.round(sp.value * (1 - (1 - ck) ** 3));
+      if (v !== sp.shown) {
+        sp.shown = v;
+        sp.num.text = `+${v.toLocaleString('en-US')}`;
+        const badge = sp.box.children[1] as Text | undefined;
+        if (badge) badge.x = sp.num.width / 2 + 2;
+      }
+      if (sp.tier >= 2 && ck < 1) {
+        const step = Math.floor(a / 0.07);
+        if (step !== sp.lastTick) {
+          sp.lastTick = step;
+          this.onScoreTick?.(sp.tier, ck);
+        }
+      }
+      if (sp.tier === 3) sp.num.style.fill = RAINBOW[Math.floor(a * 14) % RAINBOW.length];
+      // pop in: small numbers pop, good ones bounce, great and huge slam in from big and wobble
+      let sc: number;
+      if (sp.tier >= 2) {
+        const st = Math.min(1, a / 0.24);
+        sc = 1 + (sp.tier === 3 ? 1.1 : 0.7) * (1 - easeOutBack(st));
+        const wob = st < 1 ? 0 : Math.sin((a - 0.24) * 20) * Math.exp(-(a - 0.24) * 5) * 0.1;
+        sp.box.scale.set(sc * (1 + wob), sc * (1 - wob));
+      } else {
+        sc = a < 0.14 ? 0.4 + (a / 0.14) * (sp.tier ? 0.85 : 0.7) : (sp.tier ? 1.25 : 1.1) - Math.min(sp.tier ? 0.25 : 0.1, (a - 0.14) * 1.6);
+        sp.box.scale.set(sc);
+      }
+      const settle = sp.count + sp.hold;
+      if (sp.floatOnly) {
+        sp.box.y = sp.y - a * cell * 1.2;
+        sp.box.alpha = Math.min(1, (settle + 0.3 - a) / 0.3);
+        if (a > settle + 0.3) sp.done = true;
+        continue;
+      }
+      if (a < settle) {
+        sp.box.y = sp.y - Math.min(a, 0.3) * cell * 1.2;
+        if (sp.tier === 3 && Math.random() < dt * 20) this.sparkle(sp.box.x + rand(-1, 1) * cell, sp.box.y + rand(-0.5, 0.5) * cell, RAINBOW[Math.floor(rand(0, 6))], 1, 0.6);
+        continue;
+      }
+      if (!sp.flying) {
+        sp.flying = true;
+        sp.fx = sp.box.x;
+        sp.fy = sp.box.y;
+        const t = this.scoreTarget?.();
+        const loc = t ? this.popups.toLocal(new Point(t.x, t.y)) : new Point(sp.fx, -cell);
+        sp.tx = loc.x;
+        sp.ty = loc.y;
+      }
+      // fly: a curve up and over into the score, shrinking, with a sparkle trail
+      const k = Math.min(1, (a - settle) / sp.fly);
+      const e = k * k * (3 - 2 * k);
+      const cx = (sp.fx + sp.tx) / 2 + (sp.fx < sp.tx ? -1 : 1) * cell * 1.2;
+      const cy = Math.min(sp.fy, sp.ty) - cell * 1.5;
+      const u = 1 - e;
+      sp.box.x = u * u * sp.fx + 2 * u * e * cx + e * e * sp.tx;
+      sp.box.y = u * u * sp.fy + 2 * u * e * cy + e * e * sp.ty;
+      sp.box.scale.set(1 - e * 0.6);
+      sp.box.alpha = 1 - Math.max(0, (k - 0.85) / 0.15) * 0.6;
+      if (Math.random() < dt * (18 + sp.tier * 10)) this.sparkle(sp.box.x, sp.box.y, sp.rush ? 0xff9fe0 : sp.tier === 3 ? RAINBOW[Math.floor(rand(0, 6))] : 0xffd34d, 1, 0.5);
+      if (k >= 1) {
+        sp.done = true;
+        this.onScoreArrive?.(sp.value, sp.tier);
+      }
+    }
+    for (const sp of this.scores.filter((q) => q.done)) sp.box.destroy({ children: true });
+    this.scores = this.scores.filter((q) => !q.done);
   }
 
   update(dt: number, cell: number, intensity: number): void {
@@ -596,6 +797,19 @@ export class Fx {
       const k = Math.max(0, this.flashLife / this.flashMax);
       o.rect(0, 0, this.w, this.h).fill({ color: this.flashColor, alpha: this.flashPeak * k * k });
     }
+
+    const sg = this.sparkG.clear();
+    for (const p of this.sparkles) {
+      p.life -= dt;
+      p.vx *= 0.92;
+      p.vy = p.vy * 0.92 + cell * 0.6 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const k = Math.max(0, p.life / p.max);
+      star(sg, p.x, p.y, p.r * (0.5 + k * 0.7), p.color, k);
+    }
+    this.sparkles = this.sparkles.filter((p) => p.life > 0);
+    this.updateScores(dt, cell);
 
     // popups: pop in, float up, fade
     for (const p of this.texts) {

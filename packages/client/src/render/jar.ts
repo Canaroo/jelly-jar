@@ -3,7 +3,7 @@ import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FI
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
-import { Fx } from './fx';
+import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
 import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
@@ -163,7 +163,7 @@ export class JarView extends Container {
   private jarLayer = new Container();
   private glass = new Graphics();
   private tintG = new Graphics();
-  private fx = new Fx();
+  readonly fx = new Fx();
   private cells = new Graphics();
   private ghostG = new Graphics();
   private activeG = new Graphics();
@@ -243,6 +243,23 @@ export class JarView extends Container {
   private glowG = new Graphics();
   private chainGlowAt = -9;
   private chainGlowLevel = 0;
+  /** This cycle's chain: its points so far and how many steps (2.3+: a running total, then one big total). */
+  private chainSum = 0;
+  private chainSteps = 0;
+  /** Streak (2.3+, looks only): Drops in a row that popped something; the rim warms up, then flames. */
+  streak = 0;
+  private streakAt = -9;
+  private dropLocked = false;
+  private dropPopped = false;
+  private fizzAt = -9;
+  private readonly streakBadge = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 18, fill: 0xffd34d, stroke: { color: 0x5a1a00, width: 4, join: 'round' } } });
+  /** Jar party (2.3+): on a big chain the other Jellies hop to the beat for a moment. */
+  private partyAt = -9;
+  private partyLen = 0;
+  /** The streak changed (n: the new count; 0 after a miss). */
+  onStreak?: (n: number, broke: number) => void;
+  /** A big chain: the page's backdrop pulses with it (level 3–5). */
+  onParty?: (level: number) => void;
   /** Level start: the first Drop waits in the Next box until releaseFirst(), then hops in. */
   private firstHeld = false;
   private firstFlyAt = -99;
@@ -259,7 +276,9 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.finaleG, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakBadge, this.tickPill, this.bubble);
+    this.streakBadge.anchor.set(0, 0.5);
+    this.streakBadge.visible = false;
     this.tickPillText.anchor.set(0, 0.5);
     this.tickPill.addChild(this.tickPillBg, this.tickPillRing, this.tickPillText);
     this.tickPill.visible = false;
@@ -283,6 +302,14 @@ export class JarView extends Container {
   }
 
   /** Big centred word over the jar (e.g. "Overtime!"). */
+  /** A small celebration high in the jar (2.3+: a star target reached, a new best): a line and a puff of confetti. */
+  celebrate(word: string | null, colors: number[], big = false): void {
+    const c = this.cell;
+    const y = VISIBLE_H * c * 0.46; // below the cheer spot and clear of the falling Drop
+    if (word) this.fx.wordPopup(word, (W * c) / 2, y, c * (big ? 0.8 : 0.62), colors, 1.6, 'celebrate', big ? 0.6 : 0.3);
+    this.fx.burstConfetti((W * c) / 2, y, big ? 40 : 18, [...colors, 0xff7ad9, 0x7cf0ff], big ? 1.2 : 0.8);
+  }
+
   announce(word: string, colors?: number[], life = 1.5): void {
     const c = this.cell;
     this.fx.wordPopup(word, (W * c) / 2, VISIBLE_H * c * 0.4, c * 1.05, colors, life, 'announce');
@@ -352,6 +379,10 @@ export class JarView extends Container {
   /** New round. With `intro`, Jellies pop in one by one; returns how long to hold the simulation (s). */
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
+    this.streak = 0;
+    this.streakAt = this.fizzAt = this.partyAt = -9;
+    this.chainSum = this.chainSteps = 0;
+    this.dropLocked = this.dropPopped = false;
     this.bubble.hush();
     this.finale = null;
     this.squash.clear();
@@ -559,6 +590,8 @@ export class JarView extends Container {
           this.rotPulseAt = this.now;
           break;
         case 'lock': {
+          this.dropLocked = true;
+          this.dropPopped = false;
           const locked = new Set(e.cells.map((p) => p.y * W + p.x));
           for (const p of e.cells) {
             this.squash.set(p.y * W + p.x, this.now);
@@ -621,9 +654,22 @@ export class JarView extends Container {
           const callY = VISIBLE_H * c * 0.3;
           // what this pop was worth rises from it, bigger for bigger pops; a Rush says why it's doubled
           if (e.points > 0) {
-            const sz = c * Math.min(0.78, 0.42 + Math.log10(e.points) * 0.06);
-            const label = `+${e.points.toLocaleString('en-US')}${game.rushing ? ' ×2' : ''}`;
-            this.fx.popup(label, cx, cy - (ch >= 2 ? c * 1.0 : c * 0.2), game.rushing ? 0xff9fe0 : 0xffd34d, sz);
+            this.dropPopped = true;
+            this.fx.scorePop(e.points, cx, cy - (ch >= 2 ? c * 1.0 : c * 0.2), game.rushing);
+            // the chain's running total, under the cheer
+            if (ch === 1 || this.chainSteps === 0) {
+              this.chainSum = 0;
+              this.chainSteps = 0;
+            }
+            this.chainSum += e.points;
+            this.chainSteps++;
+            if (this.chainSteps >= 2) this.fx.popup(`Chain +${this.chainSum.toLocaleString('en-US')}`, mid, callY + c * 1.25, 0xffffff, c * 0.48, 'chainTotal');
+          }
+          if (ch >= 3 && !this.versus) {
+            // jar party: everyone else hops to the beat, the backdrop pulses
+            this.partyAt = this.now;
+            this.partyLen = 0.9 + big * 0.25;
+            this.onParty?.(big);
           }
           if (ch >= 2) {
             // shockwave rings, a confetti cannon, a flash and a rainbow rim: bigger every step
@@ -797,7 +843,7 @@ export class JarView extends Container {
           this.fx.wordPopup('SUGAR CRASH!', mid, VISIBLE_H * c * 0.36, c * 0.95, [0xff7ad9, 0xffffff, 0xffd34d], 1.6, 'announce', 0.7);
           this.fx.wordPopup(`${e.pops} pops`, mid, VISIBLE_H * c * 0.46, c * 0.6, [0xffffff, 0xff9fe0], 1.6, 'rush');
           this.later(0.45, () => {
-            this.fx.popup(`+${e.bonus.toLocaleString('en-US')}`, mid, VISIBLE_H * c * 0.56, 0xffd34d, c * 0.95);
+            this.fx.scorePop(e.bonus, mid, VISIBLE_H * c * 0.56, false);
             this.fx.burstConfetti(mid, VISIBLE_H * c * 0.56, 40, [0xff7ad9, 0xffd34d, 0xffffff, 0x7cf0ff], 1.1);
             this.jiggle(0.05);
           });
@@ -833,6 +879,33 @@ export class JarView extends Container {
         case 'speedUp':
           this.fx.wordPopup('Speed up!', mid, VISIBLE_H * c * 0.35, c * 0.75, [0x8fd3ff, 0xffffff]);
           break;
+        case 'settled': {
+          // the chain is over: its total lands as one big number
+          if (this.chainSteps >= 2) {
+            const sum = this.chainSum;
+            const tier = scoreTier(sum);
+            const cols = tier === 3 ? [0xff2a55, 0xff8f4a, 0xffd34d, 0x6be08a, 0x4ab8ff, 0xb57cff] : tier === 2 ? [0xff8f4a, 0xff7ad9, 0xffffff] : [0xffd34d, 0xffffff];
+            this.fx.wordPopup(`Chain total +${sum.toLocaleString('en-US')}`, mid, VISIBLE_H * c * 0.3 + c * 1.3, c * (0.5 + tier * 0.08), cols, 1.3, 'chainTotal', 0.5 + tier * 0.2);
+            if (tier >= 2) this.fx.burstConfetti(mid, VISIBLE_H * c * 0.3 + c * 1.3, 12 + tier * 8, cols, 0.7);
+          }
+          this.chainSum = 0;
+          this.chainSteps = 0;
+          // the streak: a Drop that popped something keeps it going, one that didn't ends it
+          if (this.dropLocked && !this.versus) {
+            this.dropLocked = false;
+            if (this.dropPopped) {
+              this.streak++;
+              this.streakAt = this.now;
+              this.onStreak?.(this.streak, 0);
+            } else if (this.streak > 0) {
+              const was = this.streak;
+              this.streak = 0;
+              if (was >= 3) this.fizzAt = this.now;
+              this.onStreak?.(0, was);
+            }
+          }
+          break;
+        }
         case 'won':
           this.curtainAt = this.now + 0.25;
           for (let i = 0; i < 30; i++) {
@@ -1705,6 +1778,15 @@ export class JarView extends Container {
               const wob = Math.sin(t * speed + key * 0.7) * amp;
               sx *= 1 + wob + beatPulse * 0.04 * T.beatBob;
               sy *= 1 - wob - beatPulse * 0.07 * T.beatBob;
+              const pa = t - this.partyAt;
+              if (pa < this.partyLen) {
+                // jar party: a hop on every half beat, in a ripple across the jar
+                const env = Math.sin((pa / this.partyLen) * Math.PI);
+                const hop = Math.abs(Math.sin(pa * Math.PI * 4 - (key % W) * 0.45));
+                dy -= hop * c * 0.13 * env;
+                sy *= 1 + hop * 0.06 * env;
+                sx *= 1 - hop * 0.04 * env;
+              }
               if (mood === 'panic') {
                 sy *= 1 - Math.abs(Math.sin(t * 9 + key)) * 0.08 * T.panic;
                 dx += Math.sin(t * 34 + key) * c * 0.015 * T.panic;
@@ -2041,6 +2123,46 @@ export class JarView extends Container {
       const k = 1 - ga / glowLen;
       fx.roundRect(-8, -8, jarW + 16, jarH + 16, 20).stroke({ width: 4 + this.chainGlowLevel * 2.5 * k, color: hue((t * 1.6) % 1), alpha: 0.9 * k });
       fx.roundRect(-14, -14, jarW + 28, jarH + 28, 24).stroke({ width: 8, color: hue((t * 1.6 + 0.33) % 1), alpha: 0.25 * k });
+    }
+    // streak (2.3+): from 3 Drops in a row that popped something the rim warms up; from 5 little flames lick up
+    // the outside of the walls; a miss puffs it out
+    const sk = this.versus ? 0 : this.streak;
+    if (sk >= 3) {
+      const heat = Math.min(1, (sk - 2) / 6);
+      const pulse = 0.75 + 0.25 * Math.sin(t * 6);
+      const fresh = Math.max(0, 1 - (t - this.streakAt) / 0.5);
+      fx.roundRect(-10, -10, jarW + 20, jarH + 20, 22).stroke({ width: 3 + heat * 4 + fresh * 4, color: 0xff9a3c, alpha: Math.min(1, (0.22 + heat * 0.3) * pulse + fresh * 0.4) });
+      if (sk >= 5) {
+        const n = Math.max(3, Math.round(jarH / (c * 1.6)));
+        for (const side of [-1, 1]) {
+          const wx = side < 0 ? -12 : jarW + 12;
+          for (let i = 0; i < n; i++) {
+            const fy = jarH * (0.15 + (0.8 * i) / (n - 1));
+            const fl = 0.6 + 0.4 * Math.sin(t * 13 + i * 2.1 + side) * Math.sin(t * 7.3 + i);
+            const h = c * (0.28 + heat * 0.22) * fl;
+            const w = c * 0.13;
+            for (const [col, k] of [[0xff6a2a, 1], [0xffd34d, 0.55]] as const) {
+              fx.moveTo(wx, fy + w * k)
+                .quadraticCurveTo(wx + side * w * 1.6 * k, fy, wx + side * h * 0.35 * k, fy - h * k)
+                .quadraticCurveTo(wx - side * w * 0.4 * k, fy - w * 0.2, wx, fy + w * k)
+                .fill({ color: col, alpha: 0.75 * pulse });
+            }
+          }
+        }
+      }
+    }
+    const fz = t - this.fizzAt;
+    if (fz < 0.6) fx.roundRect(-10, -10, jarW + 20, jarH + 20, 22).stroke({ width: 6, color: 0x9aa3b8, alpha: 0.5 * (1 - fz / 0.6) });
+    this.streakBadge.visible = sk >= 3;
+    if (sk >= 3) {
+      const fs = Math.round(c * 0.5);
+      if (this.streakBadge.style.fontSize !== fs) this.streakBadge.style.fontSize = fs;
+      const label = `🔥 ${sk}`;
+      if (this.streakBadge.text !== label) this.streakBadge.text = label;
+      const bump = Math.max(0, 1 - (t - this.streakAt) / 0.3);
+      this.streakBadge.scale.set(1 + bump * 0.35);
+      this.streakBadge.position.set(c * 0.3 * this.fx.xScale, c * 2.15); // under the Sugar Rush lollipop
+      this.streakBadge.alpha = 0.92;
     }
     let slot = 0;
     for (const atk of game.pendingGarbage) {
