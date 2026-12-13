@@ -1,7 +1,7 @@
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, Game, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -907,6 +907,8 @@ function onGameEvents(events: GameEvent[]): void {
 let rushPending = false;
 const rushBtn = document.getElementById('rushbtn')!;
 const rushTime = rushBtn.querySelector<HTMLElement>('.rush-time')!;
+const rushTag = rushBtn.querySelector<HTMLElement>('.rush-tag')!;
+let rushPopsShown = -1;
 
 /** One-time flags (hints, explainers) kept on this device. */
 function seen(key: string): boolean {
@@ -979,6 +981,18 @@ function updateRushButton(inIntro: boolean): void {
   // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
   const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;
   rushBtn.style.setProperty('--meter', meter.toFixed(3));
+  // during a Rush the tag counts its pops (what the Sugar Crash will pay), turning mint once it would earn the Shake
+  const pops = g!.rushing ? g!.rushPops : -1;
+  if (pops !== rushPopsShown) {
+    rushPopsShown = pops;
+    rushTag.textContent = pops >= 0 ? `${pops} pop${pops === 1 ? '' : 's'}` : 'RUSH!';
+    rushTag.classList.toggle('shake-ok', pops >= SHAKE_MIN_POPS && g!.shakeEnabled && !g!.shakeUsed);
+    if (pops > 0) {
+      rushTag.classList.remove('bump');
+      void rushTag.offsetWidth;
+      rushTag.classList.add('bump');
+    }
+  }
   if (g!.rushing) {
     // a big badge under Lolli; the last 5 s pulse with a tick, the last 3 go red and shake
     const secs = Math.ceil(g!.rushFrames / FPS);

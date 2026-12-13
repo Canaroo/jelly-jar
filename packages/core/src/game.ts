@@ -28,6 +28,9 @@ import {
   HOVER_MIN_SHARE,
   RUSH_COOLDOWN_DROPS,
   CRASH_MAX_POPS,
+  JELLY_DOUBLINGS,
+  JELLY_POINTS,
+  TOON_CELL_POINTS,
   CRASH_PER_POP2,
   SHAKE_FROM_Y,
   SHAKE_MIN_POPS,
@@ -367,7 +370,7 @@ export class Game {
   private sugarCrash(): void {
     const pops = this.rushPops;
     this.rushPops = 0;
-    const bonus = CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2 * SPEEDS[this.speed].scoreMult;
+    const bonus = Math.round(CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2) * SPEEDS[this.speed].scoreMult;
     this.score += bonus;
     this.emit({ type: 'sugarCrash', pops, bonus });
     if (this.shakeEnabled && !this.shakeHeld && !this.shakeUsed && pops >= SHAKE_MIN_POPS) {
@@ -667,7 +670,7 @@ export class Game {
         if (this.board.get(p.x, p.y)?.kind === 'jelly') {
           jellies++;
           this.cycleJellies++;
-          this.score += 100 * SPEEDS[this.speed].scoreMult * 2 ** (Math.min(this.cycleJellies, 6) - 1) * (this.rushing ? RUSH_SCORE_MULT : 1);
+          this.score += JELLY_POINTS * SPEEDS[this.speed].scoreMult * 2 ** Math.min(this.cycleJellies - 1, JELLY_DOUBLINGS) * (this.rushing ? RUSH_SCORE_MULT : 1);
         }
       }
       this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
@@ -711,7 +714,7 @@ export class Game {
     for (const p of cells) {
       const c = this.board.get(p.x, p.y);
       if (!c || c.toon) continue;
-      this.score += 200 * SPEEDS[this.speed].scoreMult * (this.rushing ? RUSH_SCORE_MULT : 1);
+      this.score += TOON_CELL_POINTS * SPEEDS[this.speed].scoreMult * (this.rushing ? RUSH_SCORE_MULT : 1);
       if (c.kind === 'jelly') {
         jellies++;
         this.cycleJellies++;

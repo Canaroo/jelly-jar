@@ -410,6 +410,11 @@ body.topbar #pause-btn:active { background: rgb(255 255 255 / 0.08); }
 #rushbtn.ready .spin { box-shadow: 0 0 10px 3px rgb(255 122 217 / 0.7), 0 2px 0 rgb(0 0 0 / 0.3); }
 #rushbtn.ready .sparks i { animation: lollispark 1.2s ease-out infinite; }
 #rushbtn.ready .rush-tag { opacity: 1; }
+/* during a Rush: the pop count (what the Sugar Crash will pay), mint once it would earn the Shake */
+#rushbtn.active .rush-tag { opacity: 1; background: #2a2140; border: 2px solid #ff7ad9; }
+#rushbtn.active .rush-tag.shake-ok { background: #9ff3e0; border-color: #0b1020; color: #0b1020; }
+#rushbtn .rush-tag.bump { animation: popbump 0.25s ease-out; }
+@keyframes popbump { 40% { transform: translateX(-50%) scale(1.25); } }
 /* during a Rush: the candy spins like mad, it can't sit still, and counts down on its stick */
 #rushbtn.active { opacity: 1; }
 #rushbtn.active .spin { animation: lollispin 0.6s linear infinite; }

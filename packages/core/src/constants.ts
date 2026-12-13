@@ -43,13 +43,24 @@ export const RUSH_PER_CHAIN = 0.065;
 /** After a Rush ends the meter recharges: it can't fill again until this many Drops have landed (1.45+). */
 export const RUSH_COOLDOWN_DROPS = 20;
 /**
- * Sugar Crash (1.51+): when a Rush ends (or the level is cleared during one), everything it popped is paid out at
- * once: CRASH_PER_POP2 × pops² (pops capped at CRASH_MAX_POPS), × the speed's score multiplier.
+ * Scoring (1.51+, a tenth of the old scale so long runs stay readable; the boards started a new season with it).
+ * A Jelly popped scores JELLY_POINTS, doubling for each further Jelly in the same cascade up to ×2^(JELLY_DOUBLINGS)
+ * (10, 20, 40, 80, then 160 each), times the speed's multiplier, doubled in a Sugar Rush.
+ * Before 1.51: 100 a Jelly, doubling up to ×32, and 200 a cell for a Toon Blob blast.
  */
-export const CRASH_PER_POP2 = 50;
-export const CRASH_MAX_POPS = 40;
+export const JELLY_POINTS = 10;
+export const JELLY_DOUBLINGS = 4;
+/** Each cell a Toon Blob's blast takes out (not the blob itself), times the speed, doubled in a Rush. */
+export const TOON_CELL_POINTS = 20;
+/**
+ * Sugar Crash (1.51+): when a Rush ends (or the level is cleared during one), everything it popped is paid out at
+ * once: CRASH_PER_POP2 × pops², rounded (pops capped at CRASH_MAX_POPS), × the speed's score multiplier.
+ * 30 pops: 180, 60 (a typical good Rush): 720, 100: 2,000. About a level's worth for a great Rush, never more.
+ */
+export const CRASH_PER_POP2 = 0.2;
+export const CRASH_MAX_POPS = 100;
 /** Sugar Shake (Endless, 1.51+): a Crash of at least this many pops earns the run's one rescue. */
-export const SHAKE_MIN_POPS = 10;
+export const SHAKE_MIN_POPS = 30;
 /** The Shake melts every loose half from this row up (Jellies stay). */
 export const SHAKE_FROM_Y = 9;
 export const DANGER_ROW = 13;

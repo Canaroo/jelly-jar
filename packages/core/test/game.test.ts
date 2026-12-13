@@ -25,6 +25,7 @@ import {
   CRASH_PER_POP2,
   SHAKE_FROM_Y,
   SHAKE_MIN_POPS,
+  JELLY_POINTS,
 } from '../src';
 
 const R = 0 as Color;
@@ -460,8 +461,8 @@ describe('Sugar Rush', () => {
     run(g, 1, ['hard', 'hard']);
     const pop = untilFalling(g).find((e) => e.type === 'pop') as { cells: unknown[] } | undefined;
     expect(pop?.cells).toHaveLength(3);
-    // two Jellies pop: 100 then 200 (× the speed's multiplier), doubled by the Rush
-    expect(g.score).toBe((100 + 200) * SPEEDS.low.scoreMult * 2);
+    // two Jellies pop: 10 then 20 (× the speed's multiplier), doubled by the Rush
+    expect(g.score).toBe((JELLY_POINTS + JELLY_POINTS * 2) * SPEEDS.low.scoreMult * 2);
   });
 
   it('ends after 30 seconds', () => {
@@ -516,13 +517,13 @@ describe('Sugar Crash and Sugar Shake', () => {
     return g;
   }
 
-  it('pays the Rush out when it ends: 50 × pops², times the speed', () => {
+  it('pays the Rush out when it ends: pops² ÷ 5, times the speed', () => {
     const g = rushing({ speed: 'med' });
     g.rushPops = 12;
     const before = g.score;
     const ev = run(g, RUSH_FRAMES + 5);
     const crash = ev.find((e) => e.type === 'sugarCrash') as { pops: number; bonus: number } | undefined;
-    expect(crash).toEqual({ type: 'sugarCrash', pops: 12, bonus: CRASH_PER_POP2 * 144 * SPEEDS.med.scoreMult });
+    expect(crash).toEqual({ type: 'sugarCrash', pops: 12, bonus: Math.round(CRASH_PER_POP2 * 144) * SPEEDS.med.scoreMult });
     expect(g.score - before).toBe(crash!.bonus);
     expect(g.rushPops).toBe(0);
   });
@@ -537,7 +538,7 @@ describe('Sugar Crash and Sugar Shake', () => {
     expect(g.phase).toBe('won');
     expect(ev.indexOf('sugarCrash')).toBeGreaterThan(-1);
     expect(ev.indexOf('sugarCrash')).toBeLessThan(ev.indexOf('won'));
-    expect(g.score).toBe((100 + 200) * 2 + CRASH_PER_POP2 * 3 ** 2);
+    expect(g.score).toBe((JELLY_POINTS + JELLY_POINTS * 2) * 2 + Math.round(CRASH_PER_POP2 * 3 ** 2));
     expect(g.rushing).toBe(false);
   });
 
@@ -545,7 +546,7 @@ describe('Sugar Crash and Sugar Shake', () => {
     const g = rushing();
     g.rushPops = CRASH_MAX_POPS + 25;
     const ev = run(g, RUSH_FRAMES + 5);
-    expect(ev.find((e) => e.type === 'sugarCrash')).toMatchObject({ bonus: CRASH_PER_POP2 * CRASH_MAX_POPS ** 2 });
+    expect(ev.find((e) => e.type === 'sugarCrash')).toMatchObject({ bonus: Math.round(CRASH_PER_POP2 * CRASH_MAX_POPS ** 2) });
   });
 
   it('counts every cell popped during the Rush', () => {
@@ -610,9 +611,9 @@ describe('Sugar Crash and Sugar Shake', () => {
 
   it('survives a snapshot mid-Rush (pops so far) and with a Shake held', () => {
     const g = rushing({ shake: true });
-    g.rushPops = 11;
+    g.rushPops = SHAKE_MIN_POPS + 1;
     const r = Game.restore(g.snapshot())!;
-    expect(r.rushPops).toBe(11);
+    expect(r.rushPops).toBe(SHAKE_MIN_POPS + 1);
     expect(r.shakeEnabled).toBe(true);
     run(r, RUSH_FRAMES + 5);
     expect(r.shakeHeld).toBe(true);
