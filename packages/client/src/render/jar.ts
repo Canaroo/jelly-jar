@@ -1,11 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
-import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastOneLine, pickLastWords, pickLine } from './bubble';
+import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { Fx } from './fx';
 import { Trio } from './trio';
-import { TauntBanner } from './banner';
 import { OppView } from './opp';
 import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
@@ -50,8 +49,6 @@ const FIRE_S = TOON_FIRE_FRAMES / FPS;
 const CROUCH_S = 0.35;
 /** The blob says its catchphrase first, standing in its spotlight, before its act starts (1.41). */
 const TALK_S = 0.5;
-/** The last Jelly takes this long to sink in (sting, glow, a nervous look round, then it turns to face you) before its taunt. */
-const TAUNT_S = 1.5;
 /** Seconds without moving or turning the Drop before the Jellies get bored. */
 const IDLE_S = 5;
 /** Sugar Rush: each Jelly does one small happy hop about this often (staggered). */
@@ -117,10 +114,6 @@ export class JarView extends Container {
   private toonInAt = -9;
   /** The blob's one-liner (arrival and catchphrase), and where its speaker's head is, in jar pixels. */
   private readonly bubble = new SpeechBubble();
-  /** Portrait: the last Jelly's taunt sits in a banner above the jar instead of a bubble that dodges the Drop. */
-  private readonly banner = new TauntBanner();
-  /** Seconds the taunt banner stays up once it has slid in. */
-  private static readonly TAUNT_HOLD_S = 5;
   private bubbleAt = { x: 0, y: 0, h: 0 };
   private toonLandAt = -9;
   private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
@@ -133,10 +126,6 @@ export class JarView extends Container {
   private ghostGroup = 0;
   /** The last Jelly says its last words (for its voice). */
   onLastWords?: (color: Color, text: string, seconds: number) => void;
-  /** The last Jelly of a solo level taunts or pleads with you, once: returns how long its babble lasts (0 if silent). */
-  onLastOne?: (color: Color, text: string) => number;
-  /** When the last Jelly said its piece this level (-1 = not yet). */
-  private lastOneSaidAt = -1;
   /** Dizzy-Tick: the pocket-watch pill above the jar mouth (×3, ×2, ×1 hovering Drops left). */
   private readonly tickPill = new Container();
   private readonly tickPillBg = new Graphics();
@@ -268,7 +257,7 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.finaleG, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble, this.banner);
+    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.tickPill, this.bubble);
     this.tickPillText.anchor.set(0, 0.5);
     this.tickPill.addChild(this.tickPillBg, this.tickPillRing, this.tickPillText);
     this.tickPill.visible = false;
@@ -362,9 +351,7 @@ export class JarView extends Container {
   reset(game: Game, intro: boolean, minHold = 0): number {
     this.fx.clear();
     this.bubble.hush();
-    this.banner.hush();
     this.finale = null;
-    this.lastOneSaidAt = -1;
     this.squash.clear();
     this.shine.clear();
     this.ripple.clear();
@@ -1251,18 +1238,6 @@ export class JarView extends Container {
           }
         }
       if (this.lastOneAt < 0) this.lastOneAt = t;
-      // solo only (versus jars stay quiet): once it's had a moment to notice it's alone, it says its piece
-      if (lonePos && game.finale && this.lastOneSaidAt < 0 && t - this.lastOneAt > TAUNT_S && game.phase === 'falling' && !findToon(game.board)) {
-        this.lastOneSaidAt = t;
-        const line = pickLastOneLine(lonePos.color);
-        const said = this.onLastOne?.(lonePos.color, line) || line.length * 0.05;
-        if (this.topBar) this.banner.say(lonePos.color, line, JarView.TAUNT_HOLD_S, said * 0.9);
-        else this.bubble.say(line, 2.8, { typeSeconds: said * 0.9 });
-      }
-      if (lonePos && !this.topBar && this.lastOneSaidAt >= 0 && t - this.lastOneSaidAt < 3.2) {
-        const c = this.cell;
-        this.bubbleAt = { x: this.px(lonePos.x) + c / 2, y: this.py(lonePos.y) + c / 2 - c * 0.62, h: c * 1.1 };
-      }
     } else this.lastOneAt = -1;
     const loneRamp = this.lastOneAt < 0 ? 0 : Math.min(1, (t - this.lastOneAt) / 0.8);
     // nervousness rises as the falling Drop gets close (1 = calm-ish, 2 = terrified)
@@ -1610,14 +1585,6 @@ export class JarView extends Container {
             // eyes dart side to side, glancing up now and then
             const dart = Math.sin(t * (2.2 * nerves) + Math.sin(t * 5.3) * 1.5);
             look = { x: Math.sign(dart) * 0.95 * T.eyeTrack, y: (Math.sin(t * 1.7) > 0.6 ? 0.7 : -0.1) * T.eyeTrack };
-            // ...then, just before its line, it stops and turns to look right at you
-            if (this.lastOneSaidAt < 0 && t - this.lastOneAt > TAUNT_S - 0.4) look = { x: 0, y: 0 };
-          }
-          // the taunt: a little hop as it pipes up, in character (Ruby cocky, Cobalt fretting, Amber cheery)
-          const tauntAge = key === loneKey && this.lastOneSaidAt >= 0 && !isClearing ? t - this.lastOneSaidAt : -1;
-          if (tauntAge >= 0 && tauntAge < 2.6 && !toonMood) {
-            mood = (['glee', 'worried', 'happy'] as const)[cell.color];
-            look = { x: 0, y: 0 };
           }
 
           if (toonMood) {
@@ -1749,11 +1716,6 @@ export class JarView extends Container {
               }
             }
           }
-          if (tauntAge >= 0 && tauntAge < 0.35) {
-            const k = Math.sin((tauntAge / 0.35) * Math.PI);
-            dy -= k * c * 0.22;
-            sy *= 1 + k * 0.08;
-          }
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, 0.5, ay);
           const rpc = repaint.get(key);
           drawJelly(g, rpc && showAge < rpc.at ? rpc.was : cell.color, c, t, isClearing ? (finAge >= 0 ? Math.max(0, (finAge - (FIN_S - 0.3)) / 0.3) * T.flash : flash) : 0, mood, key, look);
@@ -1800,13 +1762,6 @@ export class JarView extends Container {
     }
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c, lane);
     this.renderTickPill(game, t);
-    if (this.topBar) {
-      // in the gap between the strip and the jar, just overlapping the rim; it slides off when the last Jelly pops
-      if (finAge >= 0 || !lonePos || game.phase === 'won' || game.phase === 'lost') this.banner.dismiss();
-      const bh = (BAR_GAP + 0.12) * c;
-      const px = lonePos ? (this.px(lonePos.x) + c / 2) * this.stretch : W * c * this.stretch / 2;
-      this.banner.update(dt, t, c * 0.1, -BAR_GAP * c + c * 0.04, W * c * this.stretch - c * 0.2, bh, px);
-    }
 
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;
