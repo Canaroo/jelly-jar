@@ -23,6 +23,8 @@ import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
+import { beatenAlerts, checkBeaten, devAlert, markSeen, setBests, unseen } from './net/beaten';
+import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
@@ -667,6 +669,10 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
         audio.mapMode(false);
         toMenu();
       },
+      onYank: () => {
+        audio.yank();
+        haptic('lock');
+      },
       onMusic: () => {
         const on = !mapMusicOn();
         try {
@@ -692,6 +698,7 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
 function startStage(index: number): void {
   const st = JOURNEY[index];
   audio.unlock();
+  hideAway();
   journeyIdx = index;
   staged = false;
   abandoned = null;
@@ -745,6 +752,10 @@ function stageOver(g: Game, won: boolean, quit = false): void {
         if (i === 2) audio.shootingStar();
         haptic(i === 2 ? 'chain' : 'lock');
       },
+      onRevenge: () => {
+        audio.toonEarned();
+        haptic('chain');
+      },
     },
   );
 }
@@ -776,8 +787,10 @@ function toMenu(): void {
     onVersus: enterVersus,
     onJourney: () => {
       audio.ui();
+      hideAway();
       openJourney();
     },
+    beaten: () => beatenAlerts().length,
     onPreview: previewMusic,
     onPop: () => {
       audio.unlock();
@@ -800,6 +813,37 @@ function toMenu(): void {
       haptic('lock');
     },
   });
+  if (awayPending) maybeShowAway();
+}
+
+/* ---- 2.7: "While you were away…" — someone passed your best on a Journey stage (net/beaten.ts) ---- */
+setBests(() => Object.fromEntries(Object.entries(loadJourney()).map(([id, b]) => [id, b.score])));
+let awayPending = false;
+const onHome = () => mode === 'solo' && !roundOnScreen && !journeyShown() && !!document.querySelector('.home-panel');
+/** Show the unseen alerts now if the home screen's up; otherwise the next time it is. */
+function maybeShowAway(): void {
+  const list = unseen();
+  if (!list.length) return void (awayPending = false);
+  if (!onHome() || awayShown()) return void (awayPending = true);
+  awayPending = false;
+  showAway(list, {
+    onPlay: (index) => {
+      markSeen();
+      audio.ui();
+      startStage(index);
+    },
+    onLater: () => {
+      markSeen();
+      audio.ui();
+    },
+  });
+  audio.unlock();
+  audio.dunDun();
+  haptic('garbageWarn');
+}
+/** Look for passes (throttled inside), and show any new ones. */
+function lookForBeaten(force = false): void {
+  void checkBeaten(force).then((has) => has && maybeShowAway());
 }
 
 let previewTimer: number | undefined;
@@ -898,6 +942,7 @@ function resume(): void {
 document.getElementById('pause-btn')!.addEventListener('click', togglePause);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused && mode === 'solo') togglePause();
+  if (!document.hidden) lookForBeaten(); // back from the background: anyone pass you meanwhile?
   // the phone may close the app while it's in the background: keep the level so Continue can pick it up
   if (document.hidden && roundOnScreen) saveMidLevel();
 });
@@ -1946,7 +1991,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries
@@ -1980,6 +2025,7 @@ function fullScreenApp(): void {
 fullScreenApp();
 
 if (!autoJoin()) toMenu();
+lookForBeaten();
 
 // new version on the server? download it, reload (never mid-round) and say so
 startUpdateChecks(() => mode === 'versus' || (!!game && !paused && game.phase !== 'won' && game.phase !== 'lost'));

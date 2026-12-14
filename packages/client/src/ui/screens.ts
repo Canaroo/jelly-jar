@@ -27,6 +27,7 @@ import {
 let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
+import { takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
 
 
@@ -165,6 +166,8 @@ export interface MenuHandlers {
   onParty?: () => void;
   /** A title letter was tapped. */
   onBoing?: () => void;
+  /** Journey stages where someone passed your best (2.7+): a ☠ badge on the Journey button. */
+  beaten?: () => number;
 }
 
 type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
@@ -275,7 +278,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <p class="tagline">Match 4 to pop every Jelly.</p>
           </div>
           <div class="home-actions">
-            <button class="btn primary big" id="go">${go}</button>
+            <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">☠ ${h.beaten()}</span>` : ''}</button>
             ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}</button>` : ''}
             ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Multiplayer</span><span class="b-sub">Host or join a game with friends</span></button>' : ''}
@@ -821,7 +824,7 @@ export interface StageResult {
  * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
  * on a clear the next stage is, with Retry beside it for more stars.
  */
-export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void }): void {
+export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void }): void {
   const needName = r.posted && !loadName();
   const rows = r.won ? tallyRows(r.score, r.bonus) : [];
   // the stars stamp in once the score has counted up
@@ -852,7 +855,12 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     (needName ? Promise.resolve([]) : flushStageBests())
       .catch(() => [])
       .then(() => stageBoard(r.id))
-      .then((rows) => rankEl.isConnected && (rankEl.innerHTML = rankHtml(r.score, rows)))
+      .then((rows) => {
+        if (!rankEl.isConnected) return;
+        const rv = takeRevenge(r.id);
+        rankEl.innerHTML = (rv ? `<div class="rr-revenge">🏴‍☠️ Revenge! You took back ${rv.crown ? '#1' : 'your spot'} from ${esc(rv.rival)}</div>` : '') + rankHtml(r.score, rows);
+        if (rv) h.onRevenge?.();
+      })
       .catch(() => rankEl.isConnected && (rankEl.innerHTML = '<div class="rr-wait">The world board can’t be reached right now.</div>'));
   }
   if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), starAt(i) * 1000 + 200);

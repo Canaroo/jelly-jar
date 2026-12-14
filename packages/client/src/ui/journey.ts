@@ -1,6 +1,7 @@
 import { JOURNEY, JOURNEY_STAGES, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
 import { pointsHtml, pointsInfo, pointsLine } from './points';
 import { leaderboardOn, stageBoard } from '../net/leaderboard';
+import { beatenAlerts, takeYanked } from '../net/beaten';
 import { mapSvg, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
 import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
 import { THEMES } from './stages';
@@ -14,6 +15,8 @@ export interface JourneyHandlers {
   musicOn: () => boolean;
   /** A button sound. */
   onUi: () => void;
+  /** A skull flag got pulled out (you took a stage back): a pop as it flies. */
+  onYank?: () => void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -32,7 +35,10 @@ export function hideJourney(): void {
 /** Open the map, scrolled to the current stage (or `focus`); `card` opens that stage's card at once. */
 export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number } = {}): void {
   const p = loadJourney();
-  const { svg, height, current } = mapSvg(p);
+  const flags = Object.fromEntries(beatenAlerts().map((a) => [a.stage, { rival: a.rival, rivalScore: a.rivalScore, crown: a.crown }]));
+  const yanked = takeYanked();
+  const { svg, height, current } = mapSvg(p, flags, yanked);
+  if (yanked.length && h.onYank) window.setTimeout(h.onYank, 600);
   root ??= Object.assign(document.createElement('div'), { id: 'journey' });
   if (!root.isConnected) document.getElementById('app')!.append(root);
   const cur = JOURNEY[current];
@@ -79,6 +85,14 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   if (opts.card !== undefined) openCard(JOURNEY[opts.card], h);
 }
 
+/** Someone passed your best here (2.7+): who, and the score that takes your place back. */
+function beatenBanner(id: string): string {
+  const a = beatenAlerts().find((x) => x.stage === id);
+  if (!a) return '';
+  const goal = a.crown ? 'take back #1' : `get back to #${a.before}`;
+  return `<div class="jbeaten"><span class="jb-skull">☠</span><span><b>${esc(a.rival)}</b> beat your ${n(a.my)} with <b>${n(a.rivalScore)}</b>${a.more ? ` (+${a.more} more)` : ''}.<br>Score <b>${n(a.rivalScore + 1)}</b> to ${goal}!</span></div>`;
+}
+
 function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const sheet = root!.querySelector<HTMLElement>('.jsheet')!;
   const card = sheet.querySelector<HTMLElement>('.jcard')!;
@@ -96,6 +110,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.id}</div>
       <div><h2>${esc(t.name)}</h2><div class="jsub">World ${st.world + 1} · ${WORLD_IDEAS[st.world]} · ${SPEED_LABEL[st.speed]} speed</div></div></div>
     ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
+    ${beatenBanner(st.id)}
     <div class="jtgt">
       <div class="${have >= 1 ? 'got' : ''}"><span>★</span>Clear it</div>
       <div class="${have >= 2 ? 'got' : ''}"><span>★★</span>${n(st.targets[0])}</div>

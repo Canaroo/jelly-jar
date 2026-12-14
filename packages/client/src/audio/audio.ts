@@ -1065,6 +1065,31 @@ export class AudioEngine {
     [0, 1, 2].forEach((i) => this.bell(96 + this.baseKey + i * 4, t + 0.12 + i * 0.06, 0.25, this.sfxBus, 0.25));
   }
 
+  /** "While you were away…": a cheeky, dramatic dun-dun-DUN (2.7+). */
+  dunDun(): void {
+    if (!this.ok()) return;
+    const t = this.now + 0.02;
+    const k = this.baseKey;
+    [
+      [67, 0, 0.16],
+      [66, 0.2, 0.16],
+      [62, 0.42, 0.7],
+    ].forEach(([m, at, dur], i) => {
+      this.osc('sawtooth', mtof(m + k - 60 + 48), t + at, dur, i === 2 ? 0.07 : 0.055, this.sfxBus, { attack: 0.01 });
+      this.osc('triangle', mtof(m + k - 60 + 36), t + at, dur, 0.09, this.sfxBus, { attack: 0.01 });
+    });
+    // and a silly wobbly boing to keep it playful
+    this.osc('sine', 300, t + 1.15, 0.25, 0.12, this.sfxBus, { freqEnd: 900 });
+  }
+
+  /** A skull flag yanked out of the map: a pop. */
+  yank(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.osc('sine', 260, t, 0.09, 0.22, this.sfxBus, { freqEnd: 1100 });
+    this.noise(t + 0.06, 0.08, 0.06, 'bandpass', 2200, this.sfxBus, 900);
+  }
+
   /** A Toon Blob was earned: a cheeky "ta-daa" of two horn blasts and a bell. */
   toonEarned(): void {
     if (!this.ok()) return;

@@ -163,8 +163,52 @@ export function worldLock(world: number, p: JourneyProgress): string | null {
   return `Clear ${JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1].id} to open`;
 }
 
+/** A beaten stage's flag (2.7+): who passed you there, and their score. */
+export interface MapFlag {
+  rival: string;
+  rivalScore: number;
+  crown: boolean;
+}
+
+/** Friendly taunts from whoever passed you (one per stage, changing day to day). */
+const TAUNTS = ['Beat me!', 'Too slow!', 'Come and get it!', 'Your move!', 'Catch me!', 'Nice try!'];
+const escSvg = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The skull flag planted on a beaten stage, flapping, with the rival's taunt in a bubble; or being yanked out. */
+function skullFlag(st: JourneyStage, f: MapFlag | null, yank: boolean): string {
+  const [x, y] = posOf(st);
+  const k = st.twist ? 1.22 : 1;
+  const d = x > W / 2 ? 1 : -1; // the cloth flies away from the jar, on the side the star pill isn't
+  const px = x + d * 40 * k;
+  const top = y - 62 * k;
+  const skull =
+    `<circle cx="${d * 19}" cy="11" r="7" fill="#fff"/><rect x="${d * 19 - 4}" y="14" width="8" height="5" rx="1.5" fill="#fff"/>` +
+    `<circle cx="${d * 19 - 2.6}" cy="10.5" r="1.9" fill="${INK}"/><circle cx="${d * 19 + 2.6}" cy="10.5" r="1.9" fill="${INK}"/>` +
+    `<path d="M${d * 19 - 9},20 l18,6 M${d * 19 + 9},20 l-18,6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>`;
+  const cloth = `<path d="M0,0 Q${d * 20},-5 ${d * 38},1 L${d * 36},27 Q${d * 18},22 0,28 Z" fill="${INK}" stroke="#fff" stroke-width="2"/>`;
+  let out = `<g class="${yank ? 'jyank' : 'jskull'}" style="transform-origin:${px}px ${y + 16}px">`;
+  out += `<line x1="${px}" y1="${y + 16}" x2="${px}" y2="${top - 4}" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>`;
+  out += `<line x1="${px}" y1="${y + 16}" x2="${px}" y2="${top - 4}" stroke="#c9a46a" stroke-width="2.5" stroke-linecap="round"/>`;
+  out += `<circle cx="${px}" cy="${top - 6}" r="4" fill="${GOLD}" stroke="${INK}" stroke-width="2"/>`;
+  out += `<g transform="translate(${px},${top})"><g class="jflap" style="transform-origin:0 14px">${cloth}${skull}</g></g></g>`;
+  if (yank || !f) return out;
+  // the rival's taunt: a speech bubble above the jar, its tail on the flag
+  const day = Math.floor(Date.now() / 86400000);
+  const taunt = f.crown ? 'Mine now! 👑' : TAUNTS[(st.index * 7 + day) % TAUNTS.length];
+  const text = `${taunt} ${f.rival} ${f.rivalScore.toLocaleString('en-US')}`;
+  const bw = Math.min(W - 16, 26 + text.length * 7.4);
+  const bx = Math.max(8 + bw / 2, Math.min(W - 8 - bw / 2, x));
+  const by = y - 92 * k; // clear of the next world's banner above a special stage
+  out +=
+    `<g class="jtaunt">` +
+    `<path d="M${px - d * 6},${by + 13} L${px + d * 2},${top - 10} L${px + d * 10},${by + 13} Z" fill="#fff" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>` +
+    `<rect x="${bx - bw / 2}" y="${by - 16}" width="${bw}" height="30" rx="15" fill="#fff" stroke="${INK}" stroke-width="3"/>` +
+    `<text x="${bx}" y="${by + 4}" text-anchor="middle" class="jtauntt"><tspan class="jtt">${escSvg(taunt)}</tspan> <tspan class="jtn">${escSvg(f.rival)} ${f.rivalScore.toLocaleString('en-US')}</tspan></text></g>`;
+  return out;
+}
+
 /** The whole map as SVG markup, and where the current stage sits on it. */
-export function mapSvg(p: JourneyProgress): { svg: string; height: number; focusY: number; current: number } {
+export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, yanked: string[] = []): { svg: string; height: number; focusY: number; current: number } {
   const current = nextStage(p);
   const pts = JOURNEY.map(posOf);
   const parts: string[] = [
@@ -218,6 +262,11 @@ export function mapSvg(p: JourneyProgress): { svg: string; height: number; focus
       const sx = st.twist ? x + (x > W / 2 ? -118 : 118) : x + (x > W / 2 ? 78 : -78);
       parts.push(starPill(sx, y + 4, p[st.id]?.stars ?? 0, !!p[st.id] && state !== 'locked'));
     }
+  }
+  // skull flags on stages where someone passed you (2.7+), and the ones you just took back, pulled out
+  for (const st of JOURNEY) {
+    if (flags[st.id] && worldOpen(st.world, p)) parts.push(skullFlag(st, flags[st.id], false));
+    else if (yanked.includes(st.id)) parts.push(skullFlag(st, null, true));
   }
   // "Next up!": hand-lettered, with a curly marker arrow into the current jar, and your Jelly hopping on it
   const [cx, cy] = pts[current];

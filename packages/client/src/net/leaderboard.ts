@@ -228,7 +228,16 @@ export interface StageRow {
   score: number;
   stars: number;
   mine: boolean;
+  /** The anonymous player who posted it, and when (server time, ms; 0 if not known). */
+  uid: string;
+  at: number;
 }
+
+/** Every read of a stage's board is also told to this (2.7+: the beaten-score alerts keep their snapshots fresh). */
+let stageBoardHook: ((stage: string, rows: StageRow[]) => void) | null = null;
+export const onStageBoard = (fn: (stage: string, rows: StageRow[]) => void): void => void (stageBoardHook = fn);
+
+const msOf = (v: unknown): number => (v && typeof (v as { toMillis?: () => number }).toMillis === 'function' ? (v as { toMillis: () => number }).toMillis() : 0);
 
 function readStagePosts(): Record<string, StagePending> {
   try {
@@ -318,8 +327,46 @@ export function flushStageBests(): Promise<string[]> {
 export async function stageBoard(stage: string): Promise<StageRow[]> {
   const { fs, db, uid } = await connect();
   const snap = await fs.getDocs(fs.query(fs.collection(db, 'stages'), fs.where('stage', '==', stage), fs.orderBy('score', 'desc'), fs.limit(BOARD_SIZE)));
-  return snap.docs.map((d) => {
+  const rows = snap.docs.map((d) => {
     const v = d.data();
-    return { name: String(v.name ?? 'Player'), score: Number(v.score) || 0, stars: Number(v.stars) || 1, mine: v.uid === uid };
+    return { name: String(v.name ?? 'Player'), score: Number(v.score) || 0, stars: Number(v.stars) || 1, mine: v.uid === uid, uid: String(v.uid ?? ''), at: msOf(v.at) };
   });
+  try {
+    stageBoardHook?.(stage, rows);
+  } catch {
+    /* the board still shows */
+  }
+  return rows;
 }
+
+/** A stage best someone posted (for "what changed since I last looked?"). */
+export interface StagePost {
+  stage: string;
+  uid: string;
+  name: string;
+  score: number;
+  at: number;
+}
+
+/**
+ * Stage bests posted after `since` (server time, ms), oldest first: up to `pages` × 100.
+ * Returns them with this player's id. Throws when it can't be reached.
+ */
+export async function stagePostsSince(since: number, pages = 3): Promise<{ posts: StagePost[]; me: string }> {
+  const { fs, db, uid } = await connect();
+  const posts: StagePost[] = [];
+  let after = since;
+  for (let i = 0; i < pages; i++) {
+    const snap = await fs.getDocs(fs.query(fs.collection(db, 'stages'), fs.where('at', '>', fs.Timestamp.fromMillis(after)), fs.orderBy('at', 'asc'), fs.limit(100)));
+    for (const d of snap.docs) {
+      const v = d.data();
+      posts.push({ stage: String(v.stage ?? ''), uid: String(v.uid ?? ''), name: String(v.name ?? 'Player'), score: Number(v.score) || 0, at: msOf(v.at) });
+    }
+    if (snap.docs.length < 100) break;
+    after = posts[posts.length - 1].at;
+  }
+  return { posts, me: uid };
+}
+
+/** This device's anonymous player id (connecting if needed). */
+export const myUid = async (): Promise<string> => (await connect()).uid;

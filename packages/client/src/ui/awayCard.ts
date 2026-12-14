@@ -1,0 +1,68 @@
+import { JOURNEY } from '@jelly/core';
+import type { BeatenAlert } from '../net/beaten';
+import { THEMES } from './stages';
+
+/**
+ * "While you were away…" (2.7+): the card that says someone passed your best on Journey stages since you last
+ * played, with a "Get it back!" for each. It sits over the home screen; see net/beaten.ts for how it's spotted.
+ */
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const n = (v: number) => v.toLocaleString('en-US');
+const MAX_ROWS = 4;
+
+let el: HTMLElement | null = null;
+
+export const awayShown = () => !!el && !el.classList.contains('hidden');
+
+export function hideAway(): void {
+  el?.classList.add('hidden');
+}
+
+/** Stage "2-3" → its index, its place name (or a special stage's twist name). */
+export function stageLabel(id: string): { index: number; name: string } {
+  const st = JOURNEY.find((s) => s.id === id)!;
+  return { index: st.index, name: st.twist ? st.twist.name : THEMES[st.world].name };
+}
+
+export function showAway(alerts: BeatenAlert[], h: { onPlay: (index: number) => void; onLater: () => void }): void {
+  el ??= Object.assign(document.createElement('div'), { id: 'away', className: 'hidden' });
+  if (!el.isConnected) document.getElementById('app')!.append(el);
+  const rows = alerts.slice(0, MAX_ROWS);
+  const extra = alerts.length - rows.length;
+  el.innerHTML = `
+    <div class="aw-card" role="dialog" aria-modal="true" aria-label="While you were away">
+      <div class="aw-skull" aria-hidden="true">☠</div>
+      <h2 class="aw-title">While you were away…</h2>
+      <p class="aw-sub">${alerts.length === 1 ? 'Someone beat your best! The jar remembers.' : `Your bests got beaten on ${alerts.length} stages!`}</p>
+      <ul class="aw-list">
+        ${rows
+          .map((a, i) => {
+            const { name } = stageLabel(a.stage);
+            const head = a.crown ? `👑 <b>Your crown was stolen!</b>` : `<b>${esc(a.rival)}</b> slipped past you`;
+            const more = a.more > 0 ? ` <span class="aw-more">(+${a.more} more)</span>` : '';
+            return `<li style="--i:${i}">
+              <div class="aw-stage"><span class="aw-id">${a.stage}</span><span class="aw-name">${esc(name)}</span></div>
+              <div class="aw-what">${head}${more}</div>
+              <div class="aw-score"><span class="aw-them">${esc(a.rival)} <b>${n(a.rivalScore)}</b></span><span class="aw-vs">vs</span><span class="aw-you">your <b>${n(a.my)}</b></span></div>
+              <div class="aw-rank">#${a.before} → #${a.after}</div>
+              <button class="btn primary aw-go" data-stage="${a.stage}">Get it back!</button>
+            </li>`;
+          })
+          .join('')}
+      </ul>
+      ${extra > 0 ? `<p class="aw-extra">…and ${extra} more, flagged on the map ☠</p>` : ''}
+      <button class="btn aw-later">Later</button>
+    </div>`;
+  el.classList.remove('hidden');
+  el.querySelectorAll<HTMLElement>('.aw-go').forEach((b) =>
+    b.addEventListener('click', () => {
+      hideAway();
+      h.onPlay(stageLabel(b.dataset.stage!).index);
+    }),
+  );
+  el.querySelector('.aw-later')!.addEventListener('click', () => {
+    hideAway();
+    h.onLater();
+  });
+}
