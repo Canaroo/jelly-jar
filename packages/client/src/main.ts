@@ -329,6 +329,15 @@ const buttons = new Buttons(document.getElementById('touchzone')!);
 touch.onGrip = () => haptic('move');
 touch.holdDrop = () => settings.holdDrop;
 touch.onHold = () => haptic('move');
+touch.flickDrop = () => settings.flickDrop;
+touch.onFlick = () => {
+  haptic('lock');
+  // the Drop button flashes too, so the flick and the button read as the same move
+  dropBtn.classList.remove('fired');
+  void dropBtn.offsetWidth;
+  dropBtn.classList.add('fired');
+  seen(FLICK_SEEN); // they found it on their own: no need for the tip
+};
 
 // floating Drop button (finger-follow mode): press and HOLD; a ring fills, then the piece drops.
 // A brush or an accidental tap never drops anything.
@@ -393,7 +402,19 @@ function controlsHint(): boolean {
   } catch {
     return false;
   }
-  tip('Touch and drag to move · tap to rotate · hold ⤓ to drop', 8);
+  seen(FLICK_SEEN); // this first hint already covers the flick
+  tip(settings.flickDrop ? 'Drag to move · tap to rotate · flick down or hold ⤓ to drop' : 'Touch and drag to move · tap to rotate · hold ⤓ to drop', 8);
+  return true;
+}
+
+/** Flick to drop (2.6+): players who already know the controls hear about it once. */
+const FLICK_SEEN = 'jellyjar.hint.flick';
+function flickHint(after: number): boolean {
+  if (settings.buttons || !settings.flickDrop || !matchMedia('(pointer: coarse)').matches || seen(FLICK_SEEN)) return false;
+  const shownFor = game;
+  setTimeout(() => {
+    if (game === shownFor && !paused) tip('New: flick straight down to drop! Lift first, so sideways swipes never drop it', 7);
+  }, after * 1000);
   return true;
 }
 
@@ -549,7 +570,9 @@ function beginRound(changed: boolean, toon: boolean): void {
   introPending = true;
   firstLanding = false;
   setMood(null);
-  musicHint(controlsHint() ? 7 : 2.5);
+  const ctlHint = controlsHint();
+  const flHint = !ctlHint && flickHint(2.5);
+  musicHint(ctlHint ? 7 : flHint ? 10.5 : 2.5);
   if (toon) toonIntro();
   paused = false;
   acc = 0;
@@ -1923,7 +1946,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won) });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries

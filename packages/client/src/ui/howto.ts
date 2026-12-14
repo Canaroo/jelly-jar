@@ -108,7 +108,7 @@ const PANELS: Panel[] = [
     bubble: 'Look out!',
     bubbleAt: 'left:5%;top:44%',
     tail: 'right',
-    touch: 'Hold ⤓ to drop',
+    touch: 'Flick down or hold ⤓',
     keys: 'Space to drop',
   },
   {
