@@ -27,7 +27,7 @@ import {
 let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
-import { flushPosts, leaderboardOn, placeOf, renamePost, topScores, type Period, type WorldRow } from '../net/leaderboard';
+import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
 
 
 const overlay = document.getElementById('overlay')!;
@@ -499,6 +499,10 @@ export interface LevelBonus {
   speedBonus: number;
   cleanBonus: number;
   under: number;
+  /** The level's par, the Drops used, and what each Drop under par was worth (2.5+: shown on the card). */
+  par?: number;
+  drops?: number;
+  per?: number;
 }
 
 /** "Jellies 8,400 · 12 under par +480 · Clean jar +500", under a cleared level's score. */
@@ -510,16 +514,29 @@ interface TallyRow {
   label: string;
   value: number;
   cls?: string;
+  /** A small line under the label (the par sum). */
+  sub?: string;
 }
+const fmtN = (v: number) => v.toLocaleString('en-US');
 function tallyRows(score: number, b: LevelBonus | null | undefined): TallyRow[] {
-  if (!b || (!b.speedBonus && !b.cleanBonus)) return [];
+  if (!b || (!b.speedBonus && !b.cleanBonus && !b.par)) return [];
   const rows: TallyRow[] = [{ label: 'Popping', value: score - b.speedBonus - b.cleanBonus }];
-  if (b.speedBonus) rows.push({ label: `${b.under} under par`, value: b.speedBonus, cls: 'par' });
+  if (b.par) {
+    // the par sum, spelled out: the number to beat, the Drops used, and what the gap was worth
+    const drops = b.drops ?? b.par - b.under;
+    const sum = `Par <i>${fmtN(b.par)}</i> · you used <i>${fmtN(drops)}</i> Drops`;
+    if (b.under > 0) {
+      const capped = b.per && b.speedBonus < b.under * b.per;
+      rows.push({ label: `${fmtN(b.under)} under par`, value: b.speedBonus, cls: 'par', sub: `${sum}${b.per ? ` · ${fmtN(b.per)} points each${capped ? ' (max)' : ''}` : ''}` });
+    } else rows.push({ label: b.under === 0 ? 'Right on par' : `${fmtN(-b.under)} over par`, value: 0, cls: 'par over', sub: `${sum} · no bonus` });
+  }
   if (b.cleanBonus) rows.push({ label: 'Clean jar', value: b.cleanBonus, cls: 'clean' });
   return rows;
 }
 const tallyHtml = (rows: TallyRow[]) =>
-  rows.length ? `<div class="rtally">${rows.map((r) => `<div class="trow ${r.cls ?? ''}"><span>${r.label}</span><b>+0</b></div>`).join('')}</div>` : '';
+  rows.length
+    ? `<div class="rtally">${rows.map((r) => `<div class="trow ${r.cls ?? ''}"><span>${r.label}${r.sub ? `<small>${r.sub}</small>` : ''}</span><b>+0</b></div>`).join('')}</div>`
+    : '';
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Runs the tally; returns when (in seconds from now) it's done. `onTick` for the tick sound, `onLine` as a line lands. */
@@ -815,6 +832,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) : ''}
     <p>${r.won ? (r.newBest && r.oldStars ? 'New best on this stage!' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : 'First clear!') : r.quit ? 'Left the stage. Your stars are safe.' : 'So close. Same jar, same Drops: try it again!'}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${'★'.repeat(r.stars + 1)}</span>` : ''}</p>
+    ${r.won && leaderboardOn() ? '<div class="rrank"><div class="rr-wait">🌍 Checking the world board…</div></div>' : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name for the stage's world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.won && r.next ? `<button class="btn primary" id="rnext">Next: stage ${r.next}</button><div class="row2"><button class="btn" id="rretry">Retry</button><button class="btn" id="rmap">Map</button></div>` : `<button class="btn primary" id="rretry">Retry ${r.id}</button><button class="btn" id="rmap">Map</button>`}
   `);
@@ -824,6 +842,16 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     h.onName?.(cleanName(nameInput.value));
   });
   runTally(rows, panel.querySelector<HTMLElement>('.result-score b')!, 0, r.score, h.onTick, h.onLine);
+  const rankEl = panel.querySelector<HTMLElement>('.rrank');
+  if (rankEl) {
+    // the new best goes up first (when it can), so the board read back is the one with this run on it
+    // (a best still waiting for the player's name stays put: it goes up once they type one)
+    (needName ? Promise.resolve([]) : flushStageBests())
+      .catch(() => [])
+      .then(() => stageBoard(r.id))
+      .then((rows) => rankEl.isConnected && (rankEl.innerHTML = rankHtml(r.score, rows)))
+      .catch(() => rankEl.isConnected && (rankEl.innerHTML = '<div class="rr-wait">The world board can’t be reached right now.</div>'));
+  }
   if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), starAt(i) * 1000 + 200);
   panel.querySelector('#rnext')?.addEventListener('click', () => {
     hideOverlay();
@@ -837,6 +865,32 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     hideOverlay();
     h.onMap();
   });
+}
+
+/**
+ * Where this run lands on the stage's world board (2.5+): its place among everyone else's bests, the player just
+ * above (and how far) and the one just below. Ranked against other players only, so a run that isn't your best
+ * still gets its own place.
+ */
+export function rankHtml(score: number, rows: StageRow[]): string {
+  const others = rows.filter((x) => !x.mine);
+  if (!others.length) return '<div class="rr-head"><span class="rr-k">🌍 World</span><b>#1</b></div><div class="rr-solo">First on this stage’s world board! 🎉</div>';
+  const full = rows.length >= 50;
+  const place = others.filter((x) => x.score > score).length + 1;
+  const above = place > 1 ? others[place - 2] : null;
+  const below = others[place - 1] ?? null;
+  const stars = (n: number) => '★'.repeat(Math.max(1, Math.min(3, n)));
+  const row = (x: StageRow, cls: string, note: string) =>
+    `<div class="rr-row ${cls}"><span class="rr-arrow">${cls === 'up' ? '▲' : '▼'}</span><span class="rr-name">${esc(x.name)}</span><em>${stars(x.stars)}</em><i>${fmtN(x.score)}</i><small>${note}</small></div>`;
+  if (full && place > 50) {
+    const last = others[others.length - 1];
+    return `<div class="rr-head"><span class="rr-k">🌍 World top 50</span><b>not yet</b></div><div class="rr-solo">${fmtN(last.score - score + 1)} more to get on the board (#50 has ${fmtN(last.score)})</div>`;
+  }
+  const head = place === 1 ? `<b class="crown">👑 #1</b>` : `<b>#${place}</b>`;
+  const of = full ? 'in the top 50' : `of ${others.length + 1}`;
+  return `<div class="rr-head"><span class="rr-k">🌍 World rank</span>${head}<span class="rr-of">${of}</span></div>
+    ${above ? row(above, 'up', `${fmtN(above.score - score + 1)} to pass`) : '<div class="rr-solo top">You’re on top of the world!</div>'}
+    ${below ? row(below, 'down', below.score === score ? 'tied with you' : `${fmtN(score - below.score)} behind`) : ''}`;
 }
 
 /** Pause, in a Journey stage: resume, start the stage over, or go back to the map. */

@@ -150,6 +150,15 @@ export class JarView extends Container {
   private lastRotDir = 0;
   /** Portrait: where the DOM level/score/pause box goes, in this view's local coords. */
   statsRect: { x: number; y: number; w: number; h: number } | null = null;
+  /** Where the par meter goes (under the Jelly counts), when the level has a par; null for none. */
+  parRect: { x: number; y: number; w: number; h: number } | null = null;
+  /** The level has a par: keep room for its meter. Set with `setParRoom`. */
+  private parRoom = false;
+  setParRoom(on: boolean): void {
+    if (on === this.parRoom) return;
+    this.parRoom = on;
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
   /** Called as each Jelly pops into existence during the level intro. */
   onPlip?: (index: number, total: number) => void;
   /** A Toon Blob says a line in its bubble (the sound babbles along): its kind, the text, and how long it may talk (s). */
@@ -349,12 +358,16 @@ export class JarView extends Container {
       const tx = (TOP_NEXT_W + TOP_GAP) * c;
       const sw = this.versus ? TOP_OPP_W[this.versus] : TOP_STATS_W;
       const tw = viewW - tx - (TOP_GAP + sw) * c;
-      this.trio.layout(tx, y0, tw, c, BAR_H * c);
+      const room = this.parRoom && !this.versus;
+      const parH = room ? Math.round(Math.max(22, BAR_H * c * 0.3)) : 0;
+      this.trio.layout(tx, y0, tw, c, BAR_H * c, parH);
+      this.parRect = room ? { x: tx + 6, y: y0 + BAR_H * c - parH - 4, w: tw - 12, h: parH } : null;
       this.statsRect = { x: viewW - sw * c, y: y0, w: sw * c, h: BAR_H * c };
       this.opp.layout(this.statsRect.x, y0, this.statsRect.w, this.statsRect.h, false);
     } else {
       this.trio.layout(jarW + c * 0.5, c * 2.75, c * 2.1, c);
       this.statsRect = null;
+      this.parRect = this.parRoom && !this.versus ? { x: jarW + c * 0.5, y: c * 2.75 + this.trio.panelH + c * 0.2, w: c * 2.1, h: Math.max(40, c * 1.1) } : null;
       const oy = c * 2.75 + this.trio.panelH + c * 0.4;
       this.opp.layout(jarW + c * 0.5, oy, c * 2.1, Math.min(c * (this.versus > 1 ? 8.5 : 6.2), jarH - oy), true);
     }
