@@ -46,13 +46,15 @@ export interface Settings {
   buttons: boolean;
   /** Finger-follow: holding a finger still makes the Drop fall fast (soft drop). Off by default. */
   holdDrop: boolean;
+  /** Finger-follow: a quick flick straight down, as its own stroke, drops the Drop (2.6+). On by default. */
+  flickDrop: boolean;
   /** Music style: false = Original (default), true = Fever. */
   fever: boolean;
   /** Post finished runs to the world leaderboard (when the game has one). */
   worldScores: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'buttons' | 'fever' | 'worldScores';
+type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'fever' | 'worldScores';
 const TOGGLES: { key: Toggle; label: string }[] = [
   { key: 'music', label: 'Music' },
   { key: 'fever', label: 'Fever music' },
@@ -65,7 +67,7 @@ const TOGGLES: { key: Toggle; label: string }[] = [
 ];
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, fever: false, worldScores: true };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true };
 
 export function loadSettings(): Settings {
   try {
@@ -189,6 +191,7 @@ const SWITCHES: { key: Toggle; label: string; hint: string }[] = [
   { key: 'sound', label: 'Sound effects', hint: '' },
   { key: 'haptics', label: 'Vibration', hint: 'Phones only' },
   { key: 'ghost', label: 'Landing preview', hint: 'Outline where the Drop will land' },
+  { key: 'flickDrop', label: 'Flick down to drop', hint: 'Lift, then flick straight down: the Drop slams down. Sideways swipes never drop it' },
   { key: 'holdDrop', label: 'Hold to drop faster', hint: 'Keep your finger still on the screen and the Drop speeds down' },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of drag to move' },
   ...(leaderboardOn() ? [{ key: 'worldScores' as Toggle, label: 'World scores', hint: 'Post your finished runs, with your name, to the online leaderboard' }] : []),
