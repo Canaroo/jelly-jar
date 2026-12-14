@@ -357,7 +357,7 @@ Everything below ships together in one release. The Daily Jar is left for a late
   | Stage | Twist | What it does |
   | --- | --- | --- |
   | 1-3 | Sugar to start | The Rush meter starts full |
-  | 2-3 | Twin towers | Jellies only in two 2-wide towers, up to row 13 |
+  | 2-3 | Dueling Peaks (was Twin towers) | Jellies only in two 2-wide towers, up to row 13 |
   | 3-3 | Solid Drops | Every Drop is one flavor, both halves |
   | 4-3 | Fizz tower | Jellies stacked up to row 14 (at most 56, as for every tall stack) |
   | 5-3 | Checkerboard | Jellies only on a checkerboard |

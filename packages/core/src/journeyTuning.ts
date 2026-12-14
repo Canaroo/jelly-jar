@@ -11,7 +11,7 @@ export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 4868810, par: 20, two: 290, three: 560 }, // 1-3 (Sugar to start): bot 559 + bonus 100 in 15 Drops
   { seed: 4868932, par: 81, two: 450, three: 850 }, // 2-1: bot 631 + bonus 380 in 62 Drops
   { seed: 4869012, par: 87, two: 700, three: 1300 }, // 2-2: bot 1173 + bonus 400 in 67 Drops
-  { seed: 4869134, par: 94, two: 740, three: 1400 }, // 2-3 (Twin towers): bot 1209 + bonus 440 in 72 Drops
+  { seed: 4869134, par: 94, two: 740, three: 1400 }, // 2-3 (Dueling Peaks): bot 1209 + bonus 440 in 72 Drops
   { seed: 4869214, par: 83, two: 580, three: 1100 }, // 3-1: bot 919 + bonus 380 in 64 Drops
   { seed: 4869329, par: 75, two: 450, three: 860 }, // 3-2: bot 680 + bonus 340 in 58 Drops
   { seed: 4869416, par: 81, two: 1100, three: 2100 }, // 3-3 (Solid Drops): bot 2132 + bonus 380 in 62 Drops

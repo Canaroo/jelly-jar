@@ -28,7 +28,7 @@ export interface Twist {
 
 export const TWISTS: Record<TwistKind, Twist> = {
   rushStart: { kind: 'rushStart', name: 'Sugar to start', text: 'Your Sugar Rush starts full. Make it count!' },
-  towers: { kind: 'towers', name: 'Twin towers', text: 'The Jellies are stacked in two tall towers.' },
+  towers: { kind: 'towers', name: 'Dueling Peaks', text: 'The Jellies are stacked in two tall peaks, facing off.' },
   solid: { kind: 'solid', name: 'Solid Drops', text: 'Every Drop is one flavor, both halves.' },
   tall: { kind: 'tall', name: 'Fizz tower', text: 'The Jellies are stacked higher than usual.' },
   checker: { kind: 'checker', name: 'Checkerboard', text: 'The Jellies sit on a checkerboard.' },
