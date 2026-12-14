@@ -2,7 +2,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -60,6 +60,15 @@ arena.appendChild(app.canvas);
 const jar = new JarView();
 app.stage.addChild(jar);
 const hudEl = document.getElementById('hud')!;
+/**
+ * The par meter (2.5+): how the level's under-par bonus is doing, live. It starts full ("94 under par +1,880")
+ * and melts a little with every Drop, so you can tell at a glance whether to hurry; past par it turns red.
+ */
+const parEl = document.createElement('div');
+parEl.id = 'parbar';
+parEl.className = 'hidden';
+parEl.innerHTML = '<i class="pb-fill"></i><span class="pb-txt"><b class="pb-n">0</b><span class="pb-w">under par</span><b class="pb-pts">+0</b></span>';
+document.getElementById('app')!.appendChild(parEl);
 /** Portrait phones: the score bar folds into the jar's top strip so the jar gets that height (and so width). */
 const portrait = matchMedia('(max-aspect-ratio: 4/5)');
 const relayout = () => {
@@ -91,6 +100,16 @@ const placeOverlays = () => {
     hudEl.style.height = `${r.h}px`;
     fitHud();
   } else hudEl.removeAttribute('style');
+  // the par meter: along the bottom of the Jelly counts card (or under it, beside the jar)
+  const pr = jar.parRect;
+  parEl.classList.toggle('hidden', !pr);
+  if (pr) {
+    parEl.style.left = `${ox + jar.x + pr.x}px`;
+    parEl.style.top = `${oy + jar.y + pr.y}px`;
+    parEl.style.width = `${pr.w}px`;
+    parEl.style.height = `${pr.h}px`;
+    parEl.classList.toggle('side', !r);
+  }
   // The corner buttons keep at least EDGE_GAP px from the screen's sides (since 1.45): phones start the
   // back / app-switch swipe from there, and a thumb aimed at a button that close can set it off instead.
   const scrL = -ar.left;
@@ -540,6 +559,7 @@ function beginRound(changed: boolean, toon: boolean): void {
   audio.startMusic();
   starSetup();
   bestSetup();
+  parSetup();
   updateHud(false);
   if (!seen(POINTS_SEEN)) openPoints('Before your first jar', "Let's go!");
 }
@@ -888,6 +908,67 @@ function setScoreShown(v: number): void {
   starBar(v);
   bestCheck(v);
 }
+// ------------------------------------------------------------------ par meter
+const parN = parEl.querySelector<HTMLElement>('.pb-n')!;
+const parW = parEl.querySelector<HTMLElement>('.pb-w')!;
+const parPts = parEl.querySelector<HTMLElement>('.pb-pts')!;
+const parFill = parEl.querySelector<HTMLElement>('.pb-fill')!;
+let parFor: Game | null = null;
+let parDrops = -1;
+let parState = '';
+let parShown = 0;
+/** What the under-par bonus is worth right now, as the game will work it out at the end. */
+const parBonus = (g: Game) => Math.min(PAR_CAP, Math.max(0, g.par - g.drops) * PAR_POINTS) * SPEEDS[g.speed].scoreMult;
+function parSetup(): void {
+  const on = mode === 'solo' && !!game && game.par > 0;
+  jar.setParRoom(on);
+  parFor = null;
+  parDrops = -1;
+  parTick();
+}
+function parTick(): void {
+  const g = game;
+  if (!g || mode !== 'solo' || !g.par) return;
+  if (g === parFor && g.drops === parDrops) return;
+  const first = g !== parFor;
+  parFor = g;
+  parDrops = g.drops;
+  const left = g.par - g.drops;
+  const bonus = parBonus(g);
+  const k = Math.max(0, left) / g.par;
+  const state = left < 0 ? 'over' : left === 0 ? 'par' : k < 0.2 ? 'hurry' : k < 0.5 ? 'ok' : 'good';
+  parN.textContent = left === 0 ? 'On' : String(Math.abs(left));
+  parW.textContent = left < 0 ? 'over par' : left === 0 ? 'par: last chance!' : 'under par';
+  parPts.textContent = left < 0 ? 'no bonus' : left === 0 ? '+0' : `+${bonus.toLocaleString('en-US')}`;
+  parFill.style.width = `${(k * 100).toFixed(1)}%`;
+  if (state !== parState) {
+    parEl.classList.remove('good', 'ok', 'hurry', 'par', 'over');
+    parEl.classList.add(state);
+    // crossing into a worse band: a little wobble so the eye catches it
+    if (!first && parState) {
+      parEl.classList.remove('shift');
+      void parEl.offsetWidth;
+      parEl.classList.add('shift');
+      if (state === 'over') audio.ui();
+    }
+    parState = state;
+  }
+  if (!first && left >= 0) {
+    // the bonus melts a drip: the number squishes and a "−20" drips off it (not while it's still over the cap)
+    parEl.classList.remove('melt');
+    void parEl.offsetWidth;
+    parEl.classList.add('melt');
+    if (bonus < parShown) {
+      const d = document.createElement('em');
+      d.className = 'pb-drip';
+      d.textContent = `−${(parShown - bonus).toLocaleString('en-US')}`;
+      parEl.appendChild(d);
+      setTimeout(() => d.remove(), 900);
+    }
+  }
+  parShown = bonus;
+}
+
 function rollScore(dt: number): void {
   if (!game || mode !== 'solo') return;
   const goal = runTotal() - jar.fx.inFlight();
@@ -1042,7 +1123,10 @@ jar.onLand = () => audio.land(game?.active?.a ?? 0);
 let bumpSoundAt = -9;
 /** The efficiency bonus of the level just cleared (for the result card's breakdown). */
 let lastBonus: (Extract<GameEvent, { type: 'levelBonus' }> & { game: Game }) | null = null;
-const bonusOf = (g: Game) => (lastBonus?.game === g ? { speedBonus: lastBonus.speedBonus, cleanBonus: lastBonus.cleanBonus, under: lastBonus.par - lastBonus.drops } : null);
+const bonusOf = (g: Game) =>
+  lastBonus?.game === g
+    ? { speedBonus: lastBonus.speedBonus, cleanBonus: lastBonus.cleanBonus, under: lastBonus.par - lastBonus.drops, par: lastBonus.par, drops: lastBonus.drops, per: PAR_POINTS * SPEEDS[g.speed].scoreMult }
+    : null;
 /** The game whose "one Jelly left" sting has played. */
 let lastOneFor: Game | null = null;
 
@@ -1424,6 +1508,7 @@ app.ticker.add((ticker) => {
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
   rollScore(dt / 1000);
+  parTick();
 
   let inIntro = !!game && time < introUntil;
   if (game && !paused && introPending && !inIntro) {
@@ -1580,6 +1665,7 @@ function enterVersus(): void {
   audio.unlock();
   mode = 'versus';
   room = null;
+  jar.setParRoom(false);
   document.body.classList.add('versus');
   net.connect();
   showVersusHome(homeActions());

@@ -47,14 +47,16 @@ export class Trio extends Container {
   }
 
   /** Vertical column, or with `rowH` a horizontal row (portrait top strip) with counts beside each Jelly. */
-  layout(x0: number, y0: number, w: number, cell: number, rowH = 0): void {
+  layout(x0: number, y0: number, w: number, cell: number, panelRowH = 0, padB = 0): void {
     this.x0 = x0;
     this.y0 = y0;
 
     this.panelW = w;
-    if (rowH) {
+    if (panelRowH) {
       const slotW = w / 3;
-      this.panelH = rowH;
+      this.panelH = panelRowH;
+      // `padB`: room kept along the card's bottom (the par meter sits there); the Jellies share the rest
+      const rowH = panelRowH - padB;
       this.size = Math.min(slotW * 0.56, rowH * 0.74);
       this.title.visible = false;
       // a narrow strip (versus) shrinks Jelly and number together so each pair stays inside its third
