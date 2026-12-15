@@ -220,5 +220,8 @@ describe('Journey stage boards (2.0+)', () => {
     const db = env.unauthenticatedContext().firestore();
     await assertSucceeds(getDocs(query(collection(db, 'stages'), where('stage', '==', '4-3'), orderBy('score', 'desc'), limit(50))));
     await assertFails(getDocs(query(collection(db, 'stages'), limit(500))));
+    // 2.7 beaten alerts: everything posted since you last looked, oldest first, a page of 100
+    await assertSucceeds(getDocs(query(collection(db, 'stages'), where('at', '>', Timestamp.fromMillis(Date.now() - 86400000)), orderBy('at', 'asc'), limit(100))));
+    await assertFails(getDocs(query(collection(db, 'stages'), where('at', '>', Timestamp.fromMillis(0)), orderBy('at', 'asc'), limit(101))));
   });
 });
