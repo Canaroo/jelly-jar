@@ -417,6 +417,14 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 #rushbtn.active .rush-tag { opacity: 1; background: var(--cream); }
 #rushbtn.active .rush-tag.shake-ok { background: var(--mint-90); }
 #rushbtn .rush-tag.bump { animation: popbump 0.25s ease-out; }
+/* during a Rush (3.3+): under the time badge, left-aligned so it never runs off the screen's edge, reading
+   "18 pops +130": the pops so far and the Sugar Crash they'll pay */
+#rushbtn.active .rush-tag { top: calc(100% + 42px); left: -2px; transform: none; transform-origin: 20px 50%; font-size: 13px; padding: 2px 8px; }
+#rushbtn.active .rush-tag i { font-style: normal; font-weight: 600; }
+#rushbtn.active .rush-tag b { color: var(--pink-49); font-weight: 900; }
+#rushbtn.active .rush-tag.shake-ok b { color: var(--ink); }
+#rushbtn.active .rush-tag.bump { animation: crashbump 0.25s ease-out; }
+@keyframes crashbump { 40% { transform: scale(1.18); } }
 @keyframes popbump { 40% { transform: translateX(-50%) scale(1.25); } }
 /* during a Rush: the candy spins like mad, it can't sit still, and counts down on its stick */
 #rushbtn.active { opacity: 1; }
@@ -1979,6 +1987,26 @@ body.beaten #arena canvas {
   white-space: normal;
   max-width: 120px;
 }
+/* the Sugar Crash's examples (3.3+): a row of little pills under its text, pops → bonus */
+.points .pt-row.has-ladder .pt-worth { display: none; }
+.points .pt-row.has-ladder .pt-what { grid-column: 2 / 4; }
+.points .pt-ladder {
+  grid-column: 2 / 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.points .pt-step {
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink);
+  background: var(--gold-91);
+  color: var(--ink);
+  font: 700 12px/1.3 Fredoka, system-ui, sans-serif;
+  white-space: nowrap;
+}
+.points .pt-step i { font-style: normal; font-weight: 600; }
 .points .pt-note {
   margin: 4px 2px 0;
   font: 500 12.5px/1.35 Fredoka, system-ui, sans-serif;

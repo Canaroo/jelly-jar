@@ -35,11 +35,10 @@ import {
   SPAWN_HOVER_FRAMES,
   HOVER_MIN_SHARE,
   RUSH_COOLDOWN_DROPS,
-  CRASH_MAX_POPS,
   JELLY_DOUBLINGS,
   JELLY_POINTS,
   TOON_CELL_POINTS,
-  CRASH_PER_POP2,
+  sugarCrashBase,
   SHAKE_FROM_Y,
   SHAKE_MIN_POPS,
   RUSH_FRAMES,
@@ -394,7 +393,7 @@ export class Game {
   private sugarCrash(): void {
     const pops = this.rushPops;
     this.rushPops = 0;
-    const bonus = Math.round(CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2) * SPEEDS[this.speed].scoreMult;
+    const bonus = sugarCrashBase(pops) * SPEEDS[this.speed].scoreMult;
     this.score += bonus;
     this.emit({ type: 'sugarCrash', pops, bonus });
     if (this.shakeEnabled && !this.shakeHeld && !this.shakeUsed && pops >= SHAKE_MIN_POPS) {
