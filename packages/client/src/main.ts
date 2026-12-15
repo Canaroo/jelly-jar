@@ -29,7 +29,7 @@ import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests,
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
 import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
@@ -597,7 +597,7 @@ function beginRound(changed: boolean, toon: boolean): void {
 
 /** How points work for the level being played: its speed's multiplier, its par, Toon Blobs if it has them. */
 function curPoints(): PointsInfo | undefined {
-  return game ? pointsInfo(game.speed, game.par, game.level >= TOON_MIN_LEVEL) : undefined;
+  return game ? pointsInfo(game.speed, game.par, game.level >= TOON_MIN_LEVEL, game.shakeEnabled) : undefined;
 }
 
 /**
@@ -1369,6 +1369,19 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'shakeEarned':
         setTimeout(() => audio.shakeEarned(), 1300);
+        {
+          // first time (3.4+): once "Sugar Shake earned!" has had its moment, pause and say what it does. The flag is
+          // only set when the card shows, so a level that ends (or a pause) in the meantime doesn't use it up.
+          const shownFor = game;
+          setTimeout(() => {
+            if (game !== shownFor || paused || mode !== 'solo' || seen('jellyjar.seen.shake')) return;
+            paused = true;
+            setInputEnabled(false);
+            hideTip();
+            audio.suspend();
+            showShakeIntro(resume);
+          }, 2700);
+        }
         break;
       case 'shake':
         audio.sugarShake();

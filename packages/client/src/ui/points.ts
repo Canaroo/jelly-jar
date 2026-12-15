@@ -4,7 +4,7 @@
  * and in How to play. It comes up on its own before the first level a player ever starts.
  */
 import { icon, type IconName } from './icons';
-import { CLEAN_MAX, CLEAN_POINTS, CRASH_MAX_POPS, sugarCrashBase, JELLY_DOUBLINGS, JELLY_POINTS, PAR_POINTS, RUSH_SCORE_MULT, SPEEDS, TOON_CELL_POINTS, type SpeedSetting } from '@jelly/core';
+import { CLEAN_MAX, CLEAN_POINTS, CRASH_MAX_POPS, SHAKE_MIN_POPS, sugarCrashBase, JELLY_DOUBLINGS, JELLY_POINTS, PAR_POINTS, RUSH_SCORE_MULT, SPEEDS, TOON_CELL_POINTS, type SpeedSetting } from '@jelly/core';
 
 export interface PointsInfo {
   /** The speed's score multiplier (1, 2 or 3); null for the general rules (How to play). */
@@ -13,12 +13,14 @@ export interface PointsInfo {
   par: number | null;
   /** Toon Blobs can turn up (Level 5 / stage 2-2 and later). */
   toons: boolean;
+  /** A Sugar Shake can be earned (Endless). How to play shows it too, marked Endless. */
+  shake?: boolean;
 }
 
 export const POINTS_SEEN = 'jellyjar.seen.points';
 
-export function pointsInfo(speed: SpeedSetting, par: number, toons: boolean): PointsInfo {
-  return { mult: SPEEDS[speed].scoreMult, par, toons };
+export function pointsInfo(speed: SpeedSetting, par: number, toons: boolean, shake = false): PointsInfo {
+  return { mult: SPEEDS[speed].scoreMult, par, toons, shake };
 }
 
 const n = (v: number) => v.toLocaleString();
@@ -50,6 +52,13 @@ function rows(p: PointsInfo): Row[] {
       ladder,
     ],
   ];
+  // since 3.4: the Shake was only ever named on the badge's hover label, which phones never show
+  if (p.shake || p.mult === null)
+    out.push([
+      'heart',
+      `Sugar Shake${p.mult === null ? ' (Endless)' : ''}: pop ${SHAKE_MIN_POPS}+ in one Rush to earn it. If your jar overflows, it saves your run. Once a run.`,
+      '1 save',
+    ]);
   if (p.toons) out.push(['balloon', 'Toon Blob blast: each thing it takes out', n(TOON_CELL_POINTS * m)]);
   out.push(
     ['target', p.par !== null ? `Each Drop you have left under par (${p.par})` : 'Each Drop you have left under par', `+${n(PAR_POINTS * m)}`],
