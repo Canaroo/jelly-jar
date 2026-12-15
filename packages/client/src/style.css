@@ -253,17 +253,17 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   display: grid;
   place-items: center;
   border-radius: var(--r-round);
-  border: 2px solid color-mix(in srgb, var(--accent, var(--blue-82)) 45%, transparent);
-  background: color-mix(in srgb, var(--bg) 30%, transparent);
-  color: color-mix(in srgb, var(--white) 85%, transparent);
+  border: 2.5px solid var(--ink);
+  background: var(--white);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
   line-height: 1;
-  opacity: 0.8;
+  opacity: 0.94;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
-  backdrop-filter: blur(2px);
-  transition: opacity 160ms, transform 80ms, background 80ms;
+  transition: opacity 160ms, transform 80ms, background 80ms, box-shadow 80ms;
 }
 
 #dropbtn.hidden {
@@ -273,7 +273,8 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   transform: scale(0.8);
 }
 
-/* since 1.45 a glossy jelly droplet with a chevron: it squishes down as you hold (--fill 0→1, set from main.ts) */
+/* since 3.2 a white sticker (ink outline, hard shadow) holding an ink-outlined jelly droplet;
+   since 1.45 a glossy jelly droplet with a chevron: it squishes down as you hold (--fill 0→1, set from main.ts) */
 #dropbtn .drop-ico {
   width: 68%;
   height: 68%;
@@ -281,9 +282,9 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   transform: translateY(calc(var(--fill, 0) * 2px)) scale(calc(1 + var(--fill, 0) * 0.12), calc(1 - var(--fill, 0) * 0.16));
   transform-origin: 50% 85%;
 }
-#dropbtn .drop-ico .body { fill: var(--blue-77); stroke: var(--bg); stroke-width: 2; }
+#dropbtn .drop-ico .body { fill: var(--blue-77); stroke: var(--ink); stroke-width: 2.6; }
 #dropbtn .drop-ico .shine { fill: none; stroke: var(--white); stroke-width: 2.6; stroke-linecap: round; opacity: 0.7; }
-#dropbtn .drop-ico .chev { fill: none; stroke: var(--bg); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+#dropbtn .drop-ico .chev { fill: none; stroke: var(--ink); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
 #dropbtn.fired .drop-ico { animation: drophop 320ms ease-out; }
 @keyframes drophop { 0% { transform: scale(1.18, 0.8) translateY(3px); } 45% { transform: scale(0.92, 1.1) translateY(-4px); } 100% { transform: none; } }
 
@@ -301,20 +302,23 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   pointer-events: none;
 }
 
+/* pressed: it sinks into its shadow and tints blue as the hold fills */
 #dropbtn.down {
   opacity: 1;
-  transform: scale(0.94);
-  background: color-mix(in srgb, var(--accent, var(--blue-82)) calc(var(--fill, 0) * 55%), color-mix(in srgb, var(--bg) 50%, transparent));
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--ink);
+  background: color-mix(in srgb, var(--blue-77) calc(var(--fill, 0) * 45%), var(--white));
 }
 
 #dropbtn.fired { animation: dropfired 260ms ease-out; }
 
 @keyframes dropfired {
-  0% { transform: scale(1.12); box-shadow: 0 0 0 0 color-mix(in srgb, var(--white) 60%, transparent); }
-  100% { transform: scale(1); box-shadow: 0 0 0 14px transparent; }
+  0% { transform: scale(1.12); box-shadow: 0 3px 0 var(--ink), 0 0 0 0 color-mix(in srgb, var(--white) 70%, transparent); }
+  100% { transform: scale(1); box-shadow: 0 3px 0 var(--ink), 0 0 0 14px transparent; }
 }
 
-/* Sugar Rush meter (solo), since 1.45 "Lolli": a swirl lollipop with a face, tucked into the jar's top-left corner.
+/* Sugar Rush meter (solo), since 3.2 a sticker lollipop: cream candy, ink outline, a pink fill sweeping round
+   clockwise, candy stripes once full. Since 1.45 "Lolli": a swirl lollipop with a face, tucked into the jar's top-left corner.
    --meter 0→1: how full (or, during a Rush, the time left; while recharging, how far along). States: filling (no
    class), .ready, .active (Rush running), .recharging. */
 #rushbtn {
@@ -324,7 +328,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   border: 0;
   background: none;
   color: var(--white);
-  opacity: 0.8;
+  opacity: 0.94;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -337,21 +341,23 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 #rushbtn .lolli { position: absolute; inset: 0; transform-origin: 50% 95%; }
 #rushbtn .stick {
   position: absolute; left: 50%; top: 62%; width: 9%; height: 42%;
-  transform: translateX(-50%); border-radius: var(--r-pill); background: var(--gold-93); box-shadow: inset -1px 0 0 color-mix(in srgb, var(--black) 18%, transparent);
+  transform: translateX(-50%); border-radius: var(--r-pill); background: var(--white); border: 2px solid var(--ink); box-sizing: content-box;
 }
 #rushbtn .candy { position: absolute; left: 12%; top: 0; width: 76%; height: 76%; }
-#rushbtn .spin { position: absolute; inset: 0; border-radius: var(--r-round); background: color-mix(in srgb, var(--pink) 20%, transparent); border: 2px solid var(--white); box-shadow: var(--ledge-text); overflow: hidden; }
-/* candy stripes, filled in round the swirl like a clock hand */
+#rushbtn .spin { position: absolute; inset: 0; border-radius: var(--r-round); background: var(--cream); border: 2.5px solid var(--ink); box-shadow: 0 3px 0 var(--ink); overflow: hidden; }
+/* the pink sugar, filled in round the swirl like a clock hand; candy stripes once it's full */
 #rushbtn .disc {
   position: absolute; inset: 0;
-  background: repeating-linear-gradient(45deg, var(--pink) 0 5px, var(--white) 5px 9px);
+  background: var(--pink);
   -webkit-mask: conic-gradient(var(--black) calc(var(--meter, 0) * 1turn), transparent 0);
   mask: conic-gradient(var(--black) calc(var(--meter, 0) * 1turn), transparent 0);
 }
 #rushbtn svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-#rushbtn .swirl path { fill: none; stroke: var(--white); stroke-width: 2.2; stroke-linecap: round; opacity: 0.55; }
-#rushbtn .face { fill: var(--bg); }
-#rushbtn .face .ln { fill: none; stroke: var(--bg); stroke-width: 1.7; stroke-linecap: round; }
+#rushbtn .swirl path { fill: none; stroke: var(--pink-49); stroke-width: 2; stroke-linecap: round; opacity: 0.3; }
+#rushbtn.ready .disc, #rushbtn.active .disc { background: repeating-linear-gradient(45deg, var(--pink) 0 5px, var(--white) 5px 9px); }
+#rushbtn.ready .swirl path, #rushbtn.active .swirl path { stroke: var(--white); opacity: 0.6; }
+#rushbtn .face { fill: var(--ink); }
+#rushbtn .face .ln { fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; }
 #rushbtn .face g { display: none; }
 #rushbtn .face .f-calm { display: inline; }
 #rushbtn.ready .face .f-calm, #rushbtn.active .face .f-calm, #rushbtn.recharging .face .f-calm { display: none; }
@@ -377,13 +383,14 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 }
 #rushbtn .rush-tag {
   top: calc(100% + 5px); /* under the button: there's nothing above it at the jar's top */
-  padding: 3px 8px;
+  padding: 2px 8px;
   border-radius: var(--r-pill);
-  background: var(--pink);
-  color: var(--white);
+  background: var(--gold-91);
+  color: var(--ink);
+  border: 2px solid var(--ink);
   font-size: 12px;
   letter-spacing: 0.5px;
-  box-shadow: var(--ledge-text);
+  box-shadow: 0 2px 0 var(--ink);
   opacity: 0;
   transition: opacity 160ms;
 }
@@ -393,8 +400,8 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 /* a Sugar Shake is held (Endless): a little badge on the lolli's shoulder, wiggling now and then */
 #rushbtn .shake-tag {
   position: absolute; left: -16%; top: -14%;
-  padding: 2px 5px; border-radius: var(--r-pill); border: 2px solid var(--bg);
-  background: var(--mint-90); color: var(--bg); font-size: 12px; font-weight: 900; letter-spacing: 0.4px;
+  padding: 2px 5px; border-radius: var(--r-pill); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink);
+  background: var(--mint-90); color: var(--ink); font-size: 12px; font-weight: 900; letter-spacing: 0.4px;
   pointer-events: none; opacity: 0; transform: scale(0.4); transition: opacity 200ms, transform 260ms cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 #rushbtn.shake .shake-tag { opacity: 1; transform: scale(1); animation: shakewiggle 3s ease-in-out infinite; }
@@ -403,12 +410,12 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 /* full: it grins, wobbles on its stick, sparkles and says so */
 #rushbtn.ready { opacity: 1; }
 #rushbtn.ready .lolli { animation: lolliwobble 0.9s ease-in-out infinite; }
-#rushbtn.ready .spin { box-shadow: 0 0 10px 3px color-mix(in srgb, var(--pink) 70%, transparent), var(--ledge-text); }
+#rushbtn.ready .spin { box-shadow: 0 3px 0 var(--ink), 0 0 12px 4px color-mix(in srgb, var(--pink) 70%, transparent); }
 #rushbtn.ready .sparks i { animation: lollispark 1.2s ease-out infinite; }
 #rushbtn.ready .rush-tag { opacity: 1; }
 /* during a Rush: the pop count (what the Sugar Crash will pay), mint once it would earn the Shake */
-#rushbtn.active .rush-tag { opacity: 1; background: var(--candy); border: 2px solid var(--pink); }
-#rushbtn.active .rush-tag.shake-ok { background: var(--mint-90); border-color: var(--bg); color: var(--bg); }
+#rushbtn.active .rush-tag { opacity: 1; background: var(--cream); }
+#rushbtn.active .rush-tag.shake-ok { background: var(--mint-90); }
 #rushbtn .rush-tag.bump { animation: popbump 0.25s ease-out; }
 @keyframes popbump { 40% { transform: translateX(-50%) scale(1.25); } }
 /* during a Rush: the candy spins like mad, it can't sit still, and counts down on its stick */
@@ -423,12 +430,12 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   padding: 2px 10px;
   border-radius: var(--r-pill);
   background: var(--pink);
-  border: 2px solid var(--white);
+  border: 2.5px solid var(--ink);
   font-size: 19px;
   line-height: 1.15;
   letter-spacing: 0.5px;
-  text-shadow: 0 0 2px var(--bg), 0 1px 0 var(--bg);
-  box-shadow: var(--ledge-text), 0 0 10px color-mix(in srgb, var(--pink) 60%, transparent);
+  text-shadow: 0 1px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
 }
 /* last 5 s: it pulses on every second; last 3: red and white, bigger, and it shakes */
 #rushbtn.active .rush-time.beat { animation: rushbeat 0.45s ease-out; }
@@ -436,16 +443,16 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   background: repeating-linear-gradient(45deg, var(--red) 0 6px, var(--red-65) 6px 12px);
   font-size: 24px;
   padding: 0 12px;
-  box-shadow: var(--ledge-text), 0 0 14px color-mix(in srgb, var(--red) 80%, transparent);
+  box-shadow: 0 3px 0 var(--ink), 0 0 14px color-mix(in srgb, var(--red) 80%, transparent);
 }
 #rushbtn.active.final3 .rush-time.beat { animation: rushbeat 0.45s ease-out, rushshake 0.3s linear 0.45s infinite; }
 #rushbtn.active.final3 .rush-time:not(.beat) { animation: rushshake 0.3s linear infinite; }
 @keyframes rushbeat { 0% { transform: translateX(-50%) scale(1.45); } 60% { transform: translateX(-50%) scale(0.95); } 100% { transform: translateX(-50%) scale(1); } }
 @keyframes rushshake { 0%, 100% { transform: translateX(-50%) rotate(0); } 25% { transform: translateX(calc(-50% - 2px)) rotate(-4deg); } 75% { transform: translateX(calc(-50% + 2px)) rotate(4deg); } }
 /* after a Rush: grey and dozing while the colour creeps back */
-#rushbtn.recharging .spin { filter: grayscale(1) brightness(0.8); border-color: color-mix(in srgb, var(--blue-81) 70%, transparent); }
-#rushbtn.recharging .stick { filter: grayscale(1) brightness(0.8); }
-#rushbtn.recharging .rush-time { opacity: 0.9; font-size: 12px; }
+#rushbtn.recharging .spin { background: var(--sleep); }
+#rushbtn.recharging .disc { filter: grayscale(0.7); }
+#rushbtn.recharging .rush-time { opacity: 1; top: calc(100% + 4px); padding: 1px 7px; border-radius: var(--r-pill); background: var(--cream); color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); text-shadow: none; }
 #rushbtn.recharging .zz { animation: lollisnore 2.2s ease-out infinite; }
 /* Jellies or a Drop underneath: see through it (still tappable) */
 #rushbtn.under:not(.hidden) { opacity: 0.3; }

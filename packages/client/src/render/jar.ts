@@ -6,7 +6,7 @@ import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon
 import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
-import { INK, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
+import { INK, OUTLINE, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
 import { DISPLAY_FONT, candyCard } from './theme';
 
@@ -42,7 +42,6 @@ function hue(h: number): number {
 export const FIRST_FLY = 0.42;
 
 const GLASS = 0x161e2e;
-const GRID_LINE = 0x2a3854;
 const DANGER = 0xff2a55;
 /** A Toon Blob's show, in seconds: the whole build-up before the blast, and its opening startled crouch. */
 const FIRE_S = TOON_FIRE_FRAMES / FPS;
@@ -69,7 +68,7 @@ const TOP_OPP_W = [0, 3.2, 3.5, 4.3];
 const TOP_GAP = 0.15;
 /** Portrait: cells may stretch sideways (up to this) so the jar reaches the screen edges. */
 const MAX_STRETCH = 1.35;
-const EDGE = 10; // px kept clear at each screen edge
+const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
 const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
 /** Level-clear cheers: dealt from a shuffled bag, never the same one twice in a row. */
@@ -285,7 +284,9 @@ export class JarView extends Container {
     super();
     this.jarLayer.addChild(this.glass, this.tintG, this.fx.under, this.glowG, this.cells, this.finaleG, this.spotG, this.ghostG, this.activeG, this.fx.over, this.rim);
     this.nextLabel.anchor.set(0.5, 0);
-    this.addChild(this.jarLayer, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakBadge, this.tickPill, this.bubble);
+    this.worldTab.addChild(this.worldTabG, this.worldTabText);
+    this.worldTabText.anchor.set(0.5, 0.5);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakBadge, this.tickPill, this.bubble);
     this.streakBadge.anchor.set(0, 0.5);
     this.streakBadge.visible = false;
     this.tickPillText.anchor.set(0, 0.5);
@@ -293,12 +294,21 @@ export class JarView extends Container {
     this.tickPill.visible = false;
   }
 
-  /** Per-stage accent: rim color and a hint of it in the glass. */
-  setAccent(color: number): void {
+  /**
+   * Per-stage look: the rim (accent) colour; the glass, tinted with the world's own deep colour (3.2+: it was one
+   * navy for every world); and the world's number and name on the collar's tab.
+   */
+  setAccent(color: number, deep = GLASS, world: { n: number; name: string } | null = null): void {
     this.rimColor = color;
-    this.glassTint = mix(GLASS, color, 0.1);
+    this.glassTint = mix(mix(GLASS, deep, 0.55), color, 0.06);
+    this.world = world;
     if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
   }
+  private world: { n: number; name: string } | null = null;
+  /** The cream tab on the jar's collar: the world's number and name (3.2+). */
+  private worldTab = new Container();
+  private worldTabG = new Graphics();
+  private worldTabText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 13, fill: OUTLINE } });
 
   /** Versus mode: show the opponent view (in the strip's stats box in portrait, under the trio otherwise). */
   setVersus(opponents: number): void {
@@ -376,17 +386,91 @@ export class JarView extends Container {
     this.jarLayer.position.set(viewW / 2, jarH);
     this.onLayout?.();
 
+    // the jar as a die-cut sticker (3.2+), like every card and button: a hard ink shadow, ink, a white margin, ink
     const g = this.glass.clear();
-    g.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.glassTint, alpha: 0.85 });
+    const { ink, white, e } = this.dieCut();
+    const R = 18;
+    g.roundRect(-e, -e + Math.max(4, c * 0.14), jarW + e * 2, jarH + e * 2, R - 6 + e).fill({ color: OUTLINE });
+    g.roundRect(-e, -e, jarW + e * 2, jarH + e * 2, R - 6 + e).fill({ color: OUTLINE });
+    g.roundRect(-6 - ink - white, -6 - ink - white, jarW + 12 + (ink + white) * 2, jarH + 12 + (ink + white) * 2, R + ink + white).fill({ color: 0xffffff });
+    g.roundRect(-6 - ink, -6 - ink, jarW + 12 + ink * 2, jarH + 12 + ink * 2, R + ink).fill({ color: OUTLINE });
+    // world-tinted glass, a little lighter towards the top
+    g.roundRect(-6, -6, jarW + 12, jarH + 12, R).fill({ color: this.glassTint });
+    g.roundRect(-6, -6, jarW + 12, jarH * 0.45, R).fill({ color: 0xffffff, alpha: 0.025 });
     // warm backlight: a soft glow from behind the middle of the jar
     for (let i = 0; i < 7; i++) {
       const k = 1 - i / 7;
-      g.ellipse(jarW / 2, jarH * 0.56, jarW * (0.2 + 0.42 * k), jarH * (0.14 + 0.36 * k)).fill({ color: mix(0x6366f1, this.rimColor, 0.3), alpha: 0.022 });
+      g.ellipse(jarW / 2, jarH * 0.56, jarW * (0.2 + 0.42 * k), jarH * (0.14 + 0.36 * k)).fill({ color: mix(0x6366f1, this.rimColor, 0.45), alpha: 0.026 });
     }
-    for (let x = 1; x < W; x++) g.rect(x * c, 0, 1, jarH).fill({ color: GRID_LINE, alpha: 0.6 });
-    for (let y = 1; y < VISIBLE_H; y++) g.rect(0, y * c, jarW, 1).fill({ color: GRID_LINE, alpha: 0.35 });
-    g.roundRect(c * 0.25, c * 0.5, c * 0.18, jarH * 0.55, c * 0.09).fill({ color: 0xffffff, alpha: 0.05 });
-    g.roundRect(jarW - c * 0.4, c * 1.2, c * 0.08, jarH * 0.25, c * 0.04).fill({ color: 0xffffff, alpha: 0.04 });
+    // dots where the grid lines cross, instead of graph-paper lines
+    const dot = Math.max(1.2, c * 0.035);
+    for (let x = 1; x < W; x++) for (let y = 1; y < VISIBLE_H; y++) g.circle(x * c, y * c, dot);
+    g.fill({ color: 0xffffff, alpha: 0.15 });
+    // glass: a soft band down the left wall, a crisp gloss line round the top-left corner (like the buttons' shine),
+    // and a thin band on the right
+    g.roundRect(c * 0.22, c * 1.1, c * 0.26, jarH * 0.5, c * 0.13).fill({ color: 0xffffff, alpha: 0.06 });
+    const gl = Math.max(2.5, c * 0.075);
+    g.moveTo(-6 + gl * 1.4, c * 1.7)
+      .lineTo(-6 + gl * 1.4, -6 + R)
+      .arcTo(-6 + gl * 1.4, -6 + gl * 1.4, -6 + R, -6 + gl * 1.4, R - gl * 1.4)
+      .lineTo(c * 1.9, -6 + gl * 1.4)
+      .stroke({ width: gl, color: 0xffffff, alpha: 0.4, cap: 'round' });
+    g.roundRect(jarW - c * 0.42, c * 2.6, c * 0.13, jarH * 0.28, c * 0.065).fill({ color: 0xffffff, alpha: 0.06 });
+    // the glass only changes on layout or a new world, so it's baked into one texture: a dozen jar-sized layers
+    // would otherwise be filled again every frame, and slower phones run short of fill rate. Baked a little
+    // sharper than the screen, since the jar is stretched sideways (and jiggles) after.
+    this.glass.cacheAsTexture({ resolution: Math.min(3, (window.devicePixelRatio || 1) * this.stretch), antialias: true });
+    this.glass.updateCacheTexture();
+    this.drawWorldTab(viewW, c);
+  }
+
+  /** The die-cut edge's widths: inner ink, white margin, and how far the whole edge reaches outside the glass. */
+  private dieCut(): { ink: number; white: number; e: number } {
+    const c = this.cell;
+    const ink = Math.max(2.5, c * 0.06);
+    const white = Math.max(3, c * 0.075);
+    return { ink, white, e: 6 + ink * 2 + white };
+  }
+
+  /** The world's tab on the collar: a cream sticker with the world number in a little badge. */
+  private drawWorldTab(viewW: number, c: number): void {
+    // on a phone there's no room above the jar (the strip sits right over the collar): laptops and tablets only
+    const w = this.topBar ? null : this.world;
+    this.worldTab.visible = !!w;
+    if (!w) return;
+    const fs = Math.max(12, Math.round(c * 0.3));
+    this.worldTabText.style.fontSize = fs;
+    this.worldTabText.text = w.name;
+    const tw = this.worldTabText.width;
+    const bw = fs * 1.35;
+    const padX = fs * 0.55;
+    const h = fs * 1.75;
+    const wd = padX + bw + fs * 0.4 + tw + padX;
+    const g = this.worldTabG.clear();
+    const x0 = -wd / 2;
+    const y0 = -h / 2;
+    const ink = Math.max(2.5, c * 0.06);
+    g.roundRect(x0 - ink - 2.5, y0 - ink - 2.5, wd + (ink + 2.5) * 2, h + (ink + 2.5) * 2, 8 + ink + 2.5).fill({ color: OUTLINE });
+    g.roundRect(x0 - ink, y0 - ink, wd + ink * 2, h + ink * 2, 8 + ink).fill({ color: 0xffffff });
+    g.roundRect(x0, y0, wd, h, 8).fill({ color: 0xfff3dc }).stroke({ width: ink, color: OUTLINE, alignment: 1 });
+    // the world number, in a badge of the world's own colour
+    const bx = x0 + padX;
+    g.roundRect(bx, -fs * 0.62, bw, fs * 1.24, fs * 0.3).fill({ color: this.rimColor }).stroke({ width: 2, color: OUTLINE });
+    let num = this.worldTab.getChildByLabel('num') as Text | null;
+    if (!num) {
+      num = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 12, fill: OUTLINE } });
+      num.label = 'num';
+      num.anchor.set(0.5, 0.5);
+      this.worldTab.addChild(num);
+    }
+    num.style.fontSize = Math.round(fs * 0.85);
+    num.text = String(w.n);
+    num.position.set(bx + bw / 2, 0);
+    this.worldTabText.position.set(bx + bw + fs * 0.4 + tw / 2, 0);
+    // on the collar's rolled lip, a little tilted
+    const lipY = -this.dieCut().e - c * 0.8 * 0.55 - Math.max(9, c * 0.3) * 0.1;
+    this.worldTab.position.set(viewW / 2, lipY);
+    this.worldTab.rotation = -0.035;
   }
 
   /** New round. With `intro`, Jellies pop in one by one; returns how long to hold the simulation (s). */
@@ -1977,11 +2061,11 @@ export class JarView extends Container {
       if (ghost && ghost.y !== game.active.y) {
         for (const h of dropCells(ghost)) {
           if (h.y >= VISIBLE_H) continue;
-          gg.roundRect(this.px(h.x) + c * 0.12, this.py(h.y) + c * 0.12, c * 0.76, c * 0.76, c * 0.3).stroke({
-            width: 2,
-            color: PALETTE[h.color],
-            alpha: 0.55,
-          });
+          // since 3.2: an ink line under the colour, like the pieces' outlines, so it reads on every world's glass
+          const gx = this.px(h.x) + c * 0.12;
+          const gy = this.py(h.y) + c * 0.12;
+          gg.roundRect(gx, gy, c * 0.76, c * 0.76, c * 0.3).stroke({ width: 4, color: OUTLINE, alpha: 0.4 });
+          gg.roundRect(gx, gy, c * 0.76, c * 0.76, c * 0.3).stroke({ width: 2.2, color: PALETTE[h.color], alpha: 0.7 });
         }
       }
       // grab reticle: fades in fast, out a little slower
@@ -2096,8 +2180,12 @@ export class JarView extends Container {
     const fx = this.rim.clear();
     const pulse = danger ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
     const rimCol = danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor;
-    fx.roundRect(-6, -6, jarW + 12, jarH + 12, 18).stroke({ width: danger ? 4 : 3, color: rimCol, alpha: danger ? 0.95 : 0.5 });
-    this.drawJarAnatomy(fx, jarW, jarH, c, rimCol);
+    // danger: the inner ink ring of the die-cut edge pulses red
+    if (danger) {
+      const { ink } = this.dieCut();
+      fx.roundRect(-6 - ink / 2, -6 - ink / 2, jarW + 12 + ink, jarH + 12 + ink, 18 + ink / 2).stroke({ width: ink + 1, color: DANGER, alpha: 0.4 + 0.6 * pulse });
+    }
+    this.drawJarAnatomy(fx, c, rimCol);
     // Sugar Rush: a candy-striped rim that spins, a pink glow and sparkles; in the last 3 s it flickers
     // and says so, so the end never comes as a surprise
     if (!game.rushing) this.rushWarned = false;
@@ -2202,44 +2290,34 @@ export class JarView extends Container {
   }
 
   /**
-   * The jar as a physical thing: a flared glass lip around the two spawn columns (the jar mouth, where
-   * Drops come in) and a thick, rounded glass base.
+   * The jar's collar (3.2+: in the sticker style): an ink-outlined glass funnel around the two spawn columns (the
+   * jar's mouth, where Drops come in), topped with a rolled lip in the world's colour. It rises from the die-cut edge.
    */
-  private drawJarAnatomy(g: Graphics, jarW: number, jarH: number, c: number, rim: number): void {
-    // mouth: open the rim between the lip's feet, then the flared collar above
+  private drawJarAnatomy(g: Graphics, c: number, rim: number): void {
+    const { ink, e } = this.dieCut();
     const m0 = SPAWN_X * c - c * 0.2;
     const m1 = (SPAWN_X + 2) * c + c * 0.2;
-    const top = -6;
-    const lipH = c * 0.5;
-    const flare = c * 0.42;
-    const wall = Math.max(5, c * 0.14);
-    g.rect(m0 + 2, top - 3, m1 - m0 - 4, 6).fill({ color: this.glassTint, alpha: 1 });
-    // the inside of the funnel, glass you can see through
-    g.poly([m0, top, m0 - flare, top - lipH, m1 + flare, top - lipH, m1, top]).fill({ color: mix(this.glassTint, rim, 0.18), alpha: 0.75 });
-    // two thick glass walls flaring out, each ending in a rolled bead
-    for (const s of [-1, 1]) {
-      const x0 = s < 0 ? m0 : m1;
-      const x1 = x0 + s * flare;
-      g.poly([x0, top + 2, x1, top - lipH, x1 + s * wall, top - lipH + wall * 0.25, x0 + s * wall * 0.9, top + 2]).fill({ color: mix(this.glassTint, rim, 0.55), alpha: 0.95 });
-      g.moveTo(x0, top + 1).lineTo(x1, top - lipH).stroke({ width: 1.5, color: rim, alpha: 0.9 });
-      // a glint running down the glass
-      g.moveTo(x0 + s * wall * 0.55 + (x1 - x0) * 0.25, top - lipH * 0.25).lineTo(x0 + s * wall * 0.55 + (x1 - x0) * 0.7, top - lipH * 0.7).stroke({ width: 1.5, color: 0xffffff, alpha: 0.45, cap: 'round' });
-    }
-    // the rolled glass collar across the top of the mouth: a ring seen edge-on
-    const cx0 = m0 - flare - wall * 0.9;
-    const cw = m1 - m0 + (flare + wall * 0.9) * 2;
-    const ch = wall * 1.15;
-    const cy = top - lipH - ch * 0.55;
-    g.roundRect(cx0, cy, cw, ch, ch / 2).fill({ color: mix(this.glassTint, rim, 0.6), alpha: 0.97 }).stroke({ width: 1.5, color: rim, alpha: 0.95 });
-    g.roundRect(cx0 + ch * 0.6, cy + ch * 0.18, cw - ch * 1.2, ch * 0.24, ch * 0.12).fill({ color: 0xffffff, alpha: 0.55 });
-    g.roundRect(cx0 + ch * 0.5, cy + ch * 0.66, cw - ch, ch * 0.14, ch * 0.07).fill({ color: 0x000000, alpha: 0.2 });
-    // base: a thick slab of glass under the floor, with a highlight and a darker bottom edge
-    // (it overlaps the floor's edge a little, so it reads even where the screen ends just below the jar)
-    const by = jarH - 3;
-    const bh = Math.max(9, c * 0.26);
-    g.roundRect(-8, by, jarW + 16, bh, Math.min(12, bh / 2)).fill({ color: mix(this.glassTint, rim, 0.5), alpha: 0.95 }).stroke({ width: 2, color: rim, alpha: 0.85 });
-    g.roundRect(2, by + 2.5, jarW - 4, Math.max(2, bh * 0.22), 2).fill({ color: 0xffffff, alpha: 0.4 });
-    g.roundRect(6, by + bh * 0.62, jarW - 12, Math.max(1.5, bh * 0.14), 1).fill({ color: 0x000000, alpha: 0.18 });
+    const top = -e;
+    // the rolled lip's height, and the funnel's: on a phone it fits the gap under the strip above
+    const ch0 = Math.max(9, c * 0.3);
+    const avail = this.topBar ? BAR_GAP * c - e - 3 : c * 0.8;
+    const ch = Math.min(ch0, avail * 0.45);
+    const lipH = Math.max(4, avail - ch);
+    const flare = lipH * 0.84;
+    // open the edge where the funnel meets it
+    g.rect(m0 + ink / 2, top - 1, m1 - m0 - ink, e - 6 + 2).fill({ color: this.glassTint });
+    // the funnel's glass, then its two ink walls
+    g.poly([m0, -6, m0, top, m0 - flare, top - lipH, m1 + flare, top - lipH, m1, top, m1, -6]).fill({ color: mix(this.glassTint, rim, 0.3) });
+    g.moveTo(m0, -6 - ink).lineTo(m0, top).lineTo(m0 - flare, top - lipH).stroke({ width: ink, color: OUTLINE, join: 'round', cap: 'round' });
+    g.moveTo(m1, -6 - ink).lineTo(m1, top).lineTo(m1 + flare, top - lipH).stroke({ width: ink, color: OUTLINE, join: 'round', cap: 'round' });
+    // a glint down the left wall
+    g.moveTo(m0 - flare * 0.25 + ink, top - lipH * 0.25).lineTo(m0 - flare * 0.7 + ink, top - lipH * 0.7).stroke({ width: Math.max(2, c * 0.05), color: 0xffffff, alpha: 0.55, cap: 'round' });
+    // the rolled lip: a candy-coloured bar with an ink edge and a shine
+    const cx0 = m0 - flare - c * 0.18;
+    const cw = m1 - m0 + (flare + c * 0.18) * 2;
+    const cy = top - lipH - ch * 0.6;
+    g.roundRect(cx0, cy, cw, ch, ch / 2).fill({ color: rim }).stroke({ width: ink, color: OUTLINE });
+    g.roundRect(cx0 + ch * 0.6, cy + ch * 0.2, cw - ch * 1.6, Math.max(2, ch * 0.22), ch * 0.11).fill({ color: 0xffffff, alpha: 0.8 });
   }
 
   private drawSide(game: Game, t: number): void {

@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { BOARD_VISIBLE_H, BOARD_W, decodeBoard } from '@jelly/protocol';
 import type { Color } from '@jelly/core';
-import { INK, PALETTE, mix } from './jelly';
+import { INK, OUTLINE, PALETTE, mix } from './jelly';
 import { DISPLAY_FONT, candyCard } from './theme';
 
 const FONT = DISPLAY_FONT; // 2.9: the game's own font, not the phone's
@@ -103,9 +103,12 @@ export class OppView extends Container {
     const gh = cs * BOARD_VISIBLE_H;
     const live = s.danger && !s.out;
     const pulse = live ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
+    // since 3.2 a tiny die-cut sticker, like the big jar: ink, white, then the glass with an ink (or danger) edge
+    g.roundRect(gx - 4.5, gy - 4.5, gw + 9, gh + 9, 5).fill({ color: OUTLINE });
+    g.roundRect(gx - 3, gy - 3, gw + 6, gh + 6, 4).fill({ color: 0xffffff });
     g.roundRect(gx - 1.5, gy - 1.5, gw + 3, gh + 3, 3)
-      .fill({ color: 0x0b1020, alpha: 0.9 })
-      .stroke({ width: live ? 1.5 : 1, color: live ? mix(0x9fb4e0, DANGER, pulse) : 0x3b4f7a });
+      .fill({ color: 0x0b1020, alpha: 0.95 })
+      .stroke({ width: live ? 1.5 : 1, color: live ? mix(OUTLINE, DANGER, pulse) : OUTLINE });
     const dim = s.out || !s.connected ? 0.35 : 1;
     for (const c of this.cells(s)) {
       const px = gx + c.x * cs;

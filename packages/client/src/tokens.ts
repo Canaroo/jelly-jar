@@ -14,8 +14,8 @@
 
 export const palette = {
   black: '#000000',
-  blue92: '#dfe6ff', blue91: '#cfe7ff', blue86: '#cfd5f2', blue82: '#9fd3ff', blue81: '#bfc8e6', blue79: '#9fc4ff', blue77: '#7cc4ff', blue73: '#a9b3d6', blue69: '#4fb0ff', blue68: '#9aa8bd', blue67: '#9aa3c7', blue65: '#3aa4ff', blue62: '#8f94b4', blue60: '#4f8cff', blue57: '#0088ff', blue50: '#0077e0', blue34: '#00509c', blue22: '#26335a',
-  gold97: '#fff6d0', gold95: '#fff0b8', gold93: '#f3e9d2', gold91: '#ffe14d', gold90: '#ffe27a', gold86: '#ffd34d', gold85: '#f2d27a', gold81: '#ffbe00', gold78: '#ffb300', gold70: '#e59b00', gold48: '#9a6a00', gold45: '#8a6400', gold27: '#5a3a00',
+  blue92: '#dfe6ff', blue91: '#cfe7ff', blue86: '#cfd5f2', blue82: '#9fd3ff', blue79: '#9fc4ff', blue77: '#7cc4ff', blue73: '#a9b3d6', blue69: '#4fb0ff', blue68: '#9aa8bd', blue67: '#9aa3c7', blue65: '#3aa4ff', blue62: '#8f94b4', blue60: '#4f8cff', blue57: '#0088ff', blue50: '#0077e0', blue34: '#00509c', blue22: '#26335a',
+  gold97: '#fff6d0', gold95: '#fff0b8', gold91: '#ffe14d', gold90: '#ffe27a', gold86: '#ffd34d', gold85: '#f2d27a', gold81: '#ffbe00', gold78: '#ffb300', gold70: '#e59b00', gold48: '#9a6a00', gold45: '#8a6400', gold27: '#5a3a00',
   green94: '#b8ffc9', green81: '#5fe07a', green80: '#4be08a', green74: '#3fcf6e', green47: '#2f7d4f',
   grey98: '#fff4fb', grey97: '#f4f7fc', grey96: '#eef2ff', grey95: '#f4f1e8', grey92: '#e9e4ff', grey87: '#d6d9ea', grey82: '#c3cede',
   indigo89: '#e4dcff', indigo72: '#b3abd6', indigo66: '#a59cc8', indigo61: '#a77bff', indigo58: '#8e86a8', indigo44: '#6c6488', indigo37: '#5a5370', indigo36: '#5b4a8f', indigo26: '#43356a', indigo23: '#3a3350', indigo22: '#3a2e5c',
