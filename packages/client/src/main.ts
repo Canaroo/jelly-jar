@@ -31,6 +31,7 @@ import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, 
 import { hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
+import { PLAYED_KEY, teach } from './ui/tipBudget';
 import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
@@ -65,13 +66,14 @@ const jar = new JarView();
 app.stage.addChild(jar);
 const hudEl = document.getElementById('hud')!;
 /**
- * The par meter (2.5+): how the level's under-par bonus is doing, live. It starts full ("94 under par +1,880")
- * and melts a little with every Drop, so you can tell at a glance whether to hurry; past par it turns red.
+ * The par meter (2.5+): how the level's under-par bonus is doing, live. It starts full ("Bonus +1,880, −20 a Drop";
+ * 3.1+ says what it is, a shrinking bonus, instead of golf's "94 under par") and melts a little with every Drop,
+ * so you can tell at a glance whether to hurry; once par is reached it turns red: "Par reached: no bonus".
  */
 const parEl = document.createElement('div');
 parEl.id = 'parbar';
 parEl.className = 'hidden';
-parEl.innerHTML = '<i class="pb-fill"></i><span class="pb-txt"><b class="pb-n">0</b><span class="pb-w">under par</span><b class="pb-pts">+0</b></span>';
+parEl.innerHTML = '<i class="pb-fill"></i><span class="pb-txt"><span class="pb-w">Bonus</span><b class="pb-pts">+0</b><span class="pb-n"></span></span>';
 document.getElementById('app')!.appendChild(parEl);
 /** Portrait phones: the score bar folds into the jar's top strip so the jar gets that height (and so width). */
 const portrait = matchMedia('(max-aspect-ratio: 4/5)');
@@ -407,12 +409,7 @@ setInputEnabled(false);
 /** Returns whether it showed (so other tips can wait their turn). */
 function controlsHint(): boolean {
   if (settings.buttons || !matchMedia('(pointer: coarse)').matches) return false;
-  try {
-    if (localStorage.getItem('jellyjar.hint.follow4')) return false;
-    localStorage.setItem('jellyjar.hint.follow4', '1');
-  } catch {
-    return false;
-  }
+  if (!teach('jellyjar.hint.follow4')) return false;
   seen(FLICK_SEEN); // this first hint already covers the flick
   whenPlaying(() => tip(settings.flickDrop ? 'Drag to move · tap to rotate · flick down or hold ⤓ to drop' : 'Touch and drag to move · tap to rotate · hold ⤓ to drop', 8));
   return true;
@@ -421,7 +418,7 @@ function controlsHint(): boolean {
 /** Flick to drop (2.6+): players who already know the controls hear about it once. */
 const FLICK_SEEN = 'jellyjar.hint.flick';
 function flickHint(after: number): boolean {
-  if (settings.buttons || !settings.flickDrop || !matchMedia('(pointer: coarse)').matches || seen(FLICK_SEEN)) return false;
+  if (settings.buttons || !settings.flickDrop || !matchMedia('(pointer: coarse)').matches || !teach(FLICK_SEEN)) return false;
   whenPlaying(() => tip('New: flick straight down to drop! Lift first, so sideways swipes never drop it', 7), after);
   return true;
 }
@@ -473,7 +470,7 @@ function toonIntro(): void {
 
 /** Once: tell the player there's a second soundtrack and where to switch it. */
 function musicHint(after: number): void {
-  if (seen('jellyjar.hint.fever')) return;
+  if (!teach('jellyjar.hint.fever')) return;
   whenPlaying(() => tip('New: Fever music! Switch it on in Settings, or on the pause screen', 7), after);
 }
 
@@ -576,7 +573,12 @@ function beginRound(changed: boolean, toon: boolean): void {
   firstLanding = false;
   setMood(null);
   afterIntro = [];
-  // one tip at a time, each after the stage card: controls (8 s), or the flick news (7 s), then the Fever news
+  try {
+    localStorage.setItem(PLAYED_KEY, '1');
+  } catch {
+    /* fine */
+  }
+  // one tip a session (3.1+), after the stage card, each after the stage card: controls (8 s), or the flick news (7 s), then the Fever news
   const ctlHint = controlsHint();
   const flHint = !ctlHint && flickHint(0.8);
   musicHint(ctlHint ? 9 : flHint ? 8.5 : 0.8);
@@ -591,7 +593,6 @@ function beginRound(changed: boolean, toon: boolean): void {
   bestSetup();
   parSetup();
   updateHud(false);
-  if (!seen(POINTS_SEEN)) openPoints('Before your first jar', "Let's go!");
 }
 
 /** How points work for the level being played: its speed's multiplier, its par, Toon Blobs if it has them. */
@@ -744,7 +745,7 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   const after = won ? stageAfter(st.index) : null;
   const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
   showStageResult(
-    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null },
+    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null },
     {
       onNext: () => (after ? startStage(after.index) : openJourney()),
       onRetry: () => startStage(st.index),
@@ -764,6 +765,17 @@ function stageOver(g: Game, won: boolean, quit = false): void {
     },
   );
 }
+
+/** The first clear ever (3.1+): How points work is offered on its result card (no longer before the first level). */
+const firstClearPoints = (): PointsInfo | null => {
+  try {
+    return localStorage.getItem(POINTS_SEEN) ? null : curPoints() ?? null;
+  } catch {
+    return null;
+  }
+};
+/** How far a lost level got, for the loss card. */
+const poppedOf = (g: Game) => ({ n: Math.max(0, g.startJellies - g.jellies), of: g.startJellies });
 
 /** The result card's count-up sounds. */
 const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => audio.plip(3 + i * 2, 8) };
@@ -794,6 +806,11 @@ function toMenu(view: 'home' | 'new' = 'home'): void {
       audio.ui();
       hideAway();
       openJourney();
+    },
+    onStage: (index) => {
+      audio.ui();
+      hideAway();
+      openJourney({ focus: index, card: index });
     },
     beaten: () => beatenAlerts().length,
     beatenEndless: () => endlessAlerts().length,
@@ -1030,9 +1047,12 @@ function parTick(): void {
   const bonus = parBonus(g);
   const k = Math.max(0, left) / g.par;
   const state = left < 0 ? 'over' : left === 0 ? 'par' : k < 0.2 ? 'hurry' : k < 0.5 ? 'ok' : 'good';
-  parN.textContent = left === 0 ? 'On' : String(Math.abs(left));
-  parW.textContent = left < 0 ? 'over par' : left === 0 ? 'par: last chance!' : 'under par';
-  parPts.textContent = left < 0 ? 'no bonus' : left === 0 ? '+0' : `+${bonus.toLocaleString('en-US')}`;
+  // while the bonus is over its cap a Drop costs nothing, so the "−20 a Drop" only shows once it's melting
+  const per = PAR_POINTS * SPEEDS[g.speed].scoreMult;
+  const melting = left > 0 && (left - 1) * PAR_POINTS < PAR_CAP;
+  parW.textContent = left > 0 ? 'Bonus' : 'Par reached:';
+  parPts.textContent = left > 0 ? `+${bonus.toLocaleString('en-US')}` : 'no bonus';
+  parN.textContent = melting ? `−${per.toLocaleString('en-US')} a Drop` : '';
   parFill.style.width = `${(k * 100).toFixed(1)}%`;
   if (state !== parState) {
     parEl.classList.remove('good', 'ok', 'hurry', 'par', 'over');
@@ -1395,7 +1415,7 @@ function onGameEvents(events: GameEvent[]): void {
         scheduleResult(
           () =>
             showResult(
-              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId, bonus: won ? bonusOf(g) : null },
+              { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null },
               () => (won ? startLevel(next) : newRun(settings)),
               () => toMenu(),
               onPrize,
@@ -1459,7 +1479,7 @@ function fadeCornerButtons(): void {
 function rushFirstFill(g: Game): void {
   if (g.rushEnabled && g.rushMeter > 0 && !g.rushReady && !rushHinted) {
     rushHinted = true;
-    if (!seen('jellyjar.hint.rush')) tip('Your pops are filling the Sugar Rush meter (top left). Fill it up!', 5);
+    if (teach('jellyjar.hint.rush')) tip('Your pops are filling the Sugar Rush meter (top left). Fill it up!', 5);
   }
 }
 let rushHinted = false;

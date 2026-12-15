@@ -6,10 +6,13 @@
  */
 import { drop, jelly } from './howto';
 import { C } from '../tokens';
+import { PLAYED_KEY, spendTip, tipFree } from './tipBudget';
+import { icon } from './icons';
 
 const RED = C.red;
 const BLUE = C.blue;
 const YEL = C.yellow;
+
 const COLORS = [RED, BLUE, YEL];
 const HINT_KEY = 'jellyjar.seen.popdrops';
 /** How many times the hint has been shown (2.9+): it retires after HINT_MAX, tapped or not. */
@@ -86,18 +89,25 @@ function place(d: Drop): void {
   d.el.style.transform = `translate(${d.x.toFixed(1)}px, ${d.y.toFixed(1)}px) translate(-50%, -50%) rotate(${d.rot.toFixed(1)}deg)`;
 }
 
+/** 3.1+: once a bounce is over the letter goes back to its idle pose for sure (no half-scattered title). */
+function settle(el: Element): void {
+  el.addEventListener('animationend', (e) => e.target === el && el.classList.remove('boing', 'wob'), { once: true });
+}
+
 /** Squash-and-spring a title letter; a hard hit also wobbles its neighbours. */
 export function boingLetter(el: Element, hard: boolean): void {
   const cls = hard ? 'boing' : 'wob';
   el.classList.remove('boing', 'wob');
   void (el as HTMLElement).offsetWidth;
   el.classList.add(cls);
+  settle(el);
   if (hard) {
     for (const n of [el.previousElementSibling, el.nextElementSibling]) {
       if (n?.classList.contains('lt')) {
         n.classList.remove('wob');
         void (n as HTMLElement).offsetWidth;
         n.classList.add('wob');
+        settle(n);
       }
     }
   }
@@ -111,7 +121,8 @@ function step(t: number): void {
   const H = vh();
   const W = vw();
   // letters the near Drops can land on (read all rects first, then write)
-  const letters = [...document.querySelectorAll<HTMLElement>('.overlay.menu .home-panel .lt')].map((el) => ({ el, r: el.getBoundingClientRect() }));
+  // (not while the title is still dropping in: a bump then would cut its entrance short)
+  const letters = [...document.querySelectorAll<HTMLElement>('.overlay.menu .home-panel .jj2:not(.intro) .lt')].map((el) => ({ el, r: el.getBoundingClientRect() }));
   const base = root.getBoundingClientRect();
   for (const d of drops) {
     if (d.popped) continue;
@@ -252,7 +263,7 @@ export function menuBackdrop(h: BackdropHooks = {}): HTMLElement {
   root.appendChild(counter);
   hint = document.createElement('div');
   hint.className = 'mb-hint';
-  hint.innerHTML = '<span class="mb-finger">👆</span>Psst… tap the falling Drops!';
+  hint.innerHTML = `<span class="mb-finger">${icon('tap')}</span>Psst… tap the falling Drops!`;
   hint.hidden = true; // only the home screen shows it: see homeHint
   root.appendChild(hint);
   // first frame: spread the Drops over the screen so it never starts empty
@@ -274,6 +285,8 @@ export function homeHint(): void {
   if (!hint || hintThisOpen) return;
   try {
     if (localStorage.getItem(HINT_KEY)) return;
+    // 3.1+: not before the first game, and only if this session's one tip is still free
+    if (!localStorage.getItem(PLAYED_KEY) || !tipFree()) return;
     const n = Number(localStorage.getItem(HINT_SHOWS)) || 0;
     if (n >= HINT_MAX) return void localStorage.setItem(HINT_KEY, '1');
     localStorage.setItem(HINT_SHOWS, String(n + 1));
@@ -281,6 +294,10 @@ export function homeHint(): void {
     return;
   }
   hintThisOpen = true;
+  spendTip();
+  // 3.1+: just under the tagline, so it never ends up behind the Play button on a short screen
+  const tag = document.querySelector('.overlay.menu .home-panel .tagline');
+  if (tag && root) hint.style.top = `${Math.round(tag.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 12)}px`;
   hint.hidden = false;
   hint.classList.remove('gone');
   clearTimeout(hintTimer);

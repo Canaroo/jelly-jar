@@ -70,7 +70,7 @@ const MOTIFS = {
 };
 
 export const THEMES: Theme[] = [
-  { name: 'Sunny Shelf', top: '#3b7fd1', bottom: '#17325f', accent: '#9fd3ff', motif: MOTIFS.clouds, key: 0 },
+  { name: 'Cloud Shelf', top: '#3b7fd1', bottom: '#17325f', accent: '#9fd3ff', motif: MOTIFS.clouds, key: 0 },
   { name: 'Bubble Lagoon', top: '#1f9aa8', bottom: '#0f3e52', accent: '#7fe7f0', motif: MOTIFS.bubbles, key: 2 },
   { name: 'Mint Meadow', top: '#2f9e6e', bottom: '#12402f', accent: '#8ff0b8', motif: MOTIFS.leaves, key: 4 },
   { name: 'Lime Fizz', top: '#8aa62a', bottom: '#2f3f10', accent: '#d8f56a', motif: MOTIFS.fizz, key: 5 },

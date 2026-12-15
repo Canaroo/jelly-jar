@@ -33,7 +33,7 @@ export class Trio extends Container {
 
   constructor() {
     super();
-    this.title = new Text({ text: 'JELLIES', style: { fontFamily: FONT, fontWeight: '800', fontSize: 10, fill: CARD_MUTED, letterSpacing: 1 } });
+    this.title = new Text({ text: 'JELLIES', style: { fontFamily: FONT, fontWeight: '800', fontSize: 12, fill: CARD_MUTED, letterSpacing: 1 } });
     this.title.anchor.set(0.5, 0);
     this.slots = [0, 1, 2].map(() => {
       const label = new Text({

@@ -74,6 +74,8 @@ const ICONS = {
   bolt: `<path d="M16 2 l-10 14 h7 l-2 10 l11 -15 h-7z" fill="${C.yellow}" ${S}/>`,
   boom: `<path d="M14 2 l3 6 l7 -2 l-3 6 l6 3 l-7 2 l2 7 l-7 -4 l-4 6 l-1 -7 l-7 0 l5 -5 l-4 -6 l7 1z" fill="${C.orange66}" ${S}/><circle cx="14" cy="14" r="3.5" fill="${C.yellow}"/>`,
   balloon: `<ellipse cx="14" cy="11" rx="8" ry="9" fill="${C.pink}" ${S}/><path d="M14 20 q-2 3 1 7" fill="none" stroke="${INK}" stroke-width="2"/><path d="M10 7 q2 -2 4 -1" fill="none" stroke="${W}" stroke-width="2" stroke-linecap="round"/>`,
+  /** A tap: a fingertip dot with two ripples (3.1: the home tip). */
+  tap: `<circle cx="14" cy="16" r="5" fill="${C.pink}" ${S}/><path d="M6.5 10.5 a9 9 0 0 1 15 0 M3 7 a13.5 13.5 0 0 1 22 0" fill="none" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`,
   target: `<circle cx="14" cy="14" r="11" fill="${C.red}" ${S}/><circle cx="14" cy="14" r="7" fill="${W}" ${S}/><circle cx="14" cy="14" r="3" fill="${C.red}" ${S}/>`,
   sparkle: `<path d="M12 3 q1 7 8 8 q-7 1 -8 8 q-1 -7 -8 -8 q7 -1 8 -8z" fill="${C.mint}" ${S}/><path d="M22 16 q.5 3 3.5 3.5 q-3 .5 -3.5 3.5 q-.5 -3 -3.5 -3.5 q3 -.5 3.5 -3.5z" fill="${C.yellow}" ${S}/>`,
   star: `<path d="M14 2.5 L17.3 10 L25 10.6 L19 15.6 L21 23.5 L14 19 L7 23.5 L9 15.6 L3 10.6 L10.7 10Z" fill="${C.gold}" ${S}/>`,

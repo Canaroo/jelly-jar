@@ -79,6 +79,8 @@ A player who turned something off mid-game can't find it in Settings under the s
 
 ## P1: identity, or how to lose the generic feel
 
+*Done in 3.0.*
+
 ### 5. Three visual languages are fighting
 
 | | **A. Glossy candy** | **B. Dark glass card** | **C. Ink sticker** |
@@ -158,6 +160,8 @@ Generated UIs also lean on middot strings, like "Journey · stage 3-2 · ★ 13"
 
 ## P2: game flow and mechanics
 
+*Done in 3.1, except item 15 (desktop framing), which is still open.*
+
 ### 10. Scores only covers Endless, and doesn't say so
 ![Scores](shots/06-scores-world.png)
 
@@ -221,6 +225,8 @@ On a laptop, the map and the jar are a narrow strip, and the map ends above the 
 ---
 
 ## P3: polish
+
+*Done in 3.1, except item 18 (zoom), left as it is.*
 
 16. **Tiny text:** 27 style rules use 8–11px text, including the HUD's STAGE and SCORE labels at 8px. Raise the minimum to 12px for adult eyes on small phones.
 17. **The jar's top panel is a fourth mini-style** (glassy frames with light borders). Give it the ink-outline treatment too, so the play screen and the map match.
