@@ -183,7 +183,7 @@ export class JarView extends Container {
   /** "NEXT" caption: the preview is the one box in the strip players should find instantly. */
   private nextLabel = new Text({
     text: 'NEXT',
-    style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 10, fill: 0xffffff, letterSpacing: 1.5 },
+    style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 12, fill: 0xffffff, letterSpacing: 1.5 },
   });
   private trio = new Trio();
   /** Versus only: the opponent's live mini-jar. */
@@ -864,7 +864,7 @@ export class JarView extends Container {
         case 'levelBonus': {
           // the efficiency bonus, tallied under the cleared jar: Drops under par, then a clean jar
           const lines: [string, number][] = [];
-          if (e.speedBonus > 0) lines.push([`${e.par - e.drops} under par  +${e.speedBonus.toLocaleString('en-US')}`, 0x9ff3e0]);
+          if (e.speedBonus > 0) lines.push([`${e.par - e.drops} ${e.par - e.drops === 1 ? 'Drop' : 'Drops'} to spare  +${e.speedBonus.toLocaleString('en-US')}`, 0x9ff3e0]);
           if (e.clean) lines.push([`Clean jar!  +${e.cleanBonus.toLocaleString('en-US')}`, 0xffd34d]);
           lines.forEach(([text, color], i) =>
             this.later(0.5 + i * 0.45, () => {

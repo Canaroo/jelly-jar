@@ -54,7 +54,7 @@ export class OppView extends Container {
     this.addChild(this.g);
     for (let i = 0; i < MAX_OPPS; i++) {
       const l: Labels = {
-        name: new Text({ text: '', style: { fontFamily: FONT, fontWeight: '800', fontSize: 10, fill: 0xeef2ff } }),
+        name: new Text({ text: '', style: { fontFamily: FONT, fontWeight: '800', fontSize: 12, fill: 0xeef2ff } }),
         count: new Text({ text: '', style: { fontFamily: FONT, fontWeight: '900', fontSize: 14, fill: 0xffffff, stroke: { color: INK, width: 3 } } }),
         out: new Text({ text: 'OUT', style: { fontFamily: FONT, fontWeight: '900', fontSize: 12, fill: 0xffffff, stroke: { color: INK, width: 3 }, letterSpacing: 1 } }),
       };

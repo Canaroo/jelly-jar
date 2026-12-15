@@ -205,6 +205,12 @@ export function checkBeaten(force = false): Promise<boolean> {
 
 // ------------------------------------------------------------------------------------------------ reading it
 
+/** Your world place on a Journey stage, as last read (3.1+: the Scores hub), or null if unknown or off the board. */
+export function stageRank(stage: string): number | null {
+  const sn = load().snaps[stage];
+  return sn && !sn.off && sn.rank > 0 ? sn.rank : null;
+}
+
 /** Every stage you've been passed on, newest first. */
 export function beatenAlerts(): BeatenAlert[] {
   // a stage that's no longer in the table (renumbered by an update) is dropped, not shown

@@ -81,7 +81,7 @@ interface StageSound {
 }
 /** Each stage (in THEMES order) has its own instrument, chords, bass line, groove and tempo, matched to its theme. */
 const STAGE_SOUND: StageSound[] = [
-  { voice: 'marimba', mel: 0, swing: 0, prog: 0, bass: 0, beat: 'pop', bpm: 120 }, // Sunny Shelf
+  { voice: 'marimba', mel: 0, swing: 0, prog: 0, bass: 0, beat: 'pop', bpm: 120 }, // Cloud Shelf
   { voice: 'bubble', mel: 1, swing: 0.1, prog: 1, bass: 1, beat: 'pop', bpm: 116 }, // Bubble Lagoon
   { voice: 'pluck', mel: 3, swing: 0.15, prog: 2, bass: 2, beat: 'soft', bpm: 112 }, // Mint Meadow
   { voice: 'fizz', mel: 2, swing: 0, prog: 3, bass: 3, beat: 'four', bpm: 126 }, // Lime Fizz
@@ -145,7 +145,7 @@ interface FeverSound {
 }
 /** Fever per stage (THEMES order): same tune, its own instrument, pulse, kick and tempo. */
 const FEVER_SOUND: FeverSound[] = [
-  { voice: 'piano', comp: 'pah', kick: 'drive', bpm: 160 }, // Sunny Shelf
+  { voice: 'piano', comp: 'pah', kick: 'drive', bpm: 160 }, // Cloud Shelf
   { voice: 'square', comp: 'pah', kick: 'drive', bpm: 156 }, // Bubble Lagoon
   { voice: 'vibes', comp: 'beat', kick: 'drive', bpm: 152 }, // Mint Meadow
   { voice: 'clav', comp: 'pah', kick: 'four', bpm: 162 }, // Lime Fizz
