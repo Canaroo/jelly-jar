@@ -1,7 +1,7 @@
 import { bindHowTo, howToHtml } from './howto';
 import { POINTS_SEEN, pointsHtml, type PointsInfo } from './points';
 import { boingLetter, hideHomeHint, homeHint, menuBackdrop } from './menubg';
-import { JOURNEY, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, SHAKE_MIN_POPS, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import {
@@ -839,6 +839,43 @@ export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: 
     onUseNow();
   });
   panel.querySelector('#rush-later')!.addEventListener('click', () => {
+    hideOverlay();
+    onGotIt();
+  });
+}
+
+/**
+ * Shown the first time a Sugar Shake is earned (3.4+): what it does, with a before/after of a little jar. Before this
+ * the only explanation was the badge's hover label, which phones never show. The game is paused meanwhile.
+ */
+export function showShakeIntro(onGotIt: () => void): void {
+  const hue: Record<string, string> = { r: C.red, b: C.blue, y: C.yellow };
+  // rows top to bottom; lower case a loose half, upper case a Jelly, '.' empty. The first two rows are the top half.
+  const jar = (rows: string[], cls: string) =>
+    `<div class="sk-jar ${cls}">${rows
+      .map((r) =>
+        [...r]
+          .map((ch) =>
+            ch === '.'
+              ? '<span class="sk-c"></span>'
+              : `<span class="sk-c ri-j${ch === ch.toUpperCase() ? ' sk-jl' : ''}" style="--c:${hue[ch.toLowerCase()]}"></span>`,
+          )
+          .join(''),
+      )
+      .join('')}</div>`;
+  show(`
+    <h1 class="tab shake-title ri-in" style="--d:0">Sugar Shake!</h1>
+    <p class="rush-lead ri-in" style="--d:1">That Rush popped ${SHAKE_MIN_POPS}+, so you’ve earned a <b>Sugar Shake</b>.</p>
+    <div class="sk-demo ri-in" style="--d:2" aria-hidden="true">
+      <figure>${jar(['b.yr', 'rB.y', 'yrby', 'RbYr'], 'full')}<figcaption>Jar overflows…</figcaption></figure>
+      <span class="sk-arrow">→</span>
+      <figure>${jar(['....', '.B..', 'yrby', 'RbYr'], 'shaken')}<figcaption>Shake! Saved.</figcaption></figure>
+    </div>
+    <p class="rush-sub ri-in" style="--d:3">If your jar ever overflows, it melts the loose halves in the <b>top half</b> of the jar and saves your run. Jellies and Toon Blobs stay put. It rides on the lollipop from level to level. <b>One a run.</b></p>
+    <div class="ri-in" style="--d:4"><button class="btn primary" id="shake-ok">Sweet!</button></div>
+  `);
+  overlay.classList.add('soft');
+  panel.querySelector('#shake-ok')!.addEventListener('click', () => {
     hideOverlay();
     onGotIt();
   });

@@ -1360,6 +1360,23 @@ body.beaten #arena canvas {
 .rush-demo { display: grid; gap: 8px; margin: 4px 0 12px; }
 .rush-demo .ri-row { justify-content: center; gap: 6px; padding: 10px; }
 .rush-demo .ri-pop { margin-left: 8px; }
+/* the Sugar Shake card (3.4+): a little jar before and after, the top half shaded mint */
+.sk-demo { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 4px 0 12px; }
+.sk-demo figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
+.sk-demo figcaption { font-size: 12px; font-weight: 900; color: var(--ink); }
+.sk-arrow { font-size: 24px; font-weight: 900; color: var(--ink); }
+.sk-jar {
+  display: grid; grid-template-columns: repeat(4, 22px); grid-auto-rows: 20px; gap: 4px; padding: 6px;
+  border: 3px solid var(--ink); border-radius: var(--r-8) var(--r-8) var(--r-14) var(--r-14); background: var(--white);
+  background-image: linear-gradient(color-mix(in srgb, var(--mint) 55%, transparent) 0 0);
+  background-size: 100% 54px; background-repeat: no-repeat;
+}
+.sk-jar.full { border-top-color: var(--red); box-shadow: 0 -3px 0 var(--red); }
+.sk-c.sk-jl { border-radius: var(--r-round); position: relative; }
+.sk-c.sk-jl::before, .sk-c.sk-jl::after { content: ''; position: absolute; top: 7px; width: 4px; height: 4px; border-radius: var(--r-round); background: var(--ink); }
+.sk-c.sk-jl::before { left: 6px; }
+.sk-c.sk-jl::after { right: 6px; }
+.panel .tab.shake-title { background: var(--mint); color: var(--ink); text-shadow: none; font: 400 28px/1.05 'Permanent Marker', cursive; }
 .rush-lead { font-size: 17px; font-weight: 800; line-height: 1.35; margin: 4px 0 12px; }
 .rush-sub { font-size: 14px; line-height: 1.4; margin: 0 0 14px; }
 /* first-time Rush card: the dim fades in slowly, the card floats up, then each line arrives in turn */
