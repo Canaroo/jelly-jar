@@ -4,6 +4,14 @@ import type { Color, Link } from '@jelly/core';
 export const PALETTE: Record<Color, number> = { 0: 0xff2a55, 1: 0x0088ff, 2: 0xffbe00 };
 export const INK = 0x0b1020;
 const TONGUE = 0xff7a9c;
+/**
+ * The sticker outline (3.2+): every piece in the jar has the same ink edge as the Jellies in the menus and on the
+ * map. Drawn as an ink underlay just before each fill, so a feature (spikes, ears, antenna) joins its body with no
+ * line across it, and a later neighbour's edge still separates it from the one before.
+ */
+export const OUTLINE = 0x17111f;
+/** Outline width as a fraction of the cell. */
+export const OUTLINE_W = 0.06;
 const SWEAT = 0xbfe6ff;
 
 export type Mood =
@@ -78,6 +86,15 @@ export function drawHalf(g: Graphics, color: Color, link: Link, c: number, alpha
   const inset = c * 0.08;
   const s = c - inset * 2;
   const base = flash > 0 ? mix(PALETTE[color], 0xffffff, flash) : PALETTE[color];
+  const o = c * OUTLINE_W;
+  // see-through halves (the next-but-one, fading ones) get a drawn edge instead, or the ink would show through
+  if (alpha >= 1) {
+    g.roundRect(inset - o, inset - o, s + o * 2, s + o * 2, s * 0.42 + o).fill({ color: OUTLINE });
+    if (link === 'R') g.rect(c / 2, inset - o, c / 2, s + o * 2).fill({ color: OUTLINE });
+    if (link === 'L') g.rect(0, inset - o, c / 2, s + o * 2).fill({ color: OUTLINE });
+    if (link === 'U') g.rect(inset - o, 0, s + o * 2, c / 2).fill({ color: OUTLINE });
+    if (link === 'D') g.rect(inset - o, c / 2, s + o * 2, c / 2).fill({ color: OUTLINE });
+  }
   g.roundRect(inset, inset, s, s, s * 0.42).fill({ color: base, alpha });
   if (link === 'R') g.rect(c / 2, inset, c / 2, s).fill({ color: base, alpha });
   if (link === 'L') g.rect(0, inset, c / 2, s).fill({ color: base, alpha });
@@ -86,6 +103,7 @@ export function drawHalf(g: Graphics, color: Color, link: Link, c: number, alpha
   g.roundRect(inset + s * 0.08, inset + s * 0.62, s * 0.84, s * 0.3, s * 0.15).fill({ color: 0x000000, alpha: 0.12 * alpha });
   g.roundRect(c * 0.22, c * 0.16, c * 0.28, c * 0.12, c * 0.06).fill({ color: 0xffffff, alpha: 0.5 * alpha });
   g.circle(c * 0.62, c * 0.22, c * 0.035).fill({ color: 0xffffff, alpha: 0.5 * alpha });
+  if (alpha < 1) g.roundRect(inset - o / 2, inset - o / 2, s + o, s + o, s * 0.42 + o / 2).stroke({ width: o, color: OUTLINE, alpha });
   if (garbage) g.roundRect(inset + 2, inset + 2, s - 4, s - 4, s * 0.38).stroke({ width: 1.5, color: 0xffffff, alpha: 0.35 * alpha });
   pip(g, color, c / 2, c / 2 + c * 0.04, c * 0.13, 0x000000, 0.32 * alpha);
 }
@@ -121,28 +139,56 @@ export function drawJelly(
   const base = flash > 0 ? mix(pale, 0xffffff, flash) : pale;
   const dark = mix(base, INK, 0.22);
   const inset = c * 0.07;
+  const o = c * OUTLINE_W;
+  const bodyY = inset + c * 0.08;
+  const bodyW = c - inset * 2;
+  const bodyH = c - inset * 2 - c * 0.08;
+
+  // --- the ink edge (3.2+): features first, then the body, all before any colour
+  // (see-through Jellies get a drawn edge on the body instead, or the ink would show through)
+  if (alpha >= 1) {
+    features(g, color, c, t, mood, seed, OUTLINE, OUTLINE, 1, o);
+    g.roundRect(inset - o, bodyY - o, bodyW + o * 2, bodyH + o * 2, c * 0.36 + o).fill({ color: OUTLINE });
+  }
 
   // --- silhouette features (behind the body)
+  features(g, color, c, t, mood, seed, base, dark, alpha, 0);
+
+  // --- body
+  g.roundRect(inset, bodyY, bodyW, bodyH, c * 0.36).fill({ color: base, alpha });
+  if (alpha < 1) g.roundRect(inset - o / 2, bodyY - o / 2, bodyW + o, bodyH + o, c * 0.36 + o / 2).stroke({ width: o, color: OUTLINE, alpha });
+  bodyDetail(g, c, inset, mood, alpha);
+  if (alpha < 1) return; // faded silhouettes skip the face
+  face(g, color, c, t, mood, seed, look);
+}
+
+/** A Jelly's silhouette features, in `fill` (and `dark` for the ears); `grow` > 0 draws them fattened, for the ink edge. */
+function features(g: Graphics, color: Color, c: number, t: number, mood: Mood, seed: number, base: number, dark: number, alpha: number, grow: number): void {
   if (color === 0) {
     // Ruby Berry: spiky crown tuft that perks up when excited
     const perk = mood === 'terror' ? 0.12 + Math.sin(t * 40) * 0.03 : mood === 'surprised' || mood === 'panic' || mood === 'awe' || mood === 'zoomies' ? 0.06 : mood === 'dizzy' ? -0.06 : 0;
     for (const [x, h] of [[0.36, 0.16], [0.5, 0.22], [0.64, 0.16]] as const)
-      g.poly([c * (x - 0.07), c * 0.2, c * (x + (x - 0.5) * 0.3), c * (0.2 - h - perk), c * (x + 0.07), c * 0.2]).fill({ color: base, alpha });
+      {
+        g.poly([c * (x - 0.07), c * 0.2, c * (x + (x - 0.5) * 0.3), c * (0.2 - h - perk), c * (x + 0.07), c * 0.2]);
+        if (grow) g.stroke({ width: grow * 2, color: base, alpha, join: 'round' });
+        else g.fill({ color: base, alpha });
+      }
   } else if (color === 1) {
     // Cobalt Splash: droopy ears that flap up when startled
     const lift = mood === 'terror' ? 0.7 + Math.sin(t * 36) * 0.15 : mood === 'surprised' || mood === 'glee' || mood === 'awe' || mood === 'zoomies' ? 0.5 + (mood === 'zoomies' ? Math.sin(t * 3 + seed) * 0.08 : 0) : mood === 'panic' ? Math.sin(t * 24) * 0.4 : Math.sin(t * 1.3 + seed) * 0.08;
     for (const side of [-1, 1]) {
-      g.ellipse(c * (0.5 + side * 0.38), c * (0.42 - lift * 0.14), c * 0.1, c * 0.2).fill({ color: dark, alpha });
+      g.ellipse(c * (0.5 + side * 0.38), c * (0.42 - lift * 0.14), c * 0.1 + grow, c * 0.2 + grow).fill({ color: dark, alpha });
     }
   } else {
     // Amber Citrus: antenna nub that sways and boings
     const sway = Math.sin(t * (mood === 'calm' ? 4 : mood === 'zoomies' ? 5 : 14) + seed) * c * (mood === 'calm' ? 0.05 : 0.08);
-    g.moveTo(c * 0.5, c * 0.2).lineTo(c * 0.5 + sway, c * 0.04).stroke({ width: c * 0.05, color: base, cap: 'round', alpha });
-    g.circle(c * 0.5 + sway, c * 0.04, c * 0.07).fill({ color: mood === 'glee' ? 0xffffff : base, alpha });
+    g.moveTo(c * 0.5, c * 0.2).lineTo(c * 0.5 + sway, c * 0.04).stroke({ width: c * 0.05 + grow * 2, color: base, cap: 'round', alpha });
+    g.circle(c * 0.5 + sway, c * 0.04, c * 0.07 + grow).fill({ color: mood === 'glee' && !grow ? 0xffffff : base, alpha });
   }
+}
 
-  // --- body
-  g.roundRect(inset, inset + c * 0.08, c - inset * 2, c - inset * 2 - c * 0.08, c * 0.36).fill({ color: base, alpha });
+/** A Jelly body's shading, shine and (when cheerful) cheeks. */
+function bodyDetail(g: Graphics, c: number, inset: number, mood: Mood, alpha: number): void {
   g.roundRect(inset + c * 0.04, c * 0.64, c - inset * 2 - c * 0.08, c * 0.26, c * 0.13).fill({ color: 0x000000, alpha: 0.13 * alpha });
   g.roundRect(c * 0.2, c * 0.2, c * 0.22, c * 0.09, c * 0.045).fill({ color: 0xffffff, alpha: 0.35 * alpha });
   if (mood === 'glee' || mood === 'happy' || mood === 'surprised' || mood === 'awe' || mood === 'zoomies') {
@@ -150,7 +196,10 @@ export function drawJelly(
     g.ellipse(c * 0.22, c * 0.6, c * 0.07, c * 0.04).fill({ color: 0xffffff, alpha: 0.25 * alpha });
     g.ellipse(c * 0.78, c * 0.6, c * 0.07, c * 0.04).fill({ color: 0xffffff, alpha: 0.25 * alpha });
   }
-  if (alpha < 1) return; // faded silhouettes skip the face
+}
+
+/** A Jelly's eyes and mouth. */
+function face(g: Graphics, color: Color, c: number, t: number, mood: Mood, seed: number, look: Look): void {
 
   // --- eyes
   const ey = c * 0.47;

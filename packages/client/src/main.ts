@@ -291,7 +291,7 @@ function tensionOf(g: Game): number {
 /** Backdrop, jar accent and music key for a level. Returns whether the theme changed. */
 function applyTheme(level: number, animate = true): boolean {
   const info = stageInfo(level);
-  jar.setAccent(hexNum(info.theme.accent));
+  jar.setAccent(hexNum(info.theme.accent), hexNum(info.theme.bottom), { n: info.themeIndex + 1, name: info.theme.name });
   audio.setKey(info.theme.key);
   audio.setStage(info.themeIndex, info.lap);
   return showTheme(info.themeIndex, animate);
