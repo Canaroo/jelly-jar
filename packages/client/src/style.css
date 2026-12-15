@@ -2476,3 +2476,20 @@ body.versus #parbar { display: none; }
   #journey .jyank { animation: jyankfade .6s .3s forwards; }
   @keyframes jyankfade { to { opacity: 0; } }
 }
+
+/* 2.8: Endless in the beaten-score alerts */
+#away .aw-sec { margin: 10px 0 6px; font: 700 13px Fredoka; letter-spacing: 1.5px; text-transform: uppercase; color: #9aa3c7; text-align: left; }
+#away .aw-sec:first-of-type { margin-top: 0; }
+#away .aw-list + .aw-sec { margin-top: 12px; }
+/* a long list: the whole overlay scrolls (the card can't, or it would clip its skull badge) */
+#away { overflow-y: auto; overscroll-behavior: contain; padding-top: 40px; }
+#away .aw-card { margin: auto; max-height: none; }
+#away .aw-list { max-height: none; overflow: visible; }
+#away .aw-id.aw-e { background: #9fd3ff; white-space: nowrap; }
+.sb-beaten {
+  display: flex; gap: 10px; align-items: center; margin: 0 0 10px; background: #3a1630; border: 2px solid #ff5fc8;
+  border-radius: 14px; padding: 8px 12px; font: 600 14px Fredoka, system-ui, sans-serif; color: #ffd6f0; line-height: 1.35; text-align: left;
+}
+.sb-beaten b { color: #fff; }
+.sb-beaten .jb-skull { font-size: 24px; animation: awwob 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sb-beaten .jb-skull { animation: none; } }

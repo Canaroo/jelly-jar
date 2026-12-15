@@ -23,7 +23,7 @@ import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
-import { beatenAlerts, checkBeaten, devAlert, markSeen, setBests, unseen } from './net/beaten';
+import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
@@ -763,7 +763,7 @@ function stageOver(g: Game, won: boolean, quit = false): void {
 /** The result card's count-up sounds. */
 const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => audio.plip(3 + i * 2, 8) };
 
-function toMenu(): void {
+function toMenu(view: 'home' | 'new' = 'home'): void {
   hideTip();
   roundOnScreen = false;
   clearBeaten();
@@ -791,6 +791,7 @@ function toMenu(): void {
       openJourney();
     },
     beaten: () => beatenAlerts().length,
+    beatenEndless: () => endlessAlerts().length,
     onPreview: previewMusic,
     onPop: () => {
       audio.unlock();
@@ -812,12 +813,18 @@ function toMenu(): void {
       audio.boing(0.06);
       haptic('lock');
     },
-  });
+  }, view);
   if (awayPending) maybeShowAway();
 }
 
 /* ---- 2.7: "While you were away…" — someone passed your best on a Journey stage (net/beaten.ts) ---- */
 setBests(() => Object.fromEntries(Object.entries(loadJourney()).map(([id, b]) => [id, b.score])));
+setEndlessSpeeds(() => [...new Set(loadScores().map((e) => e.speed))]);
+/** Took an Endless place back (2.8+): the result card's cheer. */
+const onEndlessRevenge = () => {
+  audio.toonEarned();
+  haptic('chain');
+};
 let awayPending = false;
 const onHome = () => mode === 'solo' && !roundOnScreen && !journeyShown() && !!document.querySelector('.home-panel');
 /** Show the unseen alerts now if the home screen's up; otherwise the next time it is. */
@@ -831,6 +838,19 @@ function maybeShowAway(): void {
       markSeen();
       audio.ui();
       startStage(index);
+    },
+    onEndless: (speed) => {
+      markSeen();
+      audio.ui();
+      // a saved run at that speed carries on; otherwise Get ready opens on that speed (nothing's thrown away)
+      if (run && run.speed === speed) {
+        hideOverlay();
+        continueRun();
+      } else {
+        settings.speed = speed;
+        saveSettings(settings);
+        toMenu('new');
+      }
     },
     onLater: () => {
       markSeen();
@@ -915,7 +935,7 @@ function quitLevel(): void {
   roundOnScreen = false;
   audio.stopMusic();
   const { entry, rank, total, postId } = endRun(g);
-  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), toMenu, onPrize, tallySounds);
+  showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), () => toMenu(), onPrize, tallySounds, onEndlessRevenge);
 }
 
 /** Leave a Journey stage from the pause screen (restart, or back to the map): nothing is lost or kept. */
@@ -1372,9 +1392,10 @@ function onGameEvents(events: GameEvent[]): void {
             showResult(
               { won, levelScore: g.score, total, next: won ? `Level ${ni.display} · ${ni.theme.name}` : null, entry, rank, postId, bonus: won ? bonusOf(g) : null },
               () => (won ? startLevel(next) : newRun(settings)),
-              toMenu,
+              () => toMenu(),
               onPrize,
               tallySounds,
+              onEndlessRevenge,
             ),
           g.finaleNow ? 2700 : 1900, // after a final bow, let its ghost finish blowing kisses
         );

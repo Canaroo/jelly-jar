@@ -1,5 +1,6 @@
 import { JOURNEY } from '@jelly/core';
-import type { BeatenAlert } from '../net/beaten';
+import type { SpeedSetting } from '@jelly/core';
+import { endlessBoard, type BeatenAlert } from '../net/beaten';
 import { THEMES } from './stages';
 
 /**
@@ -9,7 +10,8 @@ import { THEMES } from './stages';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const n = (v: number) => v.toLocaleString('en-US');
-const MAX_ROWS = 4;
+const MAX_ROWS = 5;
+const SPEED: Record<SpeedSetting, string> = { low: '🐌 Slow', med: '🐇 Medium', hi: '🚀 Fast' };
 
 let el: HTMLElement | null = null;
 
@@ -25,40 +27,52 @@ export function stageLabel(id: string): { index: number; name: string } {
   return { index: st.index, name: st.twist ? st.twist.name : THEMES[st.world].name };
 }
 
-export function showAway(alerts: BeatenAlert[], h: { onPlay: (index: number) => void; onLater: () => void }): void {
+/** One row: a Journey stage (Get it back!) or an Endless board (Play Endless, 2.8+). */
+function rowHtml(a: BeatenAlert, i: number): string {
+  const eb = endlessBoard(a.stage);
+  const more = a.more > 0 ? ` <span class="aw-more">(+${a.more} more)</span>` : '';
+  const head = a.crown ? `👑 <b>${eb ? 'Your #1 was taken!' : 'Your crown was stolen!'}</b>` : `<b>${esc(a.rival)}</b> slipped past you`;
+  const where = eb
+    ? `<span class="aw-id aw-e">${SPEED[eb.speed]}</span><span class="aw-name">${eb.period === 'week' ? 'This week' : 'All time'}</span>`
+    : `<span class="aw-id">${a.stage}</span><span class="aw-name">${esc(stageLabel(a.stage).name)}</span>`;
+  const go = eb ? `<button class="btn primary aw-go" data-speed="${eb.speed}">Play Endless</button>` : `<button class="btn primary aw-go" data-stage="${a.stage}">Get it back!</button>`;
+  return `<li style="--i:${i}">
+    <div class="aw-stage">${where}</div>
+    <div class="aw-what">${head}${more}</div>
+    <div class="aw-score"><span class="aw-them">${esc(a.rival)} <b>${n(a.rivalScore)}</b></span><span class="aw-vs">vs</span><span class="aw-you">your <b>${n(a.my)}</b></span></div>
+    <div class="aw-rank">#${a.before} → #${a.after}</div>
+    ${go}
+  </li>`;
+}
+
+export function showAway(alerts: BeatenAlert[], h: { onPlay: (index: number) => void; onEndless: (speed: SpeedSetting) => void; onLater: () => void }): void {
   el ??= Object.assign(document.createElement('div'), { id: 'away', className: 'hidden' });
   if (!el.isConnected) document.getElementById('app')!.append(el);
   const rows = alerts.slice(0, MAX_ROWS);
   const extra = alerts.length - rows.length;
+  const journey = rows.filter((a) => !endlessBoard(a.stage));
+  const endless = rows.filter((a) => endlessBoard(a.stage));
+  const both = journey.length > 0 && endless.length > 0;
+  const isStage = (a: BeatenAlert) => !endlessBoard(a.stage);
+  const things = `${alerts.length} ${alerts.every(isStage) ? 'stages' : 'boards'}`;
   el.innerHTML = `
     <div class="aw-card" role="dialog" aria-modal="true" aria-label="While you were away">
       <div class="aw-skull" aria-hidden="true">☠</div>
       <h2 class="aw-title">While you were away…</h2>
-      <p class="aw-sub">${alerts.length === 1 ? 'Someone beat your best! The jar remembers.' : `Your bests got beaten on ${alerts.length} stages!`}</p>
-      <ul class="aw-list">
-        ${rows
-          .map((a, i) => {
-            const { name } = stageLabel(a.stage);
-            const head = a.crown ? `👑 <b>Your crown was stolen!</b>` : `<b>${esc(a.rival)}</b> slipped past you`;
-            const more = a.more > 0 ? ` <span class="aw-more">(+${a.more} more)</span>` : '';
-            return `<li style="--i:${i}">
-              <div class="aw-stage"><span class="aw-id">${a.stage}</span><span class="aw-name">${esc(name)}</span></div>
-              <div class="aw-what">${head}${more}</div>
-              <div class="aw-score"><span class="aw-them">${esc(a.rival)} <b>${n(a.rivalScore)}</b></span><span class="aw-vs">vs</span><span class="aw-you">your <b>${n(a.my)}</b></span></div>
-              <div class="aw-rank">#${a.before} → #${a.after}</div>
-              <button class="btn primary aw-go" data-stage="${a.stage}">Get it back!</button>
-            </li>`;
-          })
-          .join('')}
-      </ul>
-      ${extra > 0 ? `<p class="aw-extra">…and ${extra} more, flagged on the map ☠</p>` : ''}
+      <p class="aw-sub">${alerts.length === 1 ? 'Someone beat your best! The jar remembers.' : `Your bests got beaten on ${things}!`}</p>
+      ${both ? '<h3 class="aw-sec">Journey</h3>' : ''}
+      ${journey.length ? `<ul class="aw-list">${journey.map(rowHtml).join('')}</ul>` : ''}
+      ${endless.length ? '<h3 class="aw-sec">Endless</h3>' : ''}
+      ${endless.length ? `<ul class="aw-list">${endless.map((a, i) => rowHtml(a, i + journey.length)).join('')}</ul>` : ''}
+      ${extra > 0 ? `<p class="aw-extra">…and ${extra} more${alerts.slice(MAX_ROWS).some(isStage) ? ', flagged on the map ☠' : ''}</p>` : ''}
       <button class="btn aw-later">Later</button>
     </div>`;
   el.classList.remove('hidden');
   el.querySelectorAll<HTMLElement>('.aw-go').forEach((b) =>
     b.addEventListener('click', () => {
       hideAway();
-      h.onPlay(stageLabel(b.dataset.stage!).index);
+      if (b.dataset.speed) h.onEndless(b.dataset.speed as SpeedSetting);
+      else h.onPlay(stageLabel(b.dataset.stage!).index);
     }),
   );
   el.querySelector('.aw-later')!.addEventListener('click', () => {
