@@ -2,9 +2,9 @@ import { Container, Graphics, Text } from 'pixi.js';
 import { BOARD_VISIBLE_H, BOARD_W, decodeBoard } from '@jelly/protocol';
 import type { Color } from '@jelly/core';
 import { INK, PALETTE, mix } from './jelly';
-import { candyCard } from './theme';
+import { DISPLAY_FONT, candyCard } from './theme';
 
-const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+const FONT = DISPLAY_FONT; // 2.9: the game's own font, not the phone's
 const DANGER = 0xff2a55;
 const MAX_OPPS = 3;
 

@@ -23,6 +23,8 @@ The suggestions below are ranked:
 
 ## P0: broken or inconsistent now
 
+*Done in 2.9.*
+
 ### 1. The first stage opens with two cards on top of each other
 ![Stage card under the controls hint](shots/11-stage-card.png)
 

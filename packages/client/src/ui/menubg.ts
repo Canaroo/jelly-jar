@@ -11,6 +11,11 @@ const BLUE = '#0088ff';
 const YEL = '#ffbe00';
 const COLORS = [RED, BLUE, YEL];
 const HINT_KEY = 'jellyjar.seen.popdrops';
+/** How many times the hint has been shown (2.9+): it retires after HINT_MAX, tapped or not. */
+const HINT_SHOWS = 'jellyjar.hint.popdropsN';
+const HINT_MAX = 3;
+/** On screen this long (the entrance waits 2.4 s first), then it floats away. */
+const HINT_MS = 7500;
 const N_DROPS = 14;
 
 const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
@@ -45,6 +50,8 @@ const drops: Drop[] = [];
 let jellies: HTMLElement[] = [];
 let counter: HTMLElement;
 let hint: HTMLElement;
+let hintTimer = 0;
+let hintThisOpen = false;
 let popped = 0;
 let raf = 0;
 let last = 0;
@@ -245,13 +252,7 @@ export function menuBackdrop(h: BackdropHooks = {}): HTMLElement {
   hint = document.createElement('div');
   hint.className = 'mb-hint';
   hint.innerHTML = '<span class="mb-finger">👆</span>Psst… tap the falling Drops!';
-  let seen = false;
-  try {
-    seen = !!localStorage.getItem(HINT_KEY);
-  } catch {
-    /* storage blocked */
-  }
-  hint.hidden = seen;
+  hint.hidden = true; // only the home screen shows it: see homeHint
   root.appendChild(hint);
   // first frame: spread the Drops over the screen so it never starts empty
   requestAnimationFrame(() => {
@@ -262,4 +263,33 @@ export function menuBackdrop(h: BackdropHooks = {}): HTMLElement {
     start();
   });
   return root;
+}
+
+/**
+ * The "tap the falling Drops" hint (2.9+: it used to stay up over every menu card until a Drop was tapped). Home
+ * screen only, once per time the game is opened, for a few seconds; retired for good after a tap or 3 showings.
+ */
+export function homeHint(): void {
+  if (!hint || hintThisOpen) return;
+  try {
+    if (localStorage.getItem(HINT_KEY)) return;
+    const n = Number(localStorage.getItem(HINT_SHOWS)) || 0;
+    if (n >= HINT_MAX) return void localStorage.setItem(HINT_KEY, '1');
+    localStorage.setItem(HINT_SHOWS, String(n + 1));
+  } catch {
+    return;
+  }
+  hintThisOpen = true;
+  hint.hidden = false;
+  hint.classList.remove('gone');
+  clearTimeout(hintTimer);
+  hintTimer = window.setTimeout(hideHomeHint, HINT_MS);
+}
+
+/** Leaving home (or the time's up): the hint floats away. */
+export function hideHomeHint(): void {
+  clearTimeout(hintTimer);
+  if (!hint || hint.hidden) return;
+  hint.classList.add('gone');
+  setTimeout(() => (hint.hidden = true), 400);
 }

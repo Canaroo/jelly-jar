@@ -1,9 +1,9 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { Color, Game } from '@jelly/core';
 import { INK, drawJelly, placeUnit, star, type Mood } from './jelly';
-import { CARD_MUTED, candyCard } from './theme';
+import { CARD_MUTED, DISPLAY_FONT, candyCard } from './theme';
 
-const FONT = 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif';
+const FONT = DISPLAY_FONT; // 2.9: the game's own font, not the phone's
 
 interface Slot {
   flinchAt: number;
