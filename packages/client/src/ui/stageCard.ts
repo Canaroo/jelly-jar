@@ -1,5 +1,6 @@
 import type { JourneyStage } from '@jelly/core';
 import { THEMES, type StageInfo } from './stages';
+import { C } from '../tokens';
 
 const card = document.getElementById('stagecard')!;
 let timers: number[] = [];
@@ -70,7 +71,7 @@ const TWIST_ICON: Record<string, string> = {
   tallFast: '🌙',
   finale: '🎆',
 };
-const CONFETTI = ['#ff2a55', '#0088ff', '#ffbe00', '#ff7ad9', '#9ff3e0', '#ffffff'];
+const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];
 
 let special: HTMLElement | null = null;
 let specialTimers: number[] = [];

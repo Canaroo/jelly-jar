@@ -29,6 +29,7 @@ import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
 import { endlessAlertFor, endlessKey, takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
+import { C } from '../tokens';
 
 
 const overlay = document.getElementById('overlay')!;
@@ -113,14 +114,14 @@ export function show(html: string): void {
  */
 const LOGO: [string, string, number, boolean][] = [
   // letter, color, tilt (deg), drip
-  ['J', '#ff2a55', -6, false],
-  ['e', '#ffbe00', 4, true],
-  ['l', '#0088ff', -3, false],
-  ['l', '#ff2a55', 5, false],
-  ['y', '#ffbe00', -4, false],
-  ['J', '#0088ff', 5, false],
-  ['a', '#ff2a55', -5, true],
-  ['r', '#ffbe00', 6, false],
+  ['J', C.red, -6, false],
+  ['e', C.yellow, 4, true],
+  ['l', C.blue, -3, false],
+  ['l', C.red, 5, false],
+  ['y', C.yellow, -4, false],
+  ['J', C.blue, 5, false],
+  ['a', C.red, -5, true],
+  ['r', C.yellow, 6, false],
 ];
 function logoHtml(): string {
   const lt = ([ch, c, r, drip]: (typeof LOGO)[number], i: number) =>
@@ -714,7 +715,7 @@ export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: 
     <h1 class="rush-title ri-in" style="--d:0">Sugar Rush!</h1>
     <p class="rush-lead ri-in" style="--d:1">Instead of 4, you only need <b>3</b> to pop the blobs.</p>
     <div class="rush-demo ri-in" style="--d:2">
-      <div class="ri-row hot">${j('#ff2a55').repeat(3)}<span class="ri-pop">pop!</span></div>
+      <div class="ri-row hot">${j(C.red).repeat(3)}<span class="ri-pop">pop!</span></div>
     </div>
     <p class="rush-sub ri-in" style="--d:3">It lasts 30 seconds. ${touch ? 'Tap' : 'Click (or press <b>R</b>)'} the pink candy button at the top left whenever you're ready.</p>
     <div class="ri-in" style="--d:4">

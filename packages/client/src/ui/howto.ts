@@ -3,10 +3,12 @@
  * animated with CSS. Everything else (Sugar Rush, Toon Blobs, chains) is taught by its own card in play.
  */
 
-const RED = '#ff2a55';
-const BLUE = '#0088ff';
-const YEL = '#ffbe00';
-const INK = '#1a1030';
+import { C } from '../tokens';
+
+const RED = C.red;
+const BLUE = C.blue;
+const YEL = C.yellow;
+const INK = C.night8;
 
 /** A Jelly with a face, centred on (x, y). */
 export function jelly(x: number, y: number, color: string, face: 'happy' | 'wow' | 'eek' = 'happy', size = 1.35): string {
@@ -19,9 +21,9 @@ export function jelly(x: number, y: number, color: string, face: 'happy' | 'wow'
   const pupil = face === 'eek' ? 1.6 : 2.6;
   return `<g transform="translate(${x} ${y}) scale(${size}) translate(${-x} ${-y})">
     <rect x="${x - 18}" y="${y - 16}" width="36" height="32" rx="14" fill="${color}" stroke="${INK}" stroke-width="3"/>
-    <rect x="${x - 11}" y="${y - 12}" width="12" height="5" rx="2.5" fill="#fff" opacity=".55"/>
-    <circle cx="${x - 6.5}" cy="${y - 1}" r="5" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
-    <circle cx="${x + 6.5}" cy="${y - 1}" r="5" fill="#fff" stroke="${INK}" stroke-width="1.6"/>
+    <rect x="${x - 11}" y="${y - 12}" width="12" height="5" rx="2.5" fill="${C.white}" opacity=".55"/>
+    <circle cx="${x - 6.5}" cy="${y - 1}" r="5" fill="${C.white}" stroke="${INK}" stroke-width="1.6"/>
+    <circle cx="${x + 6.5}" cy="${y - 1}" r="5" fill="${C.white}" stroke="${INK}" stroke-width="1.6"/>
     <circle class="pu" cx="${x - 6}" cy="${y - 0.5}" r="${pupil}" fill="${INK}"/>
     <circle class="pu" cx="${x + 7}" cy="${y - 0.5}" r="${pupil}" fill="${INK}"/>
     ${mouth}
@@ -33,8 +35,8 @@ export function drop(a: string, b: string): string {
   const half = (x: number, c: string, left: boolean) =>
     `<path d="${left ? `M${x + 36} -16 H${x + 14} a14 14 0 0 0 -14 14 v4 a14 14 0 0 0 14 14 H${x + 36} Z` : `M${x} -16 H${x + 22} a14 14 0 0 1 14 14 v4 a14 14 0 0 1 -14 14 H${x} Z`}" fill="${c}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
   return `${half(-36, a, true)}${half(0, b, false)}
-    <rect x="-28" y="-12" width="14" height="5" rx="2.5" fill="#fff" opacity=".55"/>
-    <rect x="8" y="-12" width="14" height="5" rx="2.5" fill="#fff" opacity=".55"/>`;
+    <rect x="-28" y="-12" width="14" height="5" rx="2.5" fill="${C.white}" opacity=".55"/>
+    <rect x="8" y="-12" width="14" height="5" rx="2.5" fill="${C.white}" opacity=".55"/>`;
 }
 
 const finger = (x: number, y: number, cls = '') => `<text x="${x}" y="${y}" class="cx-finger ${cls}" font-size="34" text-anchor="middle">👆</text>`;
@@ -86,7 +88,7 @@ const PANELS: Panel[] = [
       <g transform="translate(150 84)"><g class="cx-spin">${drop(YEL, RED)}</g></g>
       <path class="cx-arc" d="M104 40 a54 54 0 0 1 92 0" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
       <path d="M196 40 l-12 -3 l6 12 z" fill="${INK}"/>
-      <circle class="cx-ripple" cx="150" cy="150" r="10" fill="none" stroke="#fff" stroke-width="4"/>
+      <circle class="cx-ripple" cx="150" cy="150" r="10" fill="none" stroke="${C.white}" stroke-width="4"/>
       ${finger(150, 176, 'cx-tap')}
       ${jelly(46, 154, BLUE, 'happy')}`,
     bubble: 'Round we go!',
@@ -100,8 +102,8 @@ const PANELS: Panel[] = [
     art: `${floor}
       <g class="cx-fall"><g transform="translate(130 40)">${drop(BLUE, YEL)}</g>
         <path d="M104 6v18M130 0v22M156 6v18" stroke="${INK}" stroke-width="3" stroke-linecap="round" opacity=".35" class="cx-speed"/></g>
-      ${sfx(130, 196, 'THUNK!', '#fff', 'cx-thunk', 22)}
-      <g class="cx-press"><circle cx="248" cy="70" r="24" fill="#fff" stroke="${INK}" stroke-width="3"/>
+      ${sfx(130, 196, 'THUNK!', C.white, 'cx-thunk', 22)}
+      <g class="cx-press"><circle cx="248" cy="70" r="24" fill="${C.white}" stroke="${INK}" stroke-width="3"/>
         <path d="M248 56v24M238 72l10 10 10 -10M238 86h20" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>
       ${finger(254, 122, 'cx-hold')}
       ${jelly(40, 154, RED, 'eek')}`,
@@ -126,8 +128,8 @@ const PANELS: Panel[] = [
   {
     tag: 'Win!',
     art: `
-      <rect x="90" y="40" width="120" height="140" rx="18" fill="#fff" opacity=".45" stroke="${INK}" stroke-width="3"/>
-      <rect x="80" y="30" width="140" height="16" rx="8" fill="#fff" stroke="${INK}" stroke-width="3"/>
+      <rect x="90" y="40" width="120" height="140" rx="18" fill="${C.white}" opacity=".45" stroke="${INK}" stroke-width="3"/>
+      <rect x="80" y="30" width="140" height="16" rx="8" fill="${C.white}" stroke="${INK}" stroke-width="3"/>
       <g class="cx-confetti">${[
         [100, 60, RED],
         [190, 70, BLUE],
