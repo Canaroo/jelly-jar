@@ -2818,3 +2818,18 @@ svg.b-star { width: 15px; height: 15px; }
 .home-panel .iconbar button, .home-panel .me-chip { box-shadow: 0 0 0 3px var(--white), 0 6px 0 3px var(--ink); }
 .home-panel .home-actions { gap: 18px; }
 #journey .jpts summary span { color: var(--ink); }
+
+/* Versus room rows, the podium's cheer, and the little toast and tip, as stickers */
+.panel .player { background: var(--white); border: 3px solid var(--ink); }
+.panel .player.is-ready { background: color-mix(in srgb, var(--mint) 45%, var(--white)); border-color: var(--ink); }
+.panel .pstate .ready { color: var(--green-47); }
+.panel .pmeta { display: flex; gap: 6px; font-size: 13px; }
+.panel .pmeta span + span::before { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 6px 2px 0; border-radius: var(--r-round); background: currentColor; opacity: 0.5; }
+.panel .cel-1 .cel-title { color: var(--gold-70); -webkit-text-stroke: 1px var(--ink); }
+.panel .cel-2 .cel-title { color: var(--ink); }
+.panel .cel-3 .cel-title { color: var(--orange-59); }
+.panel .cel-where { color: var(--red); }
+.panel .pd-who small { color: var(--muted); }
+#toast { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 0 0 3px var(--white), 0 6px 0 3px var(--ink); font: 600 15px/1.2 var(--display); }
+#tip { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 0 0 3px var(--white), 0 6px 0 3px var(--ink); backdrop-filter: none; font: 600 15px/1.3 var(--display); }
+#tip b { color: var(--red); }

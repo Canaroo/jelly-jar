@@ -310,7 +310,6 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <button data-go="settings">${ICON.gear}<span>Settings</span></button>
             <button data-go="help">${ICON.help}<span>How to play</span></button>
           </nav>
-          <div class="version">Jelly Jar version ${APP_VERSION}</div>
         </div>
       `);
       const endlessGo = () => {
@@ -421,6 +420,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           ).join('')}
         </div>
         <button class="btn primary" data-go="home">Done</button>
+        <div class="version">Jelly Jar version ${APP_VERSION}</div>
       `);
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));

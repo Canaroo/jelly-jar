@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { palette, radius, roles, tokensCss } from '../src/tokens';
+import { cssName, palette, radius, roles, tokensCss } from '../src/tokens';
 
 /**
  * Guard for the design tokens (2.10): the UI's colours, corner radii and shared shadows live in
@@ -39,6 +39,14 @@ describe('design tokens', () => {
     for (const p of Object.values(roles)) expect(palette).toHaveProperty(p);
     const values = Object.values(palette);
     expect(new Set(values).size).toBe(values.length);
+  });
+
+  it('every palette colour is used somewhere (no dead tokens)', () => {
+    const css = read(join(SRC, 'style.css')) + read(join(ROOT, 'index.html'));
+    const ts = walk(SRC).filter((p) => p.endsWith('.ts') && !p.endsWith('tokens.ts')).map(read).join('\n');
+    const roleOf = new Set<string>(Object.values(roles));
+    const dead = Object.keys(palette).filter((n) => !roleOf.has(n) && !css.includes(`var(--${cssName(n)})`) && !new RegExp(`\\bC\\.${n}\\b`).test(ts));
+    expect(dead).toEqual([]);
   });
 
   it('style.css uses no raw colours', () => {
