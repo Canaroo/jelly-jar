@@ -1,3 +1,5 @@
+import '@fontsource/fredoka/latin-400.css';
+import '@fontsource/fredoka/latin-500.css';
 import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
@@ -48,7 +50,7 @@ const hud = {
 };
 
 // the display font is drawn into the canvas too (NEXT, word popups): have it ready first, but never wait long
-await Promise.race([Promise.all(['600 16px Fredoka', '700 16px Fredoka'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+await Promise.race([Promise.all(['400 16px Fredoka', '600 16px Fredoka', '700 16px Fredoka'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 const app = new Application();
 await app.init({
   resizeTo: arena,
@@ -196,6 +198,13 @@ let injected: Cmd[] = [];
 /** Simulation is held until this time while the level intro plays. */
 let introUntil = 0;
 let introPending = false;
+/** Tips that wait for the stage card to go (2.9+: they used to be drawn on top of it). Cleared with each new round. */
+let afterIntro: (() => void)[] = [];
+/** Run `fn` once the stage card has gone and the first Drop is in (`delay` seconds later), if it's still this round. */
+function whenPlaying(fn: () => void, delay = 0.4): void {
+  const g = game;
+  afterIntro.push(() => setTimeout(() => game === g && !paused && fn(), delay * 1000));
+}
 /** The first Drop is hopping in from the Next box; once it lands it pauses this many frames before falling. */
 let firstLanding = false;
 const FIRST_PAUSE_FRAMES = 30;
@@ -405,7 +414,7 @@ function controlsHint(): boolean {
     return false;
   }
   seen(FLICK_SEEN); // this first hint already covers the flick
-  tip(settings.flickDrop ? 'Drag to move · tap to rotate · flick down or hold ⤓ to drop' : 'Touch and drag to move · tap to rotate · hold ⤓ to drop', 8);
+  whenPlaying(() => tip(settings.flickDrop ? 'Drag to move · tap to rotate · flick down or hold ⤓ to drop' : 'Touch and drag to move · tap to rotate · hold ⤓ to drop', 8));
   return true;
 }
 
@@ -413,10 +422,7 @@ function controlsHint(): boolean {
 const FLICK_SEEN = 'jellyjar.hint.flick';
 function flickHint(after: number): boolean {
   if (settings.buttons || !settings.flickDrop || !matchMedia('(pointer: coarse)').matches || seen(FLICK_SEEN)) return false;
-  const shownFor = game;
-  setTimeout(() => {
-    if (game === shownFor && !paused) tip('New: flick straight down to drop! Lift first, so sideways swipes never drop it', 7);
-  }, after * 1000);
+  whenPlaying(() => tip('New: flick straight down to drop! Lift first, so sideways swipes never drop it', 7), after);
   return true;
 }
 
@@ -468,10 +474,7 @@ function toonIntro(): void {
 /** Once: tell the player there's a second soundtrack and where to switch it. */
 function musicHint(after: number): void {
   if (seen('jellyjar.hint.fever')) return;
-  const shownFor = game;
-  setTimeout(() => {
-    if (game === shownFor && !paused) tip('New: Fever music! Switch it under Music style in Settings, or on the pause screen', 7);
-  }, after * 1000);
+  whenPlaying(() => tip('New: Fever music! Switch it on in Settings, or on the pause screen', 7), after);
 }
 
 function setInputEnabled(on: boolean): void {
@@ -572,9 +575,11 @@ function beginRound(changed: boolean, toon: boolean): void {
   introPending = true;
   firstLanding = false;
   setMood(null);
+  afterIntro = [];
+  // one tip at a time, each after the stage card: controls (8 s), or the flick news (7 s), then the Fever news
   const ctlHint = controlsHint();
-  const flHint = !ctlHint && flickHint(2.5);
-  musicHint(ctlHint ? 7 : flHint ? 10.5 : 2.5);
+  const flHint = !ctlHint && flickHint(0.8);
+  musicHint(ctlHint ? 9 : flHint ? 8.5 : 0.8);
   if (toon) toonIntro();
   paused = false;
   acc = 0;
@@ -1604,6 +1609,7 @@ app.ticker.add((ticker) => {
     // stage card gone: the first Drop hops out of the Next box into the jar
     introPending = false;
     cineMark(CINE_INTRO);
+    for (const fn of afterIntro.splice(0)) fn();
     jar.releaseFirst();
     introUntil = time + FIRST_FLY;
     inIntro = true;

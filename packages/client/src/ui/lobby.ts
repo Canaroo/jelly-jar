@@ -10,7 +10,7 @@ import { stageInfo } from './stages';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const levelLabel = (l: number) => `${l + 1} · ${stageInfo(l).theme.name}`;
-const speedLabel = (s: Speed) => (s === 'med' ? 'Med' : s[0].toUpperCase() + s.slice(1));
+const speedLabel = (s: Speed) => ({ low: 'Slow', med: 'Medium', hi: 'Fast' })[s];
 
 /** Which versus screen is up, so room updates patch it instead of rebuilding (keeps sliders under the finger). */
 let screen: 'home' | 'room' | 'card' | null = null;
@@ -50,7 +50,7 @@ export function showVersusHome(a: HomeActions, error = ''): void {
   screen = 'home';
   show(`
     <h1>Versus</h1>
-    <p>Race 1–3 friends to empty your jar.<br>Popping Jellies sends junk to whoever's ahead; chains send more.</p>
+    <p>Race up to 3 friends to empty your jar.<br>Popping Jellies sends junk to whoever's ahead; chains send more.</p>
     <div class="field">
       <label for="vs-name"><span>Your name</span></label>
       <input id="vs-name" class="text" maxlength="14" autocomplete="nickname" value="${esc(a.name)}" />

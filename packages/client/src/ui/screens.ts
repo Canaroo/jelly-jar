@@ -1,6 +1,6 @@
 import { bindHowTo, howToHtml } from './howto';
 import { pointsHtml, type PointsInfo } from './points';
-import { boingLetter, menuBackdrop } from './menubg';
+import { boingLetter, hideHomeHint, homeHint, menuBackdrop } from './menubg';
 import { JOURNEY, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
@@ -56,16 +56,23 @@ export interface Settings {
 }
 
 type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'fever' | 'worldScores';
-const TOGGLES: { key: Toggle; label: string }[] = [
-  { key: 'music', label: 'Music' },
-  { key: 'fever', label: 'Fever music' },
-  { key: 'sound', label: 'Sound' },
-  { key: 'voices', label: 'Voices' },
-  { key: 'haptics', label: 'Haptics' },
-  { key: 'ghost', label: 'Ghost' },
-  { key: 'holdDrop', label: 'Hold drop' },
-  { key: 'buttons', label: 'Buttons' },
+/**
+ * Every on/off option, defined once (2.9+): Settings lists them all with their hints; the pause screen shows the
+ * ones you'd change mid-game (`pause`) as chips, under the same names.
+ */
+const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean }[] = [
+  { key: 'music', label: 'Music', hint: '', pause: true },
+  { key: 'fever', label: 'Fever music', hint: 'A faster, wilder soundtrack', pause: true },
+  { key: 'sound', label: 'Sound effects', hint: '', pause: true },
+  { key: 'voices', label: 'Voices', hint: 'The Jellies’ squeaks and cheers', pause: true },
+  { key: 'haptics', label: 'Vibration', hint: 'Phones only', pause: true },
+  { key: 'ghost', label: 'Landing preview', hint: 'Outline where the Drop will land', pause: true },
+  { key: 'flickDrop', label: 'Flick to drop', hint: 'Lift, then flick straight down. Sideways swipes never drop', pause: true },
+  { key: 'holdDrop', label: 'Hold to drop', hint: 'Keep a finger still and the Drop speeds down', pause: true },
+  { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true },
+  { key: 'worldScores', label: 'World scores', hint: 'Post your runs, with your name, to the world boards', pause: false },
 ];
+const TOGGLES = OPTIONS.filter((o) => o.pause);
 
 const KEY = 'jellyjar.settings';
 const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true };
@@ -175,7 +182,7 @@ export interface MenuHandlers {
 type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
 type Track = 'original' | 'fever' | 'off';
 
-const SPEED_NAME = { low: 'Low', med: 'Med', hi: 'Hi' } as const;
+const SPEED_NAME = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
 const esc = (t: string) => t.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 const ICON = {
@@ -191,16 +198,7 @@ function sheetHead(title: string): string {
   return `<div class="sheet-head"><button class="icon-btn" data-go="home" aria-label="Back">${ICON.back}</button><h2>${title}</h2><span></span></div>`;
 }
 
-const SWITCHES: { key: Toggle; label: string; hint: string }[] = [
-  { key: 'music', label: 'Music', hint: '' },
-  { key: 'sound', label: 'Sound effects', hint: '' },
-  { key: 'haptics', label: 'Vibration', hint: 'Phones only' },
-  { key: 'ghost', label: 'Landing preview', hint: 'Outline where the Drop will land' },
-  { key: 'flickDrop', label: 'Flick down to drop', hint: 'Lift, then flick straight down: the Drop slams down. Sideways swipes never drop it' },
-  { key: 'holdDrop', label: 'Hold to drop faster', hint: 'Keep your finger still on the screen and the Drop speeds down' },
-  { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of drag to move' },
-  ...(leaderboardOn() ? [{ key: 'worldScores' as Toggle, label: 'World scores', hint: 'Post your finished runs, with your name, to the online leaderboard' }] : []),
-];
+const SWITCHES = () => OPTIONS.filter((o) => o.key !== 'worldScores' || leaderboardOn());
 
 function scoreRow(e: ScoreEntry, i: number): string {
   const d = new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -293,7 +291,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">☠ ${h.beaten()}</span>` : ''}</button>
             ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}${h.beatenEndless?.() ? `<span class="aw-badge" aria-label="${h.beatenEndless()} beaten boards">☠ ${h.beatenEndless()}</span>` : ''}</button>` : ''}
             ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
-            ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Multiplayer</span><span class="b-sub">Host or join a game with friends</span></button>' : ''}
+            ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Versus</span><span class="b-sub">Race up to 3 friends</span></button>' : ''}
           </div>
           <nav class="iconbar">
             <button data-go="scores">${ICON.trophy}<span>Scores</span></button>
@@ -405,7 +403,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           <input id="pname" class="text" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="Player" value="${esc(loadName())}" />
         </div>
         <div class="switches">
-          ${SWITCHES.map(
+          ${SWITCHES().map(
             (t) => `<button class="switch-row" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}"><span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span><span class="switch ${s[t.key] ? 'on' : ''}"><i></i></span></button>`,
           ).join('')}
         </div>
@@ -485,6 +483,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     const bg = menuBackdrop({ pop: h.onPop, bump: h.onBump, party: h.onParty });
     if (bg.parentElement !== overlay) overlay.prepend(bg);
     panel.classList.toggle('home-panel', view === 'home');
+    if (view === 'home') homeHint();
+    else hideHomeHint();
     panel.querySelectorAll<HTMLElement>('[data-go]').forEach((el) =>
       el.addEventListener('click', () => {
         if (el.id !== 'go') render(el.dataset.go as View);

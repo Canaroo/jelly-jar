@@ -161,7 +161,7 @@ export function checkpoints(): number[] {
   return out;
 }
 
-const SPEED_LABEL: Record<SpeedSetting, string> = { low: 'Low', med: 'Med', hi: 'Hi' };
+const SPEED_LABEL: Record<SpeedSetting, string> = { low: 'Slow', med: 'Medium', hi: 'Fast' };
 
 export function shareText(e: ScoreEntry): string {
   const from = e.start ? ` (from Level ${e.start + 1})` : '';
