@@ -1,5 +1,7 @@
 import type { JourneyStage } from '@jelly/core';
 import { THEMES, type StageInfo } from './stages';
+import { C } from '../tokens';
+import { icon } from './icons';
 
 const card = document.getElementById('stagecard')!;
 let timers: number[] = [];
@@ -42,7 +44,7 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     <div class="num">${num}</div>
     <div class="name">${e(name)}</div>
     <div class="meta">${meta.map((m) => `<span>${e(m)}</span>`).join('')}${extra}</div>
-    ${points ? `<button class="pts" type="button"><b>?</b><u>How points work</u> · ${e(points)}</button>` : ''}`;
+    ${points ? `<button class="pts" type="button"><b>?</b><u>How points work</u><em>${e(points)}</em></button>` : ''}`;
   card.className = '';
   void card.offsetWidth; // restart the entrance animation
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
@@ -59,18 +61,18 @@ export function hideStageCard(): void {
 // ------------------------------------------------------------------ special stage card (2.2+)
 
 const TWIST_ICON: Record<string, string> = {
-  rushStart: '⚡',
-  towers: '🏰',
-  solid: '🎨',
-  tall: '🗼',
-  checker: '🏁',
-  faster: '💨',
-  heart: '💖',
-  solidFast: '🎨💨',
-  tallFast: '🌙',
-  finale: '🎆',
+  rushStart: icon('bolt'),
+  towers: icon('castle'),
+  solid: icon('paint'),
+  tall: icon('tower'),
+  checker: icon('start'),
+  faster: icon('wind'),
+  heart: icon('heart'),
+  solidFast: icon('paint') + icon('wind'),
+  tallFast: icon('moon'),
+  finale: icon('firework'),
 };
-const CONFETTI = ['#ff2a55', '#0088ff', '#ffbe00', '#ff7ad9', '#9ff3e0', '#ffffff'];
+const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];
 
 let special: HTMLElement | null = null;
 let specialTimers: number[] = [];
@@ -101,7 +103,7 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
       <div class="sp-burst" aria-hidden="true"></div>
       <div class="sp-rib">SPECIAL STAGE!</div>
       <div class="sp-id">${e(st.id)}</div>
-      <div class="sp-ic" aria-hidden="true">${TWIST_ICON[st.twist.kind] ?? '★'}</div>
+      <div class="sp-ic" aria-hidden="true">${TWIST_ICON[st.twist.kind] ?? icon('star')}</div>
       <div class="sp-name">${e(st.twist.name)}</div>
       <div class="sp-text">${e(st.twist.text)}</div>
     </div>`;

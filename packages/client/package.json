@@ -10,7 +10,8 @@
     "app:sync": "vite build && cap sync",
     "app:open": "cap open android",
     "app:apk": "vite build && cap sync android && cd android && gradlew assembleDebug",
-    "icons": "node scripts/icons.mjs"
+    "icons": "node scripts/icons.mjs",
+    "tokens": "node scripts/tokens.mjs"
   },
   "dependencies": {
     "@capacitor/android": "9.1.0",

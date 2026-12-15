@@ -5,11 +5,11 @@
 import qrcode from 'qrcode-generator';
 import { MAX_LEVEL_VERSUS, ROOM_CODE_LENGTH, normalizeCode, toBestOf, winsNeeded, type BestOf, type PlayerInfo, type RoomState, type RoomSummary, type Speed } from '@jelly/protocol';
 import { NATIVE, webBase } from '../net/net';
-import { panel, show } from './screens';
+import { panel, show, showSheet } from './screens';
 import { stageInfo } from './stages';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const levelLabel = (l: number) => `${l + 1} · ${stageInfo(l).theme.name}`;
+const levelLabel = (l: number) => `${l + 1}, ${stageInfo(l).theme.name}`;
 const speedLabel = (s: Speed) => ({ low: 'Slow', med: 'Medium', hi: 'Fast' })[s];
 
 /** Which versus screen is up, so room updates patch it instead of rebuilding (keeps sliders under the finger). */
@@ -48,9 +48,9 @@ export interface HomeActions {
 export function showVersusHome(a: HomeActions, error = ''): void {
   lobbyClosed();
   screen = 'home';
-  show(`
-    <h1>Versus</h1>
-    <p>Race up to 3 friends to empty your jar.<br>Popping Jellies sends junk to whoever's ahead; chains send more.</p>
+  showSheet(`
+    <h1 class="tab">Versus</h1>
+    <p>Race up to 3 friends to empty your jar. Every pop sends junk to whoever’s ahead!</p>
     <div class="field">
       <label for="vs-name"><span>Your name</span></label>
       <input id="vs-name" class="text" maxlength="14" autocomplete="nickname" value="${esc(a.name)}" />
@@ -65,7 +65,7 @@ export function showVersusHome(a: HomeActions, error = ''): void {
       <div class="nearby-h">Rooms nearby</div>
       <div id="vs-nearby" class="nearby-list"><span class="muted">Looking…</span></div>
     </div>
-    ${a.server ? `<details class="server"><summary>Room server · <span id="vs-server-label">${esc(a.server.label)}</span></summary>
+    ${a.server ? `<details class="server"><summary>Room server: <span id="vs-server-label">${esc(a.server.label)}</span></summary>
       <div class="join-row"><input id="vs-server" class="text" placeholder="192.168.1.20:5173" autocomplete="off" spellcheck="false" value="${esc(a.server.label)}" />
       <button class="btn" id="vs-server-set">Use</button></div>
       <div class="room-hint">The computer or host running the room server. Leave empty for the default.</div></details>` : ''}
@@ -153,12 +153,13 @@ function buildRoom(room: RoomState, myId: string): void {
   const qr = qrcode(0, 'M');
   qr.addData(url);
   qr.make();
-  show(`
+  showSheet(`
+    <h1 class="tab">Your room</h1>
     <div class="room-top">
       <div>
         <div class="room-label">Room code</div>
         <button class="room-code" id="rm-code" aria-label="Share the room link">${room.code.split('').map((c) => `<span>${c}</span>`).join('')}<em id="rm-copied" class="copied" aria-live="polite"></em></button>
-        <div class="room-hint">Friends scan with their phone camera or type the code. Tap the code to share. Up to 4 players.</div>
+        <div class="room-hint">Friends scan this or type the code. Tap the code to share it.</div>
       </div>
       <a class="qr" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Join link">${qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true })}</a>
     </div>
@@ -251,7 +252,7 @@ function playerRow(p: PlayerInfo, myId: string): string {
   const state = !p.connected ? '<span class="muted">reconnecting…</span>' : p.ready ? '<span class="ready">Ready</span>' : '<span class="muted">not ready</span>';
   return `<div class="player ${p.ready ? 'is-ready' : ''}">
     <div class="pname">${esc(p.name)}${tags}</div>
-    <div class="pmeta">Lv ${p.level + 1} · ${speedLabel(p.speed)}</div>
+    <div class="pmeta"><span>Level ${p.level + 1}</span><span>${speedLabel(p.speed)}</span></div>
     <div class="pstate">${state}</div>
   </div>`;
 }
@@ -265,7 +266,7 @@ function patchRoom(room: RoomState, myId: string): void {
     room.players.length < 2
       ? '<div class="player waiting"><span class="muted">Waiting for a friend to join…</span></div>'
       : open > 0
-        ? `<div class="player waiting"><span class="muted">Room for ${open} more · starts when everyone is ready</span></div>`
+        ? `<div class="player waiting"><span class="muted">Room for ${open} more. It starts when everyone’s ready!</span></div>`
         : '';
   panel.querySelector('#rm-players')!.innerHTML = list + waiting;
 
@@ -289,7 +290,7 @@ function patchRoom(room: RoomState, myId: string): void {
   const ready = panel.querySelector<HTMLButtonElement>('#rm-ready')!;
   ready.classList.toggle('on', me.ready);
   const alone = room.players.length < 2;
-  ready.textContent = me.ready ? (alone ? 'Ready · waiting for a friend' : room.players.length > 2 ? 'Ready · waiting for the others' : 'Ready · waiting for them') : "I'm ready";
+  ready.textContent = me.ready ? (alone ? 'Ready! Waiting for a friend…' : room.players.length > 2 ? 'Ready! Waiting for the others…' : 'Ready! Waiting for them…') : "I'm ready";
 }
 
 // ------------------------------------------------------------------ between rounds / end of match
@@ -338,8 +339,8 @@ export function showRoundOver(room: RoomState, myId: string): void {
   screen = 'card';
   const iWon = room.roundWinner === myId;
   show(`
+    <h1 class="tab ${iWon ? 'win' : 'loss'}">${iWon ? 'You take it!' : !room.roundWinner ? 'No winner' : room.players.length > 2 ? `${esc(nameOf(room, room.roundWinner))}'s round` : 'Their round'}</h1>
     <div class="round-k">Round ${room.round}</div>
-    <h1 class="${iWon ? 'win' : 'loss'}">${iWon ? 'You take it!' : !room.roundWinner ? 'No winner' : room.players.length > 2 ? `${esc(nameOf(room, room.roundWinner))}'s round` : 'Their round'}</h1>
     <p>${reasonText(room, iWon)}</p>
     ${tally(room, myId)}
     <p class="muted next-round">Next round in a moment…</p>
@@ -357,7 +358,7 @@ export function showMatchOver(room: RoomState, myId: string, a: MatchActions): v
   const iWon = room.matchWinner === myId;
   const solo = room.players.length < 2;
   show(`
-    <h1 class="${iWon ? 'win' : 'loss'}">${iWon ? 'You win the match!' : room.players.length > 2 ? `${esc(nameOf(room, room.matchWinner))} wins the match` : 'They win the match'}</h1>
+    <h1 class="tab ${iWon ? 'win' : 'loss'}">${iWon ? 'You win the match!' : room.players.length > 2 ? `${esc(nameOf(room, room.matchWinner))} wins the match` : 'They win the match'}</h1>
     <p>${reasonText(room, iWon)}</p>
     ${tally(room, myId)}
     ${solo ? '' : '<button class="btn primary" id="mo-rematch">Rematch</button>'}
@@ -371,7 +372,7 @@ export function showMatchOver(room: RoomState, myId: string, a: MatchActions): v
 export function showLeaveConfirm(onStay: () => void, onLeave: () => void, ffa = false): void {
   screen = 'card';
   show(`
-    <h1>Leave match?</h1>
+    <h1 class="tab">Leave match?</h1>
     <p>The round keeps going while this is open.<br>${ffa ? "You'll be out of the match." : 'Leaving hands your opponent the match.'}</p>
     <button class="btn primary" id="lc-stay">Keep playing</button>
     <button class="btn" id="lc-leave">Leave match</button>

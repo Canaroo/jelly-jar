@@ -5,10 +5,11 @@
  * to tap the Drops. Drops are moved by a small rAF loop that only runs while the menu is on screen.
  */
 import { drop, jelly } from './howto';
+import { C } from '../tokens';
 
-const RED = '#ff2a55';
-const BLUE = '#0088ff';
-const YEL = '#ffbe00';
+const RED = C.red;
+const BLUE = C.blue;
+const YEL = C.yellow;
 const COLORS = [RED, BLUE, YEL];
 const HINT_KEY = 'jellyjar.seen.popdrops';
 /** How many times the hint has been shown (2.9+): it retires after HINT_MAX, tapped or not. */
@@ -179,7 +180,7 @@ function confetti(x: number, y: number): void {
     c.className = 'mb-confetti';
     const a = Math.random() * Math.PI * 2;
     const v = 80 + Math.random() * 140;
-    c.style.cssText = `left:${x}px;top:${y}px;--dx:${(Math.cos(a) * v).toFixed(0)}px;--dy:${(Math.sin(a) * v - 90).toFixed(0)}px;--rr:${Math.round(Math.random() * 720 - 360)}deg;background:${pick([...COLORS, '#fff'])}`;
+    c.style.cssText = `left:${x}px;top:${y}px;--dx:${(Math.cos(a) * v).toFixed(0)}px;--dy:${(Math.sin(a) * v - 90).toFixed(0)}px;--rr:${Math.round(Math.random() * 720 - 360)}deg;background:${pick([...COLORS, C.white])}`;
     root!.appendChild(c);
     setTimeout(() => c.remove(), 1100);
   }

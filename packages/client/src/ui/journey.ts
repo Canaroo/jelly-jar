@@ -1,4 +1,6 @@
 import { JOURNEY, JOURNEY_STAGES, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
+import { jelly } from './icons';
+import { C } from '../tokens';
 import { pointsHtml, pointsInfo, pointsLine } from './points';
 import { leaderboardOn, stageBoard } from '../net/leaderboard';
 import { beatenAlerts, takeYanked } from '../net/beaten';
@@ -50,7 +52,7 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
       <div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>
     </div>
     <div class="jmap">${svg}</div>
-    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.id}<small>${esc(THEMES[cur.world].name)} · ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
+    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.id}<small>${esc(THEMES[cur.world].name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
     <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
   root.classList.remove('hidden');
   const map = root.querySelector<HTMLElement>('.jmap')!;
@@ -90,7 +92,7 @@ function beatenBanner(id: string): string {
   const a = beatenAlerts().find((x) => x.stage === id);
   if (!a) return '';
   const goal = a.crown ? 'take back #1' : `get back to #${a.before}`;
-  return `<div class="jbeaten"><span class="jb-skull">☠</span><span><b>${esc(a.rival)}</b> beat your ${n(a.my)} with <b>${n(a.rivalScore)}</b>${a.more ? ` (+${a.more} more)` : ''}.<br>Score <b>${n(a.rivalScore + 1)}</b> to ${goal}!</span></div>`;
+  return `<div class="jbeaten">${jelly(C.red, 'patch', '', 'jb-skull')}<span><b>${esc(a.rival)}</b> beat your ${n(a.my)} with <b>${n(a.rivalScore)}</b>${a.more ? ` (+${a.more} more)` : ''}.<br>Score <b>${n(a.rivalScore + 1)}</b> to ${goal}!</span></div>`;
 }
 
 function openCard(st: JourneyStage, h: JourneyHandlers): void {
@@ -106,9 +108,9 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const pct = best ? Math.min(100, Math.round((best.score / st.targets[1]) * 100)) : 0;
   const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
-    ${st.twist ? '<div class="jflag">★ SPECIAL STAGE ★</div>' : '<div class="jgrab"></div>'}
+    ${st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
     <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.id}</div>
-      <div><h2>${esc(t.name)}</h2><div class="jsub">World ${st.world + 1} · ${WORLD_IDEAS[st.world]} · ${SPEED_LABEL[st.speed]} speed</div></div></div>
+      <div><h2>${esc(t.name)}</h2><div class="jsub"><span>World ${st.world + 1}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
     ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
     ${beatenBanner(st.id)}
     <div class="jtgt">
@@ -116,7 +118,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
       <div class="${have >= 2 ? 'got' : ''}"><span>★★</span>${n(st.targets[0])}</div>
       <div class="${have >= 3 ? 'got' : ''}"><span>★★★</span>${n(st.targets[1])}</div>
     </div>
-    <div class="jbest">${best ? `Your best: ${n(best.score)}${nextT !== null ? ` · ${n(toNext)} to the next star` : ' · all 3 stars!'}` : 'Not cleared yet. Every player gets this same jar.'}</div>
+    <div class="jbest">${best ? `Your best: ${n(best.score)}. ${nextT !== null ? `${n(toNext)} more for the next star!` : 'All 3 stars!'}` : 'Not cleared yet. Everyone gets this same jar.'}</div>
     <div class="jbar"><i style="width:${pct}%"></i></div>
     <details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>
     ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
@@ -136,7 +138,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
           ? rows.map((r, i) => `<li class="${r.mine ? 'mine' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><em>${starsText(r.stars)}</em><i>${n(r.score)}</i></li>`).join('')
           : '<li class="jwait">No scores yet. Be the first!</li>';
       })
-      .catch(() => ol.isConnected && (ol.innerHTML = '<li class="jwait">The world scores can’t be reached right now.</li>'));
+      .catch(() => ol.isConnected && (ol.innerHTML = '<li class="jwait">Can’t reach the world scores right now.</li>'));
   }
 }
 

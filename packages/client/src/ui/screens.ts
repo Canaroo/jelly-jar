@@ -29,6 +29,9 @@ import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
 import { endlessAlertFor, endlessKey, takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
+import { C } from '../tokens';
+import { icon, jelly, jellySwitch, speedJelly, WEAR, type IconName } from './icons';
+import { stageLabel } from './awayCard';
 
 
 const overlay = document.getElementById('overlay')!;
@@ -60,17 +63,17 @@ type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 
  * Every on/off option, defined once (2.9+): Settings lists them all with their hints; the pause screen shows the
  * ones you'd change mid-game (`pause`) as chips, under the same names.
  */
-const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean }[] = [
-  { key: 'music', label: 'Music', hint: '', pause: true },
-  { key: 'fever', label: 'Fever music', hint: 'A faster, wilder soundtrack', pause: true },
-  { key: 'sound', label: 'Sound effects', hint: '', pause: true },
-  { key: 'voices', label: 'Voices', hint: 'The Jellies’ squeaks and cheers', pause: true },
-  { key: 'haptics', label: 'Vibration', hint: 'Phones only', pause: true },
-  { key: 'ghost', label: 'Landing preview', hint: 'Outline where the Drop will land', pause: true },
-  { key: 'flickDrop', label: 'Flick to drop', hint: 'Lift, then flick straight down. Sideways swipes never drop', pause: true },
-  { key: 'holdDrop', label: 'Hold to drop', hint: 'Keep a finger still and the Drop speeds down', pause: true },
-  { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true },
-  { key: 'worldScores', label: 'World scores', hint: 'Post your runs, with your name, to the world boards', pause: false },
+const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean; ic: IconName; c: string }[] = [
+  { key: 'music', label: 'Music', hint: '', pause: true, ic: 'note', c: C.pink },
+  { key: 'fever', label: 'Fever music', hint: 'Faster and wilder', pause: true, ic: 'flame', c: C.orange66 },
+  { key: 'sound', label: 'Sound effects', hint: '', pause: true, ic: 'speaker', c: C.mint },
+  { key: 'voices', label: 'Voices', hint: 'Squeaks and cheers', pause: true, ic: 'voice', c: C.gold },
+  { key: 'haptics', label: 'Vibration', hint: 'Phones only', pause: true, ic: 'buzz', c: C.blue },
+  { key: 'ghost', label: 'Landing preview', hint: 'See where it lands', pause: true, ic: 'ghost', c: C.red },
+  { key: 'flickDrop', label: 'Flick to drop', hint: 'Lift, then flick straight down', pause: true, ic: 'flick', c: C.red },
+  { key: 'holdDrop', label: 'Hold to drop', hint: 'Keep still to speed it down', pause: true, ic: 'hold', c: C.blue77 },
+  { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true, ic: 'pad', c: C.plum80 },
+  { key: 'worldScores', label: 'World scores', hint: 'Put your runs on the world boards', pause: false, ic: 'globe', c: C.blue },
 ];
 const TOGGLES = OPTIONS.filter((o) => o.pause);
 
@@ -99,8 +102,14 @@ export function hideOverlay(): void {
   overlay.classList.add('hidden');
 }
 
+/** A card that slides up from the bottom on phones (3.0): menus and pause. */
+export function showSheet(html: string): void {
+  show(html);
+  overlay.classList.add('sheet');
+}
+
 export function show(html: string): void {
-  overlay.classList.remove('soft', 'menu');
+  overlay.classList.remove('soft', 'menu', 'sheet');
   panel.classList.remove('home-panel');
   panel.innerHTML = html;
   overlay.classList.remove('hidden');
@@ -113,14 +122,14 @@ export function show(html: string): void {
  */
 const LOGO: [string, string, number, boolean][] = [
   // letter, color, tilt (deg), drip
-  ['J', '#ff2a55', -6, false],
-  ['e', '#ffbe00', 4, true],
-  ['l', '#0088ff', -3, false],
-  ['l', '#ff2a55', 5, false],
-  ['y', '#ffbe00', -4, false],
-  ['J', '#0088ff', 5, false],
-  ['a', '#ff2a55', -5, true],
-  ['r', '#ffbe00', 6, false],
+  ['J', C.red, -6, false],
+  ['e', C.yellow, 4, true],
+  ['l', C.blue, -3, false],
+  ['l', C.red, 5, false],
+  ['y', C.yellow, -4, false],
+  ['J', C.blue, 5, false],
+  ['a', C.red, -5, true],
+  ['r', C.yellow, 6, false],
 ];
 function logoHtml(): string {
   const lt = ([ch, c, r, drip]: (typeof LOGO)[number], i: number) =>
@@ -133,7 +142,7 @@ let logoIntroDone = false;
 
 function togglesHtml(s: Settings): string {
   return `<div class="toggles">${TOGGLES.map(
-    (t) => `<button data-t="${t.key}" class="chip ${s[t.key] ? 'on' : ''}" aria-pressed="${s[t.key]}">${t.label}</button>`,
+    (t) => `<button data-t="${t.key}" class="tg ${s[t.key] ? 'on' : ''}" aria-pressed="${s[t.key]}">${icon(t.ic)}<span class="tg-name">${t.label}</span>${jellySwitch(t.c)}</button>`,
   ).join('')}</div>`;
 }
 
@@ -194,15 +203,16 @@ const ICON = {
 };
 
 
+/** A sheet's title: a sticker tab on its top edge (3.0). Closing is the big button at the bottom. */
 function sheetHead(title: string): string {
-  return `<div class="sheet-head"><button class="icon-btn" data-go="home" aria-label="Back">${ICON.back}</button><h2>${title}</h2><span></span></div>`;
+  return `<h1 class="tab">${title}</h1>`;
 }
 
 const SWITCHES = () => OPTIONS.filter((o) => o.key !== 'worldScores' || leaderboardOn());
 
 function scoreRow(e: ScoreEntry, i: number): string {
   const d = new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  return `<li><span class="rk">${i + 1}</span><span class="who"><b>${esc(displayName(e.name))}</b><small>Level ${e.level + 1}${e.start ? ` (from ${e.start + 1})` : ''} · ${SPEED_NAME[e.speed]} · ${d}</small></span><span class="pts">${e.score.toLocaleString()}</span><button class="icon-btn" data-share="${i}" aria-label="Share this score">${ICON.share}</button></li>`;
+  return `<li><span class="rk">${i + 1}</span><span class="who"><b>${esc(displayName(e.name))}</b><small><span>Level ${e.level + 1}${e.start ? ` (from ${e.start + 1})` : ''}</span><span>${SPEED_NAME[e.speed]}</span><span>${d}</span></small></span><span class="pts">${e.score.toLocaleString()}</span><button class="icon-btn" data-share="${i}" aria-label="Share this score">${icon('share')}</button></li>`;
 }
 
 async function doShare(e: ScoreEntry): Promise<void> {
@@ -223,7 +233,7 @@ function beatenNote(speed: SpeedSetting, period: Period): string {
   const a = endlessAlertFor(speed, period);
   if (!a) return '';
   const goal = a.crown ? 'take back #1' : `get back to #${a.before}`;
-  return `<div class="sb-beaten"><span class="jb-skull">☠</span><span><b>${esc(a.rival)}</b> passed your ${a.my.toLocaleString()} with <b>${a.rivalScore.toLocaleString()}</b>${a.more ? ` (+${a.more} more)` : ''}.<br>Score <b>${(a.rivalScore + 1).toLocaleString()}</b> to ${goal}!</span></div>`;
+  return `<div class="sb-beaten">${jelly(C.red, 'patch', '', 'jb-skull')}<span><b>${esc(a.rival)}</b> passed your ${a.my.toLocaleString()} with <b>${a.rivalScore.toLocaleString()}</b>${a.more ? ` (+${a.more} more)` : ''}.<br>Score <b>${(a.rivalScore + 1).toLocaleString()}</b> to ${goal}!</span></div>`;
 }
 
 /** The World tab: this week / all time, one board per speed (opens on the speed you play). */
@@ -231,8 +241,10 @@ function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
   board.speed ??= mySpeed;
   const speed = board.speed;
   pane.innerHTML = `
-    <div class="seg seg2 board-period">${(['week', 'all'] as const).map((p) => `<button data-period="${p}" class="${board.period === p ? 'on' : ''}">${p === 'week' ? 'This week' : 'All time'}</button>`).join('')}</div>
-    <div class="seg board-speed">${(['low', 'med', 'hi'] as const).map((sp) => `<button data-speed="${sp}" class="${speed === sp ? 'on' : ''}">${SPEED_NAME[sp]}</button>`).join('')}</div>
+    <div class="board-filters">
+      <div class="seg seg2 board-period">${(['week', 'all'] as const).map((p) => `<button data-period="${p}" class="${board.period === p ? 'on' : ''}">${p === 'week' ? 'This week' : 'All time'}</button>`).join('')}</div>
+      <div class="seg board-speed">${(['low', 'med', 'hi'] as const).map((sp) => `<button data-speed="${sp}" class="${speed === sp ? 'on' : ''}" aria-label="${SPEED_NAME[sp]}">${speedJelly(sp)}<small>${SPEED_NAME[sp]}</small></button>`).join('')}</div>
+    </div>
     <div class="board-beaten">${beatenNote(speed, board.period)}</div>
     <div class="board-list"><p class="note">Loading…</p></div>`;
   pane.querySelectorAll<HTMLButtonElement>('[data-period]').forEach((b) => b.addEventListener('click', () => ((board.period = b.dataset.period as Period), worldPane(pane, mySpeed))));
@@ -246,11 +258,11 @@ function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
       if (!listEl.isConnected || want !== `${board.period}/${board.speed}`) return;
       pane.querySelector('.board-beaten')!.innerHTML = beatenNote(speed, board.period); // the read may have changed it
       listEl.innerHTML = (rows.length
-        ? `${podiumHtml(rows.slice(0, 3))}${rows.length > 3 ? `<ol class="scores world" start="4">${rows.slice(3).map((r, i) => worldRow(r, i + 3)).join('')}</ol>` : ''}<p class="note">${board.period === 'week' ? 'Top 50 this week (resets Monday).' : 'Top 50 of all time.'} ${SPEED_NAME[speed]} speed.</p>`
+        ? `${podiumHtml(rows.slice(0, 3))}${rows.length > 3 ? `<ol class="scores world" start="4">${rows.slice(3).map((r, i) => worldRow(r, i + 3)).join('')}</ol>` : ''}<p class="note">${board.period === 'week' ? `This week’s top 50 at ${SPEED_NAME[speed]} speed. Fresh every Monday!` : `The all-time top 50 at ${SPEED_NAME[speed]} speed.`}</p>`
         : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week ' : ''}yet. Finish a run to be the first!</p>`);
     })
     .catch(() => {
-      if (listEl.isConnected) listEl.innerHTML = '<p class="note empty">Couldn\u2019t reach the world scores. Check your connection and try again.</p>';
+      if (listEl.isConnected) listEl.innerHTML = '<p class="note empty">Can\u2019t reach the world scores. Online again soon?</p>';
     });
 }
 
@@ -269,13 +281,13 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       const js = JOURNEY[nextStage(jp)];
       const jStars = journeyStars(jp);
       const go = h.onJourney
-        ? `<span class="b-main">Play</span><span class="b-sub">Journey · ${Object.keys(jp).length ? `stage ${js.id}` : 'start at 1-1'}${jStars ? ` · ★ ${jStars}` : ''}</span>`
+        ? `<span class="b-main">Play</span><span class="b-sub">${Object.keys(jp).length ? `Journey, stage ${js.id}` : 'Start your Journey'}${jStars ? `<span class="b-stars">${icon('star', 'b-star')}${jStars}</span>` : ''}</span>`
         : run
-          ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}</span>`
+          ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}</span>`
           : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
       const endless = run
-        ? `<span class="b-main">Endless · Continue</span><span class="b-sub">Level ${run.level + 1} · ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()} pts` : ''}${run.game ? ' · saved mid-level' : ''}</span>`
-        : `<span class="b-main">Endless</span><span class="b-sub">One jar after another, for the world scores</span>`;
+        ? `<span class="b-main">Endless: carry on</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}${runPoints(run) ? `<span class="b-stars">${runPoints(run).toLocaleString()}</span>` : ''}</span>`
+        : `<span class="b-main">Endless</span><span class="b-sub">Jar after jar, for the world scores</span>`;
       show(`
         <div class="home">
           <button class="me-chip" data-go="settings">
@@ -288,8 +300,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <p class="tagline">Match 4 to pop every Jelly.</p>
           </div>
           <div class="home-actions">
-            <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">☠ ${h.beaten()}</span>` : ''}</button>
-            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}${h.beatenEndless?.() ? `<span class="aw-badge" aria-label="${h.beatenEndless()} beaten boards">☠ ${h.beatenEndless()}</span>` : ''}</button>` : ''}
+            <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">${jelly(C.red, 'patch', '', 'aw-bj')}${h.beaten()}</span>` : ''}</button>
+            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}${h.beatenEndless?.() ? `<span class="aw-badge" aria-label="${h.beatenEndless()} beaten boards">${jelly(C.red, 'patch', '', 'aw-bj')}${h.beatenEndless()}</span>` : ''}</button>` : ''}
             ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Versus</span><span class="b-sub">Race up to 3 friends</span></button>' : ''}
           </div>
@@ -298,7 +310,6 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <button data-go="settings">${ICON.gear}<span>Settings</span></button>
             <button data-go="help">${ICON.help}<span>How to play</span></button>
           </nav>
-          <div class="version">Jelly Jar version ${APP_VERSION}</div>
         </div>
       `);
       const endlessGo = () => {
@@ -336,7 +347,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       // Endless checkpoints: Level 1 (the default: the full run scores the most), or the first level of any lap reached
       const starts = checkpoints();
       let startAt = starts.includes(lastStart) ? lastStart : 0;
-      const startSub = () => (startAt ? `Level ${startAt + 1} · Lap ${stageInfo(startAt).lap}` : `Level 1 · ${stageInfo(0).theme.name}`);
+      const startSub = () => (startAt ? `Level ${startAt + 1}, lap ${stageInfo(startAt).lap}` : `Level 1, ${stageInfo(0).theme.name}`);
       const pickBtn = (group: string, v: string, on: boolean, icon: string, label: string, sub: string) =>
         `<button class="pick${on ? ' on' : ''}" data-g="${group}" data-v="${v}" aria-pressed="${on}"><span class="pk-ico">${icon}</span><b>${label}</b><small>${sub}</small></button>`;
       show(`
@@ -344,25 +355,26 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         <div class="setup">
           <h3>Speed</h3>
           <div class="picks">
-            ${pickBtn('speed', 'low', s.speed === 'low', '🐌', 'Slow', 'Take it easy')}
-            ${pickBtn('speed', 'med', s.speed === 'med', '🐇', 'Medium', 'Just right')}
-            ${pickBtn('speed', 'hi', s.speed === 'hi', '🚀', 'Fast', 'Hold on!')}
+            ${pickBtn('speed', 'low', s.speed === 'low', speedJelly('low'), 'Slow', 'Easy does it')}
+            ${pickBtn('speed', 'med', s.speed === 'med', speedJelly('med'), 'Medium', 'Just right')}
+            ${pickBtn('speed', 'hi', s.speed === 'hi', speedJelly('hi'), 'Fast', 'Hold on!')}
           </div>
           <h3>Music <span class="hint">tap to hear it</span></h3>
           <div class="picks">
-            ${pickBtn('music', 'original', music === 'original', '🎵', 'Original', 'Bouncy & chill')}
-            ${pickBtn('music', 'fever', music === 'fever', '🔥', 'Fever', 'Fast & wild')}
-            ${pickBtn('music', 'off', music === 'off', '🔇', 'Off', 'Just sounds')}
+            ${pickBtn('music', 'original', music === 'original', jelly(C.pink, 'awake', WEAR.phones), 'Original', 'Bouncy &amp; chill')}
+            ${pickBtn('music', 'fever', music === 'fever', icon('flame'), 'Fever', 'Fast &amp; wild')}
+            ${pickBtn('music', 'off', music === 'off', icon('mute'), 'Off', 'Just sounds')}
           </div>
           ${
             starts.length > 1
-              ? `<h3>Start at <span class="hint">skipped levels score nothing</span></h3>
-          <div class="picks starts">${starts.map((l) => pickBtn('start', String(l), l === startAt, l ? '🚩' : '🏁', `Level ${l + 1}`, l ? `Lap ${stageInfo(l).lap}` : 'From the top')).join('')}</div>`
+              ? `<h3>Start at <span class="hint">skipped levels score 0</span></h3>
+          <div class="picks starts">${starts.map((l) => pickBtn('start', String(l), l === startAt, icon(l ? 'flag' : 'start'), `Level ${l + 1}`, l ? `Lap ${stageInfo(l).lap}` : 'From the top')).join('')}</div>`
               : ''
           }
         </div>
-        ${run ? `<p class="note" id="replace-note">Starts a new run. Your saved run (Level ${run.level + 1}) will be replaced.</p>` : ''}
+        ${run ? `<p class="note" id="replace-note">This replaces your saved run (Level ${run.level + 1}).</p>` : ''}
         <button class="btn primary big" id="start"><span class="b-main">Let's go!</span><span class="b-sub" id="start-sub">${startSub()}</span></button>
+        <button class="btn" data-go="home">Back</button>
       `);
       panel.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) =>
         b.addEventListener('click', () => {
@@ -399,15 +411,16 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       show(`
         ${sheetHead('Settings')}
         <div class="field">
-          <label for="pname"><span>Your name</span><span class="hint">Shown on your scores</span></label>
+          <label for="pname"><span>Your name</span><span class="hint">On your scores</span></label>
           <input id="pname" class="text" type="text" maxlength="${NAME_MAX}" autocomplete="nickname" placeholder="Player" value="${esc(loadName())}" />
         </div>
         <div class="switches">
           ${SWITCHES().map(
-            (t) => `<button class="switch-row" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}"><span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span><span class="switch ${s[t.key] ? 'on' : ''}"><i></i></span></button>`,
+            (t) => `<button class="switch-row ${s[t.key] ? 'on' : ''}" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}">${icon(t.ic)}<span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span>${jellySwitch(t.c)}</button>`,
           ).join('')}
         </div>
         <button class="btn primary" data-go="home">Done</button>
+        <div class="version">Jelly Jar version ${APP_VERSION}</div>
       `);
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));
@@ -417,11 +430,10 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           const k = b.dataset.t as Toggle;
           s[k] = !s[k];
           b.setAttribute('aria-checked', String(s[k]));
-          const sw = b.querySelector('.switch')!;
-          sw.classList.toggle('on', s[k]);
-          sw.classList.remove('flip');
-          void (sw as HTMLElement).offsetWidth;
-          sw.classList.add('flip');
+          b.classList.toggle('on', s[k]);
+          b.classList.remove('flip');
+          void b.offsetWidth; // restart the wake-up wobble
+          b.classList.add('flip');
           saveSettings(s);
           h.onChange(s);
         }),
@@ -429,8 +441,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     } else if (view === 'scores') {
       const list = loadScores();
       const local = list.length
-        ? `<ol class="scores">${list.map(scoreRow).join('')}</ol><p class="note">Saved on this device. Tap ${ICON.share} to send a score to a friend.</p>`
-        : '<p class="note empty">No scores yet. Finish a run and it lands here.</p>';
+        ? `<ol class="scores">${list.map(scoreRow).join('')}</ol><p class="note">Kept on this phone. Tap ${icon('share')} to show off.</p>`
+        : '<p class="note empty">Nothing here yet. Finish a run and it lands here!</p>';
       if (!leaderboardOn()) {
         show(`
           ${sheetHead('Your scores')}
@@ -466,7 +478,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       show(`
         ${sheetHead('How to play')}
         ${howToHtml(matchMedia('(pointer: coarse)').matches)}
-        <button class="btn" id="cx-done">Skip</button>
+        <button class="btn" id="cx-done">Back</button>
         <h2 class="pt-head">How points work</h2>
         ${pointsHtml({ mult: null, par: null, toons: true })}
       `);
@@ -480,6 +492,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     }
     // every menu view sits on the full-screen candy backdrop; home has no card at all
     overlay.classList.add('menu');
+    overlay.classList.toggle('sheet', view !== 'home');
     const bg = menuBackdrop({ pop: h.onPop, bump: h.onBump, party: h.onParty });
     if (bg.parentElement !== overlay) overlay.prepend(bg);
     panel.classList.toggle('home-panel', view === 'home');
@@ -536,17 +549,21 @@ interface TallyRow {
   sub?: string;
 }
 const fmtN = (v: number) => v.toLocaleString('en-US');
+/** A row of little drawn stars (3.0), e.g. for "41 more for ★★". */
+const starIcons = (n: number) => `<span class="ic-stars">${icon('star').repeat(n)}</span>`;
+/** A result star: drawn, and filled in by CSS when won. */
+const STAR = '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5 L17.3 10 L25 10.6 L19 15.6 L21 23.5 L14 19 L7 23.5 L9 15.6 L3 10.6 L10.7 10Z"/></svg>';
 function tallyRows(score: number, b: LevelBonus | null | undefined): TallyRow[] {
   if (!b || (!b.speedBonus && !b.cleanBonus && !b.par)) return [];
   const rows: TallyRow[] = [{ label: 'Popping', value: score - b.speedBonus - b.cleanBonus }];
   if (b.par) {
     // the par sum, spelled out: the number to beat, the Drops used, and what the gap was worth
     const drops = b.drops ?? b.par - b.under;
-    const sum = `Par <i>${fmtN(b.par)}</i> · you used <i>${fmtN(drops)}</i> Drops`;
+    const sum = `Par <i>${fmtN(b.par)}</i>, you used <i>${fmtN(drops)}</i>`;
     if (b.under > 0) {
       const capped = b.per && b.speedBonus < b.under * b.per;
-      rows.push({ label: `${fmtN(b.under)} under par`, value: b.speedBonus, cls: 'par', sub: `${sum}${b.per ? ` · ${fmtN(b.per)} points each${capped ? ' (max)' : ''}` : ''}` });
-    } else rows.push({ label: b.under === 0 ? 'Right on par' : `${fmtN(-b.under)} over par`, value: 0, cls: 'par over', sub: `${sum} · no bonus` });
+      rows.push({ label: `${fmtN(b.under)} under par`, value: b.speedBonus, cls: 'par', sub: `${sum}${b.per ? `, ${fmtN(b.per)} each${capped ? ' (max)' : ''}` : ''}` });
+    } else rows.push({ label: b.under === 0 ? 'Right on par' : `${fmtN(-b.under)} over par`, value: 0, cls: 'par over', sub: `${sum}, no bonus` });
   }
   if (b.cleanBonus) rows.push({ label: 'Clean jar', value: b.cleanBonus, cls: 'clean' });
   return rows;
@@ -628,16 +645,16 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
   const finished = r.rank !== undefined;
   const needName = finished && !loadName();
   show(`
-    <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? 'Jar cleared!' : r.quit ? 'Run ended' : 'Jar overflowed'}</h1>
+    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? 'Jar cleared!' : r.quit ? 'Run over' : 'Overflow!'}</h1>
     <div class="result-score"><small>${r.won ? 'Run total' : 'Final score'}</small><b>${r.total.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(tallyRows(r.levelScore, r.bonus)) : ''}
-    <p>${r.won ? `This level ${r.levelScore.toLocaleString()}` : `Run over at Level ${r.entry.level + 1}${r.rank ? (r.rank === 1 ? ' · New best on this device!' : ` · #${r.rank} on your scores`) : ''}`}${r.next ? `<br><span class="next-up">Next: ${r.next}</span>` : ''}</p>
-    ${needName ? `<div class="field"><label for="rname"><span>Your name for the scores</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.postId ? `<p class="world-note" id="world-note">${needName ? 'It goes on the world scores when you leave this screen.' : 'Posting to the world scores…'}</p>` : ''}
-    <button class="btn primary" id="primary">${r.won ? 'Next level' : 'New run from Level 1'}</button>
+    <p>${r.won ? `This level: ${r.levelScore.toLocaleString()}` : `You reached Level ${r.entry.level + 1}.${r.rank ? (r.rank === 1 ? ' <b>A new best on this phone!</b>' : ` That’s #${r.rank} on your scores.`) : ''}`}${r.next ? `<br><span class="next-up">Next up: ${r.next}</span>` : ''}</p>
+    ${needName ? `<div class="field"><label for="rname"><span>Your name, for the scores</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
+    ${r.postId ? `<p class="world-note" id="world-note">${needName ? 'Add a name and it goes on the world scores.' : 'Off to the world scores…'}</p>` : ''}
+    <button class="btn primary" id="primary">${icon('play')}${r.won ? 'Next level' : 'New run'}</button>
     <div class="row2">
       <button class="btn" id="menu">Menu</button>
-      <button class="btn" id="share">${ICON.share} Share</button>
+      <button class="btn" id="share">${icon('share')}Share</button>
     </div>
   `);
   {
@@ -666,7 +683,7 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
         const rvWeek = takeRevenge(endlessKey(entry.speed, 'week'));
         const rv = rvAll ?? rvWeek;
         if (rv) {
-          note.insertAdjacentHTML('beforebegin', `<div class="rr-revenge">🏴‍☠️ Revenge! You took back ${rv.crown ? '#1' : 'your spot'} from ${esc(rv.rival)}${rvAll ? '' : ' this week'}</div>`);
+          note.insertAdjacentHTML('beforebegin', `<div class="rr-revenge">${jelly(C.red, 'patch', '', 'rr-bj')}<span>Revenge! You took back ${rv.crown ? '#1' : 'your spot'} from ${esc(rv.rival)}${rvAll ? '' : ' this week'}</span></div>`);
           onRevenge?.();
         }
         const sp = SPEED_NAME[entry.speed];
@@ -674,18 +691,18 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
         const best = p && ([p.all, p.week].filter((n) => n >= 1 && n <= 3).sort((a, b) => a - b)[0] as Place | undefined);
         if (p && best) {
           const allTime = p.all === best;
-          celebrate(note, best, `#${best} ${allTime ? 'of all time' : 'in the world this week'} on ${sp}${allTime && p.week && p.week !== best ? ` · #${p.week} this week` : !allTime && p.all ? ` · #${p.all} all time` : ''}`);
+          celebrate(note, best, `#${best} ${allTime ? 'of all time' : 'in the world this week'} on ${sp}${allTime && p.week && p.week !== best ? `, #${p.week} this week` : !allTime && p.all ? `, #${p.all} all time` : ''}`);
           onPrize?.(best);
           return;
         }
         note.textContent = !p
-          ? 'Not posted yet: it\u2019ll try again later.'
+          ? 'Not posted yet. It\u2019ll try again later.'
           : p.week
-            ? `#${p.week} in the world this week on ${sp}${p.all ? ` · #${p.all} all time` : ''}!`
-            : `Posted to the world scores (${sp}).`;
+            ? `#${p.week} in the world this week on ${sp}${p.all ? `, #${p.all} all time` : ''}!`
+            : `On the world scores (${sp}).`;
         note.classList.toggle('top', !!p?.week);
       })
-      .catch(() => note.isConnected && (note.textContent = 'Not posted yet: it\u2019ll try again later.'));
+      .catch(() => note.isConnected && (note.textContent = 'Not posted yet. It\u2019ll try again later.'));
   }
   const leave = () => {
     if (postId && needName) void flushPosts();
@@ -711,12 +728,12 @@ export { addScore };
 export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: boolean): void {
   const j = (c: string) => `<span class="ri-j" style="--c:${c}"></span>`;
   show(`
-    <h1 class="rush-title ri-in" style="--d:0">Sugar Rush!</h1>
+    <h1 class="tab rush-title ri-in" style="--d:0">Sugar Rush!</h1>
     <p class="rush-lead ri-in" style="--d:1">Instead of 4, you only need <b>3</b> to pop the blobs.</p>
     <div class="rush-demo ri-in" style="--d:2">
-      <div class="ri-row hot">${j('#ff2a55').repeat(3)}<span class="ri-pop">pop!</span></div>
+      <div class="ri-row hot">${j(C.red).repeat(3)}<span class="ri-pop">pop!</span></div>
     </div>
-    <p class="rush-sub ri-in" style="--d:3">It lasts 30 seconds. ${touch ? 'Tap' : 'Click (or press <b>R</b>)'} the pink candy button at the top left whenever you're ready.</p>
+    <p class="rush-sub ri-in" style="--d:3">It lasts 30 seconds. ${touch ? 'Tap' : 'Click (or press <b>R</b>)'} the pink candy, top left, when you’re ready.</p>
     <div class="ri-in" style="--d:4">
       <button class="btn primary" id="rush-now">Rush now!</button>
       <button class="btn" id="rush-later">Save it for later</button>
@@ -755,7 +772,7 @@ export function showToonIntro(img: Record<ToonKind, string>, onGo: () => void, o
       <span class="placard">${i + 1}</span>
     </button>`;
   show(`
-    <h1 class="toon-title ri-in" style="--d:0">Toons of Interest</h1>
+    <h1 class="tab toon-title ri-in" style="--d:0">Toons of Interest</h1>
     <p class="rush-lead ri-in" style="--d:1">These six were last seen near your jar. Chains attract them.<br />Whatever you do, <b>don\u2019t line up 2 Jellies with them.</b></p>
     <div class="lineup">${SUSPECTS.map(suspect).join('')}</div>
     <div class="lineup-cap" aria-live="polite"><b>Tap a suspect.</b><span>&nbsp;</span></div>
@@ -793,15 +810,14 @@ export function showPause(
   points?: PointsInfo,
 ): void {
   show(`
-    <h1>Paused</h1>
-    <p>&nbsp;</p>
+    <h1 class="tab">Paused</h1>
     ${togglesHtml(settings)}
-    <button class="btn primary" id="resume">Resume</button>
-    ${points ? '<button class="btn pt-btn" id="ppoints">How points work</button>' : ''}
-    ${onSave ? '<button class="btn" id="save">Save &amp; exit</button>' : ''}
-    <button class="btn" id="menu">End run</button>
-    <p class="note">${onSave ? 'Save &amp; exit keeps this exact spot: Continue picks it up later, once. ' : ''}Ending the run saves your score. The next run starts at Level 1.</p>
+    <button class="btn primary" id="resume">${icon('play')}Resume</button>
+    <div class="row2">${onSave ? `<button class="btn" id="save">${icon('save')}Save &amp; exit</button>` : ''}<button class="btn" id="menu">${icon('stop')}End run</button></div>
+    ${points ? `<button class="btn pt-btn" id="ppoints">${icon('book')}How points work</button>` : ''}
+    <p class="note">${onSave ? 'Save &amp; exit picks up right here next time. ' : ''}End run banks your score.</p>
   `);
+  overlay.classList.add('sheet');
   bindToggles(settings, onChange);
   panel.querySelector('#ppoints')?.addEventListener('click', () => showPoints(points!, () => showPause(settings, onResume, onMenu, onChange, onSave, points), 'Back'));
   panel.querySelector('#save')?.addEventListener('click', () => onSave?.());
@@ -815,7 +831,7 @@ export function showPause(
     if (end.dataset.armed) return onMenu();
     end.dataset.armed = '1';
     end.classList.add('danger');
-    end.textContent = 'Tap again to end your run';
+    end.textContent = 'Tap again to end it';
   });
 }
 
@@ -850,17 +866,17 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
   // the stars stamp in once the score has counted up
   const tallyLen = reduceMotion() ? 0 : rows.length ? 0.25 + rows.length * 0.62 : 0.7;
   const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
-  const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">★</span>`).join('');
+  const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">${STAR}</span>`).join('');
   const nextT = r.won && r.stars < 3 ? r.targets[r.stars - 1] : null;
   show(`
-    <h1 class="${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Jar overflowed'}</h1>
+    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Overflow!'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) : ''}
-    <p>${r.won ? (r.newBest && r.oldStars ? 'New best on this stage!' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : 'First clear!') : r.quit ? 'Left the stage. Your stars are safe.' : 'So close. Same jar, same Drops: try it again!'}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${'★'.repeat(r.stars + 1)}</span>` : ''}</p>
-    ${r.won && leaderboardOn() ? '<div class="rrank"><div class="rr-wait">🌍 Checking the world board…</div></div>' : ''}
-    ${needName ? `<div class="field"><label for="rname"><span>Your name for the stage's world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.won && r.next ? `<button class="btn primary" id="rnext">Next: stage ${r.next}</button><div class="row2"><button class="btn" id="rretry">Retry</button><button class="btn" id="rmap">Map</button></div>` : `<button class="btn primary" id="rretry">Retry ${r.id}</button><button class="btn" id="rmap">Map</button>`}
+    <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : 'Same jar, same Drops. Have another go!'}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${starIcons(r.stars + 1)}</span>` : ''}</p>
+    ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
+    ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
+    ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${r.id}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
   `);
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
   nameInput?.addEventListener('input', () => {
@@ -878,10 +894,10 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
       .then((rows) => {
         if (!rankEl.isConnected) return;
         const rv = takeRevenge(r.id);
-        rankEl.innerHTML = (rv ? `<div class="rr-revenge">🏴‍☠️ Revenge! You took back ${rv.crown ? '#1' : 'your spot'} from ${esc(rv.rival)}</div>` : '') + rankHtml(r.score, rows);
+        rankEl.innerHTML = (rv ? `<div class="rr-revenge">${jelly(C.red, 'patch', '', 'rr-bj')}<span>Revenge! You took back ${rv.crown ? '#1' : 'your spot'} from ${esc(rv.rival)}</span></div>` : '') + rankHtml(r.score, rows);
         if (rv) h.onRevenge?.();
       })
-      .catch(() => rankEl.isConnected && (rankEl.innerHTML = '<div class="rr-wait">The world board can’t be reached right now.</div>'));
+      .catch(() => rankEl.isConnected && (rankEl.innerHTML = '<div class="rr-wait">Can’t reach the world board right now.</div>'));
   }
   if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), starAt(i) * 1000 + 200);
   panel.querySelector('#rnext')?.addEventListener('click', () => {
@@ -905,7 +921,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
  */
 export function rankHtml(score: number, rows: StageRow[]): string {
   const others = rows.filter((x) => !x.mine);
-  if (!others.length) return '<div class="rr-head"><span class="rr-k">🌍 World</span><b>#1</b></div><div class="rr-solo">First on this stage’s world board! 🎉</div>';
+  if (!others.length) return `<div class="rr-head"><span class="rr-k">${icon('globe')}World</span><b>#1</b></div><div class="rr-solo">First on this stage’s world board!</div>`;
   const full = rows.length >= 50;
   const place = others.filter((x) => x.score > score).length + 1;
   const above = place > 1 ? others[place - 2] : null;
@@ -915,26 +931,28 @@ export function rankHtml(score: number, rows: StageRow[]): string {
     `<div class="rr-row ${cls}"><span class="rr-arrow">${cls === 'up' ? '▲' : '▼'}</span><span class="rr-name">${esc(x.name)}</span><em>${stars(x.stars)}</em><i>${fmtN(x.score)}</i><small>${note}</small></div>`;
   if (full && place > 50) {
     const last = others[others.length - 1];
-    return `<div class="rr-head"><span class="rr-k">🌍 World top 50</span><b>not yet</b></div><div class="rr-solo">${fmtN(last.score - score + 1)} more to get on the board (#50 has ${fmtN(last.score)})</div>`;
+    return `<div class="rr-head"><span class="rr-k">${icon('globe')}World top 50</span><b>not yet</b></div><div class="rr-solo">${fmtN(last.score - score + 1)} more gets you on the board.</div>`;
   }
-  const head = place === 1 ? `<b class="crown">👑 #1</b>` : `<b>#${place}</b>`;
+  const head = place === 1 ? `<b class="crown">${icon('crown')}#1</b>` : `<b>#${place}</b>`;
   const of = full ? 'in the top 50' : `of ${others.length + 1}`;
-  return `<div class="rr-head"><span class="rr-k">🌍 World rank</span>${head}<span class="rr-of">${of}</span></div>
+  return `<div class="rr-head"><span class="rr-k">${icon('globe')}World rank</span>${head}<span class="rr-of">${of}</span></div>
     ${above ? row(above, 'up', `${fmtN(above.score - score + 1)} to pass`) : '<div class="rr-solo top">You’re on top of the world!</div>'}
     ${below ? row(below, 'down', below.score === score ? 'tied with you' : `${fmtN(score - below.score)} behind`) : ''}`;
 }
 
 /** Pause, in a Journey stage: resume, start the stage over, or go back to the map. */
 export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo): void {
+  const st = JOURNEY.find((x) => x.id === id);
   show(`
-    <h1>Paused</h1>
-    <p>Stage ${id}</p>
+    <h1 class="tab">Paused</h1>
+    <div class="stage-id"><span class="sid-no">${id}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
-    <button class="btn primary" id="resume">Resume</button>
-    ${points ? '<button class="btn pt-btn" id="ppoints">How points work</button>' : ''}
-    <div class="row2"><button class="btn" id="pretry">Restart</button><button class="btn" id="pmap">Map</button></div>
-    <p class="note">Leaving a stage keeps the stars you already have.</p>
+    <button class="btn primary" id="resume">${icon('play')}Resume</button>
+    <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>
+    ${points ? `<button class="btn pt-btn" id="ppoints">${icon('book')}How points work</button>` : ''}
+    <p class="note">Your stars are safe if you leave.</p>
   `);
+  overlay.classList.add('sheet');
   bindToggles(settings, onChange);
   panel.querySelector('#ppoints')?.addEventListener('click', () => showPoints(points!, () => showStagePause(settings, id, onResume, onRetry, onMap, onChange, points), 'Back'));
   panel.querySelector('#resume')!.addEventListener('click', () => {
@@ -955,7 +973,7 @@ export function showStagePause(settings: Settings, id: string, onResume: () => v
 export function showPoints(p: PointsInfo, onDone: () => void, label = 'Got it!', kicker = ''): void {
   show(`
     ${kicker ? `<p class="pt-kicker">${kicker}</p>` : ''}
-    <h1>How points work</h1>
+    <h1 class="tab">How points work</h1>
     ${pointsHtml(p)}
     <button class="btn primary" id="ptok">${label}</button>
   `);
