@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
@@ -1510,11 +1510,16 @@ function updateRushButton(inIntro: boolean): void {
   // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
   const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;
   rushBtn.style.setProperty('--meter', meter.toFixed(3));
-  // during a Rush the tag counts its pops (what the Sugar Crash will pay), turning mint once it would earn the Shake
+  // during a Rush the tag counts its pops and (3.3+) the Sugar Crash they'll pay when it ends, so the bonus can be
+  // seen climbing faster and faster; it turns mint once it would earn the Shake
   const pops = g!.rushing ? g!.rushPops : -1;
   if (pops !== rushPopsShown) {
     rushPopsShown = pops;
-    rushTag.textContent = pops >= 0 ? `${pops} pop${pops === 1 ? '' : 's'}` : 'RUSH!';
+    if (pops >= 0) {
+      const bonus = sugarCrashBase(pops) * SPEEDS[g!.speed].scoreMult;
+      const max = pops >= CRASH_MAX_POPS;
+      rushTag.innerHTML = `<i>${max ? `${CRASH_MAX_POPS}+` : pops} pop${pops === 1 ? '' : 's'}</i> <b>+${bonus.toLocaleString()}</b>${max ? ' <i>max</i>' : ''}`;
+    } else rushTag.textContent = 'RUSH!';
     rushTag.classList.toggle('shake-ok', pops >= SHAKE_MIN_POPS && g!.shakeEnabled && !g!.shakeUsed);
     if (pops > 0) {
       rushTag.classList.remove('bump');

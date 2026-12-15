@@ -59,6 +59,11 @@ export const TOON_CELL_POINTS = 20;
  */
 export const CRASH_PER_POP2 = 0.2;
 export const CRASH_MAX_POPS = 100;
+/** The Sugar Crash for `pops` pieces popped in one Rush, before the speed's multiplier (3.3+: one formula for the
+ * game, the points card and the live tag under the lollipop). */
+export function sugarCrashBase(pops: number): number {
+  return Math.round(CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2);
+}
 /** Sugar Shake (Endless, 2.0+): a Crash of at least this many pops earns the run's one rescue. */
 export const SHAKE_MIN_POPS = 30;
 /** The Shake melts every loose half from this row up (Jellies stay). */

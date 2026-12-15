@@ -4,7 +4,7 @@
  * and in How to play. It comes up on its own before the first level a player ever starts.
  */
 import { icon, type IconName } from './icons';
-import { CLEAN_MAX, CLEAN_POINTS, CRASH_MAX_POPS, CRASH_PER_POP2, JELLY_DOUBLINGS, JELLY_POINTS, PAR_POINTS, RUSH_SCORE_MULT, SPEEDS, TOON_CELL_POINTS, type SpeedSetting } from '@jelly/core';
+import { CLEAN_MAX, CLEAN_POINTS, CRASH_MAX_POPS, sugarCrashBase, JELLY_DOUBLINGS, JELLY_POINTS, PAR_POINTS, RUSH_SCORE_MULT, SPEEDS, TOON_CELL_POINTS, type SpeedSetting } from '@jelly/core';
 
 export interface PointsInfo {
   /** The speed's score multiplier (1, 2 or 3); null for the general rules (How to play). */
@@ -26,8 +26,7 @@ const SPEED_NAME: Record<number, string> = { 2: 'Medium', 3: 'Fast' };
 
 /** Pop counts for the Sugar Crash ladder: enough to show it grows with the square, up to its cap. */
 const CRASH_STEPS = [10, 25, 50, CRASH_MAX_POPS];
-/** The Sugar Crash for `pops` pieces popped during a Rush, as the game pays it (game.ts sugarCrash). */
-const crash = (pops: number, m: number) => Math.round(CRASH_PER_POP2 * Math.min(pops, CRASH_MAX_POPS) ** 2) * m;
+const crash = (pops: number, m: number) => sugarCrashBase(pops) * m;
 
 type Row = [IconName, string, string, string?];
 
