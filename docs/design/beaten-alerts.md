@@ -1,6 +1,6 @@
 # "While you were away": beaten-score alerts (plan)
 
-Status: **plan, not built.** Journey first (target 2.7); Endless follows as its own release.
+Status: **built.** Journey in 2.7; Endless in 2.8 (only passes that push you down from the top 10 count, a Scores board banner, and Play Endless that never throws away a saved run).
 
 ## What the player sees
 
@@ -98,7 +98,7 @@ On a typical open: one read for the change query, plus one board read (up to 50 
   - check reduced motion.
 - **Live:** two devices, with you as Dad and Nicole's phone. Post a better score and reopen the other phone.
 
-## Next: Endless (follow-up release)
+## Endless (built in 2.8)
 
 - The same check against `scores where at > lastSeen`, for the speeds the player has runs on.
 - "Passed" is judged against the player's best run on the **weekly** and **all-time** boards for that speed.

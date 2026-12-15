@@ -27,7 +27,7 @@ import {
 let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
-import { takeRevenge } from '../net/beaten';
+import { endlessAlertFor, endlessKey, takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
 
 
@@ -168,6 +168,8 @@ export interface MenuHandlers {
   onBoing?: () => void;
   /** Journey stages where someone passed your best (2.7+): a ☠ badge on the Journey button. */
   beaten?: () => number;
+  /** Endless boards where you were pushed down from the top 10 (2.8+): a ☠ badge on the Endless button. */
+  beatenEndless?: () => number;
 }
 
 type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
@@ -218,6 +220,14 @@ function worldRow(r: WorldRow, i: number): string {
   return `<li class="${r.mine ? 'me' : ''}"><span class="rk">${i + 1}</span><span class="who"><b>${esc(r.name)}${r.mine ? ' <i class="you">you</i>' : ''}</b><small>Level ${r.level + 1}${r.start ? ` (from ${r.start + 1})` : ''}</small></span><span class="pts">${r.score.toLocaleString()}</span></li>`;
 }
 
+/** Above a world board you were pushed down on (2.8+): who did it and what wins your place back. */
+function beatenNote(speed: SpeedSetting, period: Period): string {
+  const a = endlessAlertFor(speed, period);
+  if (!a) return '';
+  const goal = a.crown ? 'take back #1' : `get back to #${a.before}`;
+  return `<div class="sb-beaten"><span class="jb-skull">☠</span><span><b>${esc(a.rival)}</b> passed your ${a.my.toLocaleString()} with <b>${a.rivalScore.toLocaleString()}</b>${a.more ? ` (+${a.more} more)` : ''}.<br>Score <b>${(a.rivalScore + 1).toLocaleString()}</b> to ${goal}!</span></div>`;
+}
+
 /** The World tab: this week / all time, one board per speed (opens on the speed you play). */
 function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
   board.speed ??= mySpeed;
@@ -225,6 +235,7 @@ function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
   pane.innerHTML = `
     <div class="seg seg2 board-period">${(['week', 'all'] as const).map((p) => `<button data-period="${p}" class="${board.period === p ? 'on' : ''}">${p === 'week' ? 'This week' : 'All time'}</button>`).join('')}</div>
     <div class="seg board-speed">${(['low', 'med', 'hi'] as const).map((sp) => `<button data-speed="${sp}" class="${speed === sp ? 'on' : ''}">${SPEED_NAME[sp]}</button>`).join('')}</div>
+    <div class="board-beaten">${beatenNote(speed, board.period)}</div>
     <div class="board-list"><p class="note">Loading…</p></div>`;
   pane.querySelectorAll<HTMLButtonElement>('[data-period]').forEach((b) => b.addEventListener('click', () => ((board.period = b.dataset.period as Period), worldPane(pane, mySpeed))));
   pane.querySelectorAll<HTMLButtonElement>('[data-speed]').forEach((b) => b.addEventListener('click', () => ((board.speed = b.dataset.speed as SpeedSetting), worldPane(pane, mySpeed))));
@@ -235,9 +246,10 @@ function worldPane(pane: HTMLElement, mySpeed: SpeedSetting): void {
     .then(() => topScores(speed, board.period))
     .then((rows) => {
       if (!listEl.isConnected || want !== `${board.period}/${board.speed}`) return;
-      listEl.innerHTML = rows.length
+      pane.querySelector('.board-beaten')!.innerHTML = beatenNote(speed, board.period); // the read may have changed it
+      listEl.innerHTML = (rows.length
         ? `${podiumHtml(rows.slice(0, 3))}${rows.length > 3 ? `<ol class="scores world" start="4">${rows.slice(3).map((r, i) => worldRow(r, i + 3)).join('')}</ol>` : ''}<p class="note">${board.period === 'week' ? 'Top 50 this week (resets Monday).' : 'Top 50 of all time.'} ${SPEED_NAME[speed]} speed.</p>`
-        : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week ' : ''}yet. Finish a run to be the first!</p>`;
+        : `<p class="note empty">No ${SPEED_NAME[speed]} scores ${board.period === 'week' ? 'this week ' : ''}yet. Finish a run to be the first!</p>`);
     })
     .catch(() => {
       if (listEl.isConnected) listEl.innerHTML = '<p class="note empty">Couldn\u2019t reach the world scores. Check your connection and try again.</p>';
@@ -279,7 +291,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
           </div>
           <div class="home-actions">
             <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">☠ ${h.beaten()}</span>` : ''}</button>
-            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}</button>` : ''}
+            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}${h.beatenEndless?.() ? `<span class="aw-badge" aria-label="${h.beatenEndless()} beaten boards">☠ ${h.beatenEndless()}</span>` : ''}</button>` : ''}
             ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Multiplayer</span><span class="b-sub">Host or join a game with friends</span></button>' : ''}
           </div>
@@ -612,7 +624,7 @@ function runTally(rows: TallyRow[], total: HTMLElement, from: number, to: number
   return dur;
 }
 
-export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void, onPrize?: (place: Place) => void, onTally?: { tick: (k: number) => void; line: (i: number) => void }): void {
+export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => void, onPrize?: (place: Place) => void, onTally?: { tick: (k: number) => void; line: (i: number) => void }, onRevenge?: () => void): void {
   const finished = r.rank !== undefined;
   const needName = finished && !loadName();
   show(`
@@ -649,6 +661,14 @@ export function showResult(r: RunResult, onPrimary: () => void, onMenu: () => vo
       .then((ids) => (ids.includes(postId) ? placeOf(postId, entry.speed) : null))
       .then((p) => {
         if (!note.isConnected) return;
+        // reading the boards (placeOf) checked the beaten-score alerts: a place won back gets its cheer (2.8+)
+        const rvAll = takeRevenge(endlessKey(entry.speed, 'all'));
+        const rvWeek = takeRevenge(endlessKey(entry.speed, 'week'));
+        const rv = rvAll ?? rvWeek;
+        if (rv) {
+          note.insertAdjacentHTML('beforebegin', `<div class="rr-revenge">🏴‍☠️ Revenge! You took back ${rv.crown ? '#1' : 'your spot'} from ${esc(rv.rival)}${rvAll ? '' : ' this week'}</div>`);
+          onRevenge?.();
+        }
         const sp = SPEED_NAME[entry.speed];
         // a top-3 finish (this week or all time) gets its prize: the best of the two, all time if they tie
         const best = p && ([p.all, p.week].filter((n) => n >= 1 && n <= 3).sort((a, b) => a - b)[0] as Place | undefined);

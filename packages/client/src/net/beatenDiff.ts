@@ -1,6 +1,16 @@
-import type { StageRow } from './leaderboard';
+/**
+ * The pure part of the beaten-score alerts (2.7+ Journey, 2.8+ Endless): comparing a board with the last snapshot.
+ * See beaten.ts. A board is a Journey stage's (key "1-3": one row per player) or an Endless board's (key
+ * "e:med:all" or "e:med:w2950" for a week: one row per run, so a player can be on it several times).
+ */
 
-/** The pure part of the beaten-score alerts (2.7+): comparing a board with the last snapshot. See beaten.ts. */
+/** What the diff needs of a board row (a Journey stage best, or an Endless run). */
+export interface BoardRow {
+  uid: string;
+  name: string;
+  score: number;
+  mine: boolean;
+}
 
 export interface Snap {
   /** Your score on the board when it was taken. */
@@ -9,9 +19,12 @@ export interface Snap {
   rank: number;
   /** Who was above you then. */
   above: string[];
+  /** You weren't on the board when it was read (a placeholder, so it isn't read again just to find that out). */
+  off?: boolean;
 }
 
 export interface BeatenAlert {
+  /** The board: a Journey stage ("1-3"), or an Endless board ("e:med:all", "e:med:w2950"). */
   stage: string;
   /** The best of the players who passed you, as their board shows now. */
   rival: string;
@@ -47,8 +60,8 @@ export interface Store {
 
 export interface Diff {
   snap: Snap;
-  /** Players above you now who weren't before (best first). Empty on a first snapshot. */
-  passers: StageRow[];
+  /** Players above you now who weren't before (best first, once each). Empty on a first snapshot. */
+  passers: BoardRow[];
 }
 
 /**
@@ -56,19 +69,26 @@ export interface Diff {
  * (it can be ahead of the board while a post waits for a name: nobody below it counts as passing). Returns null when
  * you're not on the board (nothing to track).
  */
-export function diffBoard(prev: Snap | undefined, rows: StageRow[], me: string, localBest = 0): Diff | null {
-  const mine = rows.find((r) => r.uid === me || r.mine);
-  if (!mine) return null;
-  const my = Math.max(mine.score, localBest);
-  const above = rows.filter((r) => r !== mine && r.uid !== me && r.score > my).sort((a, b) => b.score - a.score);
-  const snap: Snap = { my, rank: above.length + 1, above: above.map((r) => r.uid) };
-  if (!prev) return { snap, passers: [] };
+export function diffBoard(prev: Snap | undefined, rows: BoardRow[], me: string, localBest = 0): Diff | null {
+  const isMe = (r: BoardRow) => r.uid === me || r.mine;
+  const mine = rows.filter(isMe);
+  if (!mine.length) return null;
+  const my = Math.max(localBest, ...mine.map((r) => r.score));
+  // your place is the board's: every row above you counts (on Endless, two runs of one player are two places)
+  const aboveRows = rows.filter((r) => !isMe(r) && r.score > my).sort((a, b) => b.score - a.score);
+  const seen = new Set<string>();
+  const above = aboveRows.filter((r) => !seen.has(r.uid) && !!seen.add(r.uid)); // each player once, at their best
+  const snap: Snap = { my, rank: aboveRows.length + 1, above: above.map((r) => r.uid) };
+  if (!prev || prev.off) return { snap, passers: [] };
   const was = new Set(prev.above);
   return { snap, passers: above.filter((r) => !was.has(r.uid)) };
 }
 
-/** Fold a diff into the stage's alert: a new one, a bigger one, or a cleared one ("yanked"). */
-export function applyDiff(s: Store, stage: string, d: Diff, now = Date.now()): void {
+/**
+ * Fold a diff into the board's alert: a new one, a bigger one, or a cleared one ("yanked"). `maxRank`: only a pass
+ * that pushes you down from this place or better starts an alert (Endless: the top 10).
+ */
+export function applyDiff(s: Store, stage: string, d: Diff, now = Date.now(), maxRank = Infinity): void {
   const prev = s.snaps[stage];
   s.snaps[stage] = d.snap;
   const a = s.alerts[stage];
@@ -78,7 +98,7 @@ export function applyDiff(s: Store, stage: string, d: Diff, now = Date.now()): v
       // passed again: keep where you were before it all started; the rival shown is whoever's on top of you now
       const top = !a || best.score >= a.rivalScore ? best : null;
       s.alerts[stage] = { ...a, rival: top?.name ?? a.rival, rivalScore: top?.score ?? a.rivalScore, more: a.more + d.passers.length, my: d.snap.my, after: d.snap.rank, seen: false, at: now };
-    } else {
+    } else if ((prev?.rank ?? 1) <= maxRank) {
       const before = prev?.rank ?? 1;
       s.alerts[stage] = { stage, rival: best.name, rivalScore: best.score, more: d.passers.length - 1, my: d.snap.my, before, after: d.snap.rank, crown: before === 1, seen: false, at: now };
     }

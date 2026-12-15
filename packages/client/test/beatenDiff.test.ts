@@ -84,3 +84,44 @@ describe('beaten-score alerts: applyDiff', () => {
     expect(s.yanked).toEqual([]);
   });
 });
+
+describe('beaten-score alerts: Endless boards (several runs per player, top 10 only)', () => {
+  const run = (uid: string, score: number) => ({ uid, name: uid, score, mine: uid === 'me' });
+  const K = 'e:med:all';
+
+  it('your place counts every run above you; each player is one name', () => {
+    const d = diffBoard(undefined, [run('dad', 900), run('dad', 800), run('me', 700), run('me', 500)], 'me')!;
+    expect(d.snap).toEqual({ my: 700, rank: 3, above: ['dad'] });
+  });
+
+  it('a second run by someone already above you is not a pass, but you drop a place', () => {
+    const d = diffBoard({ my: 700, rank: 2, above: ['dad'] }, [run('dad', 900), run('dad', 800), run('me', 700)], 'me')!;
+    expect(d.passers).toEqual([]);
+    expect(d.snap.rank).toBe(3);
+  });
+
+  it('a new player passing you is one passer, at their best run', () => {
+    const d = diffBoard({ my: 700, rank: 1, above: [] }, [run('sam', 1000), run('sam', 750), run('me', 700)], 'me')!;
+    expect(d.passers.map((r) => [r.uid, r.score])).toEqual([['sam', 1000]]);
+  });
+
+  it('a pass in the top 10 alerts', () => {
+    const s = store();
+    s.snaps[K] = { my: 700, rank: 10, above: [] };
+    applyDiff(s, K, diffBoard(s.snaps[K], [run('sam', 800), run('me', 700)], 'me')!, 1, 10);
+    expect(s.alerts[K]).toMatchObject({ rival: 'sam', before: 10, crown: false });
+  });
+
+  it('below the top 10, a pass is quiet (the snapshot still moves on)', () => {
+    const s = store();
+    s.snaps[K] = { my: 700, rank: 11, above: [] };
+    applyDiff(s, K, diffBoard(s.snaps[K], [run('sam', 800), run('me', 700)], 'me')!, 1, 10);
+    expect(s.alerts[K]).toBeUndefined();
+    expect(s.snaps[K].above).toEqual(['sam']);
+  });
+
+  it('after being off the board, coming on is a baseline, not a flood of passes', () => {
+    const d = diffBoard({ my: 0, rank: 999, above: [], off: true }, [run('dad', 900), run('me', 700)], 'me')!;
+    expect(d.passers).toEqual([]);
+  });
+});

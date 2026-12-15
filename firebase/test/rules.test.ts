@@ -162,11 +162,14 @@ describe('reading the boards', () => {
     await assertSucceeds(getDocs(query(collection(db, 'scores'), where('speed', '==', 'med'), orderBy('score', 'desc'), limit(50))));
     await assertSucceeds(getDocs(query(collection(db, 'scores'), where('speed', '==', 'med'), where('week', '==', week()), orderBy('score', 'desc'), limit(50))));
     await assertSucceeds(getDoc(doc(db, 'scores', 'run-aaaaaaaa')));
+    // 2.8 beaten alerts: runs posted since you last looked, oldest first, a page of 100
+    await assertSucceeds(getDocs(query(collection(db, 'scores'), where('at', '>', Timestamp.fromMillis(Date.now() - 86400000)), orderBy('at', 'asc'), limit(100))));
   });
 
   it('but not the whole collection in one go', async () => {
     const db = env.unauthenticatedContext().firestore();
     await assertFails(getDocs(query(collection(db, 'scores'), limit(500))));
+    await assertFails(getDocs(query(collection(db, 'scores'), where('at', '>', Timestamp.fromMillis(0)), orderBy('at', 'asc'), limit(101))));
     await assertFails(getDocs(collection(db, 'scores')));
   });
 

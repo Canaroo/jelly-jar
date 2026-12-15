@@ -1,5 +1,6 @@
-import { JOURNEY } from '@jelly/core';
-import { leaderboardOn, onStageBoard, stageBoard, stagePostsSince } from './leaderboard';
+import { JOURNEY, type SpeedSetting } from '@jelly/core';
+import { SEASON } from '../ui/profile';
+import { leaderboardOn, onStageBoard, onWorldBoard, runPostsSince, stageBoard, stagePostsSince, topScores, weekOf, type Period } from './leaderboard';
 import { applyDiff, diffBoard, type BeatenAlert, type Store } from './beatenDiff';
 
 export type { BeatenAlert } from './beatenDiff';
@@ -15,18 +16,45 @@ export type { BeatenAlert } from './beatenDiff';
  *
  * An alert lasts until you're back where you were (same rank or better); then it's "yanked" (the map pulls the
  * skull flag out once) and, if it was your own new best that did it, the result card cheers a revenge.
+ *
+ * Endless (2.8+) works the same way on the weekly and all-time boards of each speed (keys "e:med:all",
+ * "e:med:w2950"), with two differences: only a pass that pushes you down from the top 10 counts (busy boards would
+ * otherwise nag), and the check asks "which runs were posted since I last looked?" of the scores collection. A
+ * week's alerts go when the week does (the boards reset on Monday).
  */
 
 const KEY = 'jellyjar.beaten';
 /** Don't check more often than this (the game opening, coming back to the app). */
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 
-const empty = (): Store => ({ since: null, checked: 0, snaps: {}, alerts: {}, yanked: [], revenge: {} });
+/** Endless: only passes that push you down from this place or better start an alert. */
+export const ENDLESS_TOP = 10;
 
-function load(): Store {
+type EndlessStore = Store & { sinceE: number | null };
+const empty = (): EndlessStore => ({ since: null, checked: 0, snaps: {}, alerts: {}, yanked: [], revenge: {}, sinceE: null });
+
+// ------------------------------------------------------------------------------------------------ Endless keys
+
+export const endlessKey = (speed: SpeedSetting, period: Period, week = weekOf(Date.now())): string => (period === 'all' ? `e:${speed}:all` : `e:${speed}:w${week}`);
+
+/** "e:med:w2950" → its speed and board (null: a Journey stage). */
+export function endlessBoard(key: string): { speed: SpeedSetting; period: Period; week: number } | null {
+  const m = /^e:(low|med|hi):(?:(all)|w(\d+))$/.exec(key);
+  return m ? { speed: m[1] as SpeedSetting, period: m[2] ? 'all' : 'week', week: Number(m[3] ?? 0) } : null;
+}
+
+/** A past week's board (reset since): its snapshot and alert are dropped. */
+const stale = (key: string): boolean => {
+  const b = endlessBoard(key);
+  return !!b && b.period === 'week' && b.week !== weekOf(Date.now());
+};
+
+function load(): EndlessStore {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return v && typeof v === 'object' ? { ...empty(), ...v } : empty();
+    const s: EndlessStore = v && typeof v === 'object' ? { ...empty(), ...v } : empty();
+    for (const m of [s.snaps, s.alerts, s.revenge]) for (const k of Object.keys(m)) if (stale(k)) delete m[k];
+    return s;
   } catch {
     return empty();
   }
@@ -60,6 +88,61 @@ onStageBoard((stage, rows) => {
   applyDiff(s, stage, d);
   save(s);
 });
+
+/** Every Endless board read does the same, top 10 only. */
+onWorldBoard((speed, period, rows, uid) => {
+  me = uid;
+  const key = endlessKey(speed, period);
+  const s = load();
+  const d = diffBoard(s.snaps[key], rows, uid);
+  // not on it: remember that (so it isn't read again just to learn it); being on it later is a fresh start
+  if (!d) s.snaps[key] = { my: 0, rank: 999, above: [], off: true };
+  else applyDiff(s, key, d, Date.now(), ENDLESS_TOP);
+  s.yanked = s.yanked.filter((k) => !endlessBoard(k)); // no map flags for Endless
+  save(s);
+});
+
+/** The speeds you've played Endless at (set once by the game). */
+let endlessSpeeds: () => SpeedSetting[] = () => [];
+export function setEndlessSpeeds(fn: () => SpeedSetting[]): void {
+  endlessSpeeds = fn;
+}
+
+/**
+ * The Endless part of a check: runs posted since last time that beat your best on a board where you're in the top
+ * 10 (or already have an alert) get that board re-read; a board never looked at gets a quiet first snapshot.
+ */
+async function checkEndless(): Promise<void> {
+  const speeds = endlessSpeeds();
+  if (!speeds.length) return;
+  const s0 = load();
+  let newest = s0.sinceE ?? 0;
+  const wk = weekOf(Date.now());
+  const boards = new Map<string, [SpeedSetting, Period]>();
+  const need = (sp: SpeedSetting, p: Period) => boards.set(endlessKey(sp, p), [sp, p]);
+  if (s0.sinceE !== null) {
+    const { posts, me: uid } = await runPostsSince(s0.sinceE);
+    me = uid;
+    for (const p of posts) {
+      newest = Math.max(newest, p.at);
+      if (p.uid === uid || p.season !== SEASON) continue;
+      for (const period of ['all', 'week'] as const) {
+        if (period === 'week' && p.week !== wk) continue;
+        const k = endlessKey(p.speed, period);
+        const sn = s0.snaps[k];
+        if (sn && !sn.off && (sn.rank <= ENDLESS_TOP || s0.alerts[k]) && p.score > sn.my) need(p.speed, period);
+      }
+    }
+  }
+  for (const sp of speeds) for (const p of ['all', 'week'] as const) if (!s0.snaps[endlessKey(sp, p)]) need(sp, p);
+  for (const [sp, p] of boards.values()) {
+    const rows = await topScores(sp, p); // the hook above does the diff
+    for (const r of rows) newest = Math.max(newest, r.at);
+  }
+  const s = load();
+  s.sinceE = Math.max(newest, s.sinceE ?? 0);
+  save(s);
+}
 
 /** Where your bests come from (set once by the game). */
 export function setBests(fn: () => Record<string, number>): void {
@@ -110,6 +193,11 @@ export function checkBeaten(force = false): Promise<boolean> {
     } catch {
       /* offline: try again next time */
     }
+    try {
+      await checkEndless();
+    } catch {
+      /* offline: try again next time */
+    }
     return unseen().length > 0;
   })().finally(() => (checking = null));
   return checking;
@@ -125,8 +213,18 @@ export function beatenAlerts(): BeatenAlert[] {
     .sort((a, b) => b.at - a.at);
 }
 
-/** Alerts not shown on the card yet. */
-export const unseen = (): BeatenAlert[] => beatenAlerts().filter((a) => !a.seen);
+/** Every Endless board you've been pushed down on (top 10), newest first. */
+export function endlessAlerts(): BeatenAlert[] {
+  return Object.values(load().alerts)
+    .filter((a) => endlessBoard(a.stage))
+    .sort((a, b) => b.at - a.at);
+}
+
+/** The alert on one Endless board (this week's, or all time), for the Scores screen. */
+export const endlessAlertFor = (speed: SpeedSetting, period: Period): BeatenAlert | null => load().alerts[endlessKey(speed, period)] ?? null;
+
+/** Alerts not shown on the card yet: Journey first, then Endless. */
+export const unseen = (): BeatenAlert[] => [...beatenAlerts(), ...endlessAlerts()].filter((a) => !a.seen);
 
 export function markSeen(): void {
   const s = load();

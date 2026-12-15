@@ -31,6 +31,9 @@ export interface WorldRow {
   start: number;
   /** This device's own score (same anonymous player). */
   mine: boolean;
+  /** The player (anonymous id) and when it was posted (ms), for the beaten-score alerts (2.8+). */
+  uid: string;
+  at: number;
 }
 
 const BOARD_SIZE = 50;
@@ -199,10 +202,48 @@ export async function topScores(speed: SpeedSetting, period: Period): Promise<Wo
   const where = [fs.where('speed', '==', speed), fs.where('season', '==', SEASON)];
   if (period === 'week') where.push(fs.where('week', '==', weekOf(Date.now())));
   const snap = await fs.getDocs(fs.query(fs.collection(db, 'scores'), ...where, fs.orderBy('score', 'desc'), fs.limit(BOARD_SIZE)));
-  return snap.docs.map((d) => {
+  const rows: WorldRow[] = snap.docs.map((d) => {
     const v = d.data();
-    return { id: d.id, name: String(v.name ?? 'Player'), score: Number(v.score) || 0, level: Number(v.level) || 0, start: Number(v.start) || 0, speed, mine: v.uid === uid };
+    return { id: d.id, name: String(v.name ?? 'Player'), score: Number(v.score) || 0, level: Number(v.level) || 0, start: Number(v.start) || 0, speed, mine: v.uid === uid, uid: String(v.uid ?? ''), at: msOf(v.at) };
   });
+  try {
+    worldBoardHook?.(speed, period, rows, uid);
+  } catch {
+    /* an alert bug never breaks the board */
+  }
+  return rows;
+}
+
+let worldBoardHook: ((speed: SpeedSetting, period: Period, rows: WorldRow[], me: string) => void) | null = null;
+/** Called with every Endless board read (the beaten-score alerts compare it with the last time, 2.8+). */
+export const onWorldBoard = (fn: typeof worldBoardHook): void => void (worldBoardHook = fn);
+
+/** An Endless run as the "posted since" check sees it (2.8+). */
+export interface RunPost {
+  uid: string;
+  speed: SpeedSetting;
+  season: number;
+  week: number;
+  score: number;
+  at: number;
+}
+
+/** Endless runs posted after `since` (server ms), oldest first, up to `pages` × 100. */
+export async function runPostsSince(since: number, pages = 3): Promise<{ posts: RunPost[]; me: string }> {
+  const { fs, db, uid } = await connect();
+  const posts: RunPost[] = [];
+  let after = since;
+  for (let i = 0; i < pages; i++) {
+    const snap = await fs.getDocs(fs.query(fs.collection(db, 'scores'), fs.where('at', '>', fs.Timestamp.fromMillis(after)), fs.orderBy('at', 'asc'), fs.limit(100)));
+    for (const d of snap.docs) {
+      const v = d.data();
+      const sp = v.speed as SpeedSetting;
+      posts.push({ uid: String(v.uid ?? ''), speed: sp, season: Number(v.season) || 1, week: Number(v.week) || 0, score: Number(v.score) || 0, at: msOf(v.at) });
+    }
+    if (snap.docs.length < 100) break;
+    after = posts[posts.length - 1].at;
+  }
+  return { posts, me: uid };
 }
 
 /** Where a posted run landed: its place on this week's and the all-time board (0: not in the top 50). */
