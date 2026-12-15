@@ -27,6 +27,7 @@ export const palette = {
   red76: '#ff9fb3', red65: '#ff6f8f', red62: '#ff5a7c', red60: '#ff4f6d', red56: '#ff2a55', red50: '#e81f4a', red35: '#a3132f',
   rose84: '#ffc0d4', rose62: '#ff5a8a', rose61: '#ff4f9a', rose44: '#c41f6a', rose15: '#4a0f22', rose7: '#2a0a16',
   white: '#ffffff',
+  cream96: '#fff3dc', cream90: '#f6e0b8', cream82: '#d9cbb0',
 } as const;
 
 export type PaletteName = keyof typeof palette;
@@ -45,6 +46,11 @@ export const roles = {
   gold: 'gold86',
   candy: 'night16',
   candyLip: 'night7',
+  // 3.0 jar labels: cream stickers with ink outlines
+  cream: 'cream96',
+  creamDeep: 'cream90',
+  sleep: 'cream82',
+  mint: 'mint90',
 } as const satisfies Record<string, PaletteName>;
 
 /** Every colour as hex, by palette name or role. */
@@ -72,6 +78,15 @@ export const shadow = {
   ledgeText: `0 2px 0 ${mix('black', 30)}`,
   /** the ledge under chunky chips */
   ledgeDark: `0 4px 0 ${mix('black', 25)}`,
+  // 3.0 jar labels: one hard ink shadow for anything pressable, and the die-cut sticker edge
+  /** under buttons, tiles and tabs; pressed, they drop into it */
+  press: '0 5px 0 var(--ink)',
+  /** the small version, for chips and rows */
+  pressSm: '0 3px 0 var(--ink)',
+  /** a card's die-cut edge: a white sticker margin, an ink line, and the sticker's thickness below */
+  sticker: '0 0 0 7px var(--white), 0 0 0 10px var(--ink), 0 13px 0 4px var(--ink)',
+  /** a title tab stuck on top of a card */
+  stickerTab: '0 0 0 5px var(--white), 0 0 0 8px var(--ink)',
 } as const;
 
 /** `pink70` -> `pink-70`, `candyLip` -> `candy-lip`, `ledgeText` -> `ledge-text`. */

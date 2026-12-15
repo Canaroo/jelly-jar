@@ -109,6 +109,9 @@
   --rose-15: #4a0f22;
   --rose-7: #2a0a16;
   --white: #ffffff;
+  --cream-96: #fff3dc;
+  --cream-90: #f6e0b8;
+  --cream-82: #d9cbb0;
   /* roles */
   --bg: var(--night-5);
   --panel: var(--night-9);
@@ -123,6 +126,10 @@
   --gold: var(--gold-86);
   --candy: var(--night-16);
   --candy-lip: var(--night-7);
+  --cream: var(--cream-96);
+  --cream-deep: var(--cream-90);
+  --sleep: var(--cream-82);
+  --mint: var(--mint-90);
   /* radii */
   --r-2: 2px;
   --r-4: 4px;
@@ -142,4 +149,8 @@
   --lift: 0 8px 24px color-mix(in srgb, var(--black) 30%, transparent);
   --ledge-text: 0 2px 0 color-mix(in srgb, var(--black) 30%, transparent);
   --ledge-dark: 0 4px 0 color-mix(in srgb, var(--black) 25%, transparent);
+  --press: 0 5px 0 var(--ink);
+  --press-sm: 0 3px 0 var(--ink);
+  --sticker: 0 0 0 7px var(--white), 0 0 0 10px var(--ink), 0 13px 0 4px var(--ink);
+  --sticker-tab: 0 0 0 5px var(--white), 0 0 0 8px var(--ink);
 }

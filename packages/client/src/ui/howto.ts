@@ -190,7 +190,7 @@ export function bindHowTo(root: HTMLElement, done: HTMLButtonElement, onSkip: ()
     strip.querySelectorAll('.cx-panel').forEach((p, j) => p.classList.toggle('live', j === i));
     back.disabled = i === 0;
     next.disabled = i === n - 1;
-    done.textContent = i === n - 1 ? "Let's play!" : 'Skip';
+    done.textContent = i === n - 1 ? "Let's play!" : 'Back';
     done.classList.toggle('primary', i === n - 1);
   };
   strip.addEventListener('scroll', () => requestAnimationFrame(update), { passive: true });

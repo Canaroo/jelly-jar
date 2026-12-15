@@ -2483,3 +2483,338 @@ body.versus #parbar { display: none; }
 .sb-beaten b { color: var(--white); }
 .sb-beaten .jb-skull { font-size: 24px; animation: awwob 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sb-beaten .jb-skull { animation: none; } }
+
+/* =====================================================================================================
+   3.0 "jar labels": every card is a die-cut sticker. Cream paper, a 3px ink line, a white sticker margin
+   and a hard ink shadow; the title is its own tilted sticker tab on the top edge. Anything you can press
+   has an ink outline and a hard shadow it drops into. Menus and pause slide up from the bottom on phones;
+   result cards stay centred. The jar, the map and the home screen keep their dark night backgrounds.
+   ===================================================================================================== */
+
+/* the overlay scrolls, so a tall card (and its tab) is never clipped */
+.overlay { place-items: initial; overflow-y: auto; overscroll-behavior: contain; padding: 46px 0 34px; }
+.overlay.menu { padding-top: 46px; }
+
+.panel:not(.home-panel) {
+  /* inside a card, the UI's colour roles flip to ink on cream */
+  --text: var(--ink);
+  --muted: color-mix(in srgb, var(--ink) 62%, var(--cream));
+  --line: var(--ink);
+  --panel: var(--cream);
+  --candy: var(--white);
+  --candy-lip: var(--ink);
+  position: relative;
+  width: min(380px, calc(100vw - 40px));
+  margin: auto;
+  max-height: none;
+  overflow: visible;
+  padding: 32px 18px 20px;
+  background: var(--cream);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-22);
+  box-shadow: var(--sticker);
+}
+.panel:not(.home-panel) p { color: var(--muted); }
+.panel:not(.home-panel) p b { color: var(--ink); }
+
+/* the title tab */
+.panel .tab {
+  display: table;
+  max-width: calc(100% - 24px);
+  margin: -62px auto 18px;
+  padding: 10px 22px 8px;
+  background: var(--pink);
+  color: var(--white);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-14);
+  box-shadow: var(--sticker-tab);
+  rotate: -3deg;
+  font: 700 26px/1 var(--display);
+  letter-spacing: 0;
+  text-shadow: 0 2px 0 var(--ink);
+}
+.panel .tab.win { background: var(--yellow); color: var(--ink); text-shadow: none; font: 400 25px/1.05 'Permanent Marker', cursive; rotate: 2deg; }
+.panel .tab.loss { background: var(--blue); }
+.panel:has(.switches) .tab { background: var(--blue); }
+.panel:has(#board-pane) .tab, .panel:has(.scores) .tab { background: var(--yellow); color: var(--ink); text-shadow: none; }
+.panel:has(.comic) .tab { background: var(--mint); color: var(--ink); text-shadow: none; }
+.panel:has(.points) .tab { background: var(--gold); color: var(--ink); text-shadow: none; }
+
+/* bottom sheets: menus and pause sit low, near the thumb, and slide up */
+@media (max-width: 600px) {
+  .overlay.sheet { padding-bottom: calc(env(safe-area-inset-bottom) + 30px); }
+  .overlay.sheet .panel:not(.home-panel) { margin: auto auto 0; animation: sheet-up 340ms cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+}
+@keyframes sheet-up { from { transform: translateY(70%); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .overlay.sheet .panel:not(.home-panel) { animation: none; } }
+
+/* the drawn pictures carry their own colours */
+svg.ic, svg.jic, svg.jsw { fill: none; stroke: none; overflow: visible; flex: none; }
+svg.ic { width: 26px; height: 26px; }
+
+/* ---- buttons: white or jelly-coloured, ink outline, a hard shadow they press into ---- */
+.panel:not(.home-panel) .btn, .aw-card .btn {
+  height: 54px;
+  margin: 12px 0 5px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%;
+  background: var(--white);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--r-14);
+  box-shadow: var(--press);
+  font: 700 18px/1 var(--display);
+  text-shadow: none;
+}
+.panel:not(.home-panel) .btn::after, .aw-card .btn::after { display: none; }
+.panel:not(.home-panel) .btn:active, .aw-card .btn:active { transform: translateY(5px); box-shadow: none; transition-duration: 60ms; }
+.panel:not(.home-panel) .btn.primary, .panel:not(.home-panel) .btn.next, .aw-card .btn.primary {
+  background: var(--red); color: var(--white); text-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.panel:not(.home-panel) .btn.next { background: var(--blue); }
+.panel:not(.home-panel) .btn.primary::after, .panel:not(.home-panel) .btn.next::after, .aw-card .btn.primary::after {
+  display: block; left: 12px; right: 12px; top: 5px; height: 8px; background: color-mix(in srgb, var(--white) 35%, transparent);
+}
+.panel:not(.home-panel) .btn.big { height: auto; padding: 12px 16px; flex-direction: column; gap: 3px; border-radius: var(--r-14); box-shadow: var(--press); }
+.panel:not(.home-panel) .btn.big .b-main { font: 700 24px/1 var(--display); }
+.panel:not(.home-panel) .btn.big .b-sub { font: 600 13px/1 var(--display); opacity: 0.95; }
+.panel:not(.home-panel) .btn.danger { background: var(--red-76); color: var(--ink); }
+.panel:not(.home-panel) .btn svg.ic { width: 24px; height: 24px; }
+.panel:not(.home-panel) .row2 { gap: 10px; margin-top: 0; }
+.panel:not(.home-panel) .row2 .btn { margin-top: 12px; }
+.panel:not(.home-panel) .row2 + .btn { margin-top: 12px; }
+
+/* ---- jelly switches: asleep (off) or awake and bouncing (on) ---- */
+svg.jsw { width: 40px; height: 36px; }
+.jsw .jsw-off, .tg:not(.on) .jsw-on, .switch-row:not(.on) .jsw-on { display: none; }
+.tg:not(.on) .jsw-off, .switch-row:not(.on) .jsw-off { display: inline; }
+.tg.flip .jsw, .switch-row.flip .jsw { animation: chip-flip 420ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+.jsw .jsw-on { animation: jsw-bob 1.4s ease-in-out infinite; transform-origin: 0 16px; }
+@keyframes jsw-bob { 0%, 100% { transform: scale(1, 1); } 50% { transform: translateY(-1.5px) scale(0.97, 1.04); } }
+@media (prefers-reduced-motion: reduce) { .jsw .jsw-on { animation: none; } }
+
+.panel .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 4px; }
+.panel .tg {
+  display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 5px 6px 5px 7px;
+  background: var(--white); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-14);
+  font: 600 14px/1.05 var(--display); text-align: left; cursor: pointer;
+}
+.panel .tg .tg-name { flex: 1; min-width: 0; }
+.panel .tg svg.ic { width: 24px; height: 24px; }
+.panel .tg:not(.on) { background: var(--cream-deep); color: color-mix(in srgb, var(--ink) 72%, transparent); border-color: color-mix(in srgb, var(--ink) 70%, transparent); }
+.panel .tg:active { transform: scale(0.96); }
+
+.panel .switches { gap: 0; margin: 0 0 4px; }
+.panel .switch-row {
+  display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 8px 2px;
+  border-bottom: 2px dashed color-mix(in srgb, var(--ink) 18%, transparent); color: var(--ink);
+}
+.panel .switch-row:last-child { border-bottom: 0; }
+.panel .switch-row b { font: 600 16px/1.1 var(--display); }
+.panel .switch-row small { font: 500 13px/1.2 var(--display); color: var(--muted); }
+.panel .switch-row:not(.on) svg.ic { opacity: 0.55; }
+
+/* ---- the stage, as a badge and a name ---- */
+.stage-id { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; text-align: left; }
+.sid-no { font: 700 28px/1 var(--display); background: var(--mint); border: 3px solid var(--ink); border-radius: var(--r-8); padding: 6px 10px 4px; box-shadow: var(--press-sm); }
+.sid-text b { display: block; font: 700 21px/1.05 var(--display); }
+.sid-text small { display: block; font: 500 14px/1.2 var(--display); color: var(--muted); }
+
+/* ---- sticker tabs (Scores) and picks (Get ready): the chosen one is pressed in ---- */
+.panel .seg { gap: 8px; }
+.panel .seg button {
+  height: 46px; background: var(--white); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-14);
+  box-shadow: var(--press-sm); font: 700 15px/1 var(--display); margin-bottom: 3px;
+}
+.panel .seg button::after { display: none; }
+.panel .seg button.on { background: var(--yellow); color: var(--ink); box-shadow: none; transform: translateY(3px); }
+.panel .seg.tabs { margin-bottom: 12px; }
+.board-filters { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-bottom: 10px; }
+.board-filters .seg { grid-template-columns: repeat(2, 1fr); gap: 5px; }
+.board-filters .board-speed { grid-template-columns: repeat(3, 1fr); }
+.board-filters .seg button { height: 52px; padding: 0 2px; font-size: 13px; line-height: 1.05; }
+.board-speed button { display: grid; place-items: center; gap: 0; padding: 3px 0 2px !important; }
+.board-speed svg.jic { width: 30px; height: 28px; }
+.board-speed small { font: 600 11px/1 var(--display); }
+
+.panel .setup h3 { font: 700 14px/1 var(--display); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink); text-align: left; margin: 4px 0 8px; }
+.panel .setup h3 .hint { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--muted); }
+.panel .pick {
+  background: var(--white); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-14); box-shadow: var(--press);
+  padding: 8px 4px; margin-bottom: 5px;
+}
+.panel .pick::after { display: none; }
+.panel .pick .pk-ico { display: grid; place-items: center; height: 46px; }
+.panel .pick .pk-ico svg { width: 50px; height: 44px; }
+.panel .pick .pk-ico svg.ic { width: 38px; height: 38px; }
+.panel .pick small { color: var(--muted); font: 500 12px/1.1 var(--display); }
+.panel .pick.on { background: var(--yellow); border-color: var(--ink); box-shadow: none; transform: translateY(5px); }
+.panel .pick.on small { color: var(--ink); }
+.panel .pick:active { transform: translateY(5px); box-shadow: none; }
+
+/* ---- fields, notes, lists ---- */
+.panel:not(.home-panel) input.text { background: var(--white); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-14); }
+.panel:not(.home-panel) input.text:focus { outline: 3px solid var(--blue); outline-offset: 2px; box-shadow: none; }
+.panel:not(.home-panel) .field label { color: var(--ink); }
+.panel .note { font: 500 14px/1.3 var(--display); color: var(--muted); }
+.panel .scores li { border-bottom: 2px dashed color-mix(in srgb, var(--ink) 15%, transparent); }
+.panel .scores li.me { background: color-mix(in srgb, var(--yellow) 35%, transparent); border-radius: var(--r-8); }
+.panel .scores .who small { display: flex; gap: 6px; flex-wrap: wrap; font: 500 12px/1.2 var(--display); }
+.panel .scores .who small span + span::before { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 6px 2px 0; border-radius: var(--r-round); background: currentColor; opacity: 0.5; }
+.panel .scores li:first-child .rk { color: var(--red); }
+.panel .icon-btn { color: var(--ink); }
+.panel .icon-btn svg.ic { width: 24px; height: 24px; }
+.panel .note svg.ic { width: 18px; height: 18px; vertical-align: -4px; }
+.sb-beaten, .jbeaten { display: flex; align-items: center; gap: 10px; text-align: left; }
+.sb-beaten svg.jb-skull, .jbeaten svg.jb-skull { width: 40px; height: 40px; flex: none; animation: none; }
+
+/* ---- result cards ---- */
+.panel .result-score small { color: var(--muted); font: 600 13px/1 var(--display); text-transform: uppercase; letter-spacing: 0.08em; }
+.panel .result-score b { color: var(--ink); font: 700 50px/1.05 var(--display); }
+.panel .rstar { font-size: 0; -webkit-text-stroke: 0; }
+.panel .rstar svg { width: 58px; height: 58px; overflow: visible; }
+.panel .rstar:nth-child(2) svg { width: 70px; height: 70px; }
+.panel .rstar path { fill: var(--cream-deep); stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.panel .rstar.on path { fill: var(--gold); }
+.panel .rstar.on.new { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gold) 80%, transparent)); }
+.panel .rtally { border-top: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent); padding-top: 8px; margin-top: 10px; }
+.panel .trow { color: var(--ink); font: 500 16px/1.25 var(--display); }
+.panel .trow b, .panel .trow.par b, .panel .trow.clean b { color: var(--ink); font-weight: 700; }
+.panel .trow.over b { color: var(--red); }
+.panel .trow span small { color: var(--muted); font: 500 12px/1.2 var(--display); }
+.panel .trow span small i { color: var(--ink); }
+.panel .next-up { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.ic-stars { display: inline-flex; gap: 1px; vertical-align: -4px; }
+.ic-stars svg.ic { width: 18px; height: 18px; }
+.panel .rrank { background: var(--white); border: 3px solid var(--ink); border-radius: var(--r-14); color: var(--ink); }
+.panel .rrank .rr-k { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.panel .rrank svg.ic { width: 20px; height: 20px; }
+.panel .rr-wait { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--muted); }
+.panel .rr-head b { color: var(--red); }
+.panel .rr-head b.crown { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); }
+.panel .rr-row, .panel .rr-solo { color: var(--ink); }
+.panel .rr-row small, .panel .rr-of { color: var(--muted); }
+.rr-revenge { display: flex; align-items: center; justify-content: center; gap: 8px; }
+svg.rr-bj { width: 34px; height: 34px; }
+.panel .world-note { color: var(--ink); }
+
+/* ---- How points work ---- */
+.panel .points .pt-row { background: var(--white); border: 2.5px solid var(--ink); color: var(--ink); }
+.panel .points .pt-ic { background: none; border: 0; box-shadow: none; }
+.panel .points .pt-ic svg.ic { width: 28px; height: 28px; }
+.panel .points .pt-what { color: var(--ink); }
+.panel .points .pt-worth { color: var(--ink); }
+.panel .points .pt-note { color: var(--muted); }
+
+/* ---- home: the glossy buttons join the family (ink outline, hard shadow) ---- */
+.home-panel .btn.big, .home-panel .btn.big2 { border: 3px solid var(--ink); box-shadow: var(--spec), 0 6px 0 var(--ink); }
+.home-panel .btn.big:active, .home-panel .btn.big2:active { transform: translateY(5px); box-shadow: var(--spec), 0 1px 0 var(--ink); }
+.home-panel .iconbar button { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--press-sm); backdrop-filter: none; }
+.home-panel .iconbar button:nth-child(n) { border-color: var(--ink); }
+.home-panel .iconbar button:nth-child(n) svg { color: var(--ink); stroke-width: 2.4; }
+.home-panel .iconbar button:active { transform: translateY(3px); box-shadow: none; }
+.home-panel .me-chip { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--press-sm); }
+.home-panel .me-chip .pbest { color: var(--red); border-left-color: color-mix(in srgb, var(--ink) 25%, transparent); }
+.b-stars { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 1px 8px 1px 4px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 25%, transparent); }
+svg.b-star { width: 15px; height: 15px; }
+.aw-badge svg.aw-bj { width: 20px; height: 20px; vertical-align: -5px; margin-right: 2px; }
+.panel .rr-row .rr-name, .panel .rr-row i { color: var(--ink); }
+.panel .rr-row em { color: var(--gold-70); font-size: 13px; }
+.panel .rr-row .rr-arrow { font-size: 12px; }
+.panel .rr-row.up .rr-arrow, .panel .rr-row.up small { color: var(--red); }
+.panel .rr-row.down .rr-arrow { color: var(--blue); }
+.panel .rr-row small, .panel .rr-k, .panel .rr-of, .panel .rr-solo, .panel .rr-wait { font-size: 13px; }
+.panel .rr-solo.top { color: var(--ink); font-weight: 700; }
+
+/* How to play on cream: ink captions and arrows */
+.panel .cx-panel figcaption { color: var(--ink); }
+.panel .cx-arrow { background: var(--white); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--press-sm); }
+.panel .cx-dot { background: color-mix(in srgb, var(--ink) 25%, transparent); }
+.panel .cx-dot.on { background: var(--yellow); box-shadow: inset 0 0 0 2px var(--ink); }
+.panel .cx-frame { border-color: var(--ink); box-shadow: 5px 6px 0 var(--ink); }
+.panel .pt-head { color: var(--ink); }
+.panel .room-code span { background: var(--white); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--press-sm); }
+.panel .room-code .copied, .panel .nearby-room b { color: var(--red); }
+.panel .nearby-room { background: var(--white); color: var(--ink); border: 3px solid var(--ink); }
+.panel .stepper .step { background: var(--white); color: var(--ink); border: 3px solid var(--ink); box-shadow: var(--press-sm); }
+.panel input[type='range'] { accent-color: var(--red); }
+.panel .vs-error { color: var(--red); }
+
+/* ---- the Journey stage sheet: a cream sticker sheet over the map ---- */
+#journey .jsheet { padding: 0 12px calc(env(safe-area-inset-bottom) + 24px); box-sizing: border-box; }
+#journey .jcard {
+  --muted: color-mix(in srgb, var(--ink) 62%, var(--cream));
+  background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-22);
+  box-shadow: var(--sticker); padding: 0 18px 18px; max-height: calc(88% - 30px); overflow: visible auto;
+  animation: sheet-up 340ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+#journey .jgrab { background: color-mix(in srgb, var(--ink) 22%, transparent); }
+#journey .jflag { margin: 0 -18px 16px; border-radius: var(--r-18) var(--r-18) 0 0; border-bottom: 3px solid var(--ink); color: var(--white); }
+#journey .jbadge { border-radius: var(--r-8); box-shadow: var(--press-sm); }
+#journey .jsub { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; color: var(--ink); }
+#journey .jsub span { font: 600 12px/1 var(--display); padding: 4px 8px; border-radius: var(--r-pill); background: var(--cream-deep); }
+#journey .jtwist { background: var(--white); color: var(--ink); border: 2px dashed var(--ink); }
+#journey .jtgt div { background: var(--white); border: 3px solid var(--ink); color: var(--ink); }
+#journey .jtgt div.got { background: color-mix(in srgb, var(--gold) 45%, var(--white)); border-color: var(--ink); }
+#journey .jbest { color: var(--ink); }
+#journey .jbar { background: var(--white); }
+#journey .jboard h3 { color: var(--ink); text-transform: uppercase; letter-spacing: 0.06em; font-size: 13px; }
+#journey .jrows { background: var(--white); border: 3px solid var(--ink); }
+#journey .jrows li:nth-child(odd) { background: color-mix(in srgb, var(--cream-deep) 50%, var(--white)); }
+#journey .jrows li.mine { background: color-mix(in srgb, var(--yellow) 40%, var(--white)); color: var(--ink); }
+#journey .jrows li b, #journey .jrows li.jwait { color: var(--muted); }
+#journey .jrows li em { color: var(--gold-70); }
+#journey .jcard .jplay { margin-bottom: 4px; }
+#journey .jbeaten { background: var(--white); border: 3px solid var(--ink); color: var(--ink); }
+#journey .jbeaten b { color: var(--red); }
+#journey .jpts { background: var(--white); border: 3px solid var(--ink); color: var(--ink); }
+#journey .jpts summary b { color: var(--red); }
+
+/* ---- the stage card at the start of a level: a little sticker ---- */
+#stagecard {
+  background: var(--cream); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 0 0 5px var(--white), 0 0 0 8px var(--ink), 0 10px 0 3px var(--ink);
+}
+#stagecard .lv { color: var(--ink); opacity: 0.7; }
+#stagecard .num { color: var(--ink); text-shadow: 0 3px 0 color-mix(in srgb, var(--accent, var(--blue-82)) 80%, transparent); }
+#stagecard .name { color: var(--ink); }
+#stagecard .meta span { background: var(--cream-deep); color: var(--ink); }
+#stagecard .meta .lap { background: var(--accent, var(--blue-82)); border: 2px solid var(--ink); }
+#stagecard .pts { background: var(--white); color: var(--ink); border: 2px solid var(--ink); font-size: 13px; }
+#stagecard .pts u { color: var(--red); }
+#stagecard .pts em { font-style: normal; margin-left: 6px; color: color-mix(in srgb, var(--ink) 70%, transparent); }
+#stagecard .pts b { background: var(--yellow); color: var(--ink); }
+
+/* ---- While you were away: a cream sticker card, the eyepatch Jelly on top ---- */
+#away .aw-card { background: var(--cream); color: var(--ink); border: 3px solid var(--ink); outline: 0; box-shadow: var(--sticker); border-radius: var(--r-22); }
+#away .aw-skull { background: none; border: 0; width: 64px; height: 64px; margin-left: -32px; top: -40px; }
+#away .aw-skull svg.aw-pj { width: 64px; height: 64px; }
+#away .aw-title { color: var(--ink); text-shadow: none; }
+#away .aw-sub, #away .aw-more, #away .aw-rank, #away .aw-extra, #away .aw-vs, #away .aw-sec, #away .aw-score { color: color-mix(in srgb, var(--ink) 62%, var(--cream)); }
+#away .aw-list li { background: var(--white); border: 3px solid var(--ink); }
+#away .aw-what { color: var(--ink); }
+#away .aw-what b { color: var(--red); }
+#away .aw-them b { color: var(--red); }
+#away .aw-you b { color: var(--ink); }
+#away .aw-what svg.aw-crown { width: 20px; height: 20px; vertical-align: -4px; margin-right: 3px; }
+#away .aw-id.aw-e { background: var(--white); display: inline-flex; align-items: center; gap: 3px; }
+#away svg.aw-sj { width: 22px; height: 20px; }
+#away .aw-go { margin: 0; height: 44px; font-size: 15px; }
+#away .aw-later { width: auto; min-width: 50%; margin: 14px auto 5px; }
+.sb-beaten { background: var(--white); border: 3px solid var(--ink); color: var(--ink); }
+.sb-beaten b { color: var(--red); }
+
+/* the first-time cards (Sugar Rush, Toons of Interest) */
+.panel .tab.rush-title { background: var(--pink); font: 400 28px/1.05 'Permanent Marker', cursive; }
+.panel .tab.toon-title { background: var(--plum-80); color: var(--ink); text-shadow: none; }
+.panel .rush-lead { color: var(--ink); }
+.panel .ri-row.hot { background: var(--white); outline: 0; border: 3px solid var(--ink); }
+.panel .ri-j { box-shadow: inset 0 -4px 0 color-mix(in srgb, var(--black) 15%, transparent), 0 0 0 2px var(--ink); }
+.panel .ri-row.hot .ri-pop, .panel .ri-pop { color: var(--red); font-size: 15px; }
+.panel .lineup-cap b { color: var(--ink); }
+/* home: on the dark backdrop the buttons get the cards' die-cut edge, so they read as stickers too */
+.home-panel .btn.big, .home-panel .btn.big2 { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 30%, transparent), 0 0 0 4px var(--white), 0 8px 0 4px var(--ink); margin-bottom: 4px; }
+.home-panel .btn.big:active, .home-panel .btn.big2:active { transform: translateY(4px); box-shadow: 0 0 0 4px var(--white), 0 4px 0 4px var(--ink); }
+.home-panel .iconbar button, .home-panel .me-chip { box-shadow: 0 0 0 3px var(--white), 0 6px 0 3px var(--ink); }
+.home-panel .home-actions { gap: 18px; }
+#journey .jpts summary span { color: var(--ink); }
