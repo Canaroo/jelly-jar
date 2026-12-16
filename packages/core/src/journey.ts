@@ -32,11 +32,11 @@ export const TWISTS: Record<TwistKind, Twist> = {
   solid: { kind: 'solid', name: 'Solid Drops', text: 'Every Drop is one flavor, both halves.' },
   tall: { kind: 'tall', name: 'Fizz tower', text: 'The Jellies are stacked higher than usual.' },
   checker: { kind: 'checker', name: 'Checkerboard', text: 'The Jellies sit on a checkerboard.' },
-  faster: { kind: 'faster', name: 'Speed up', text: 'Everything falls one speed faster.' },
+  faster: { kind: 'faster', name: 'Speed up', text: 'Everything falls a little faster.' },
   heart: { kind: 'heart', name: 'Sweetheart', text: 'The Jellies are packed into a big heart.' },
-  solidFast: { kind: 'solidFast', name: 'Solid and speedy', text: 'One-flavor Drops, one speed faster.' },
-  tallFast: { kind: 'tallFast', name: 'Midnight tower', text: 'A tall stack of Jellies, one speed faster.' },
-  finale: { kind: 'finale', name: 'Grand finale', text: 'A tall stack, a full Sugar Rush, and top speed.' },
+  solidFast: { kind: 'solidFast', name: 'Solid and speedy', text: 'One-flavor Drops, falling a little faster.' },
+  tallFast: { kind: 'tallFast', name: 'Midnight tower', text: 'A tall stack of Jellies, falling a little faster.' },
+  finale: { kind: 'finale', name: 'Grand finale', text: 'A tall stack, a full Sugar Rush, and the Journey\u2019s fastest Drops.' },
 };
 
 /** The twist of each world's special stage, world by world. */
@@ -46,6 +46,26 @@ const WORLD_TWIST: readonly TwistKind[] = ['rushStart', 'towers', 'solid', 'tall
 const WORLD_SPEED: readonly SpeedSetting[] = ['low', 'low', 'low', 'med', 'med', 'med', 'med', 'hi', 'hi', 'hi'];
 
 const FASTER: Record<SpeedSetting, SpeedSetting> = { low: 'med', med: 'hi', hi: 'hi' };
+
+/*
+ * The Journey's pace (3.6+). Before, each world took its speed setting's gravity times the Endless level factor,
+ * so it doubled from 3-3 to 4-1 (Slow to Medium) and reached 4× by World 8, and the speed-ups within a stage ran
+ * on to 20–30 rows a second: past what people can play. Now the starting gravity climbs evenly, stage by stage,
+ * from 1-1's to about what 6-2 started at before, the "faster" twists add a fifth, and a stage's own speed-ups
+ * stop at SPEEDUP_MAX. The hover before a new Drop falls shortens evenly too, to what 6-2 had. The speed setting
+ * still sets the score multiplier, so the bot-set star targets hold.
+ */
+export const JOURNEY_PACE_FIRST = 1.65;
+export const JOURNEY_PACE_LAST = 4.67;
+export const JOURNEY_PACE_FASTER = 1.2;
+const HOVER_FIRST = 40;
+const HOVER_LAST = 24;
+
+export function journeyPace(index: number, fast: boolean): { rows: number; hover: number } {
+  const k = index / (JOURNEY_STAGES - 1);
+  const rows = JOURNEY_PACE_FIRST * (JOURNEY_PACE_LAST / JOURNEY_PACE_FIRST) ** k * (fast ? JOURNEY_PACE_FASTER : 1);
+  return { rows: Math.round(rows * 100) / 100, hover: Math.round(HOVER_FIRST + (HOVER_LAST - HOVER_FIRST) * k) };
+}
 
 export interface JourneyStage {
   /** 0–29. */
@@ -67,6 +87,8 @@ export interface JourneyStage {
   par: number;
   /** Score targets for ★★ and ★★★ (clearing it is ★). */
   targets: readonly [number, number];
+  /** Starting gravity and spawn hover (3.6+, see journeyPace). */
+  pace: { rows: number; hover: number };
 }
 
 export function journeyStage(index: number): JourneyStage {
@@ -97,6 +119,7 @@ export function journeyStage(index: number): JourneyStage {
     toon,
     par: tune.par,
     targets: [tune.two, tune.three],
+    pace: journeyPace(i, !!fast),
   };
 }
 
@@ -167,6 +190,7 @@ export function journeyOptions(s: JourneyStage): GameOptions {
     finale: true,
     mercy: true,
     par: s.par,
+    pace: s.pace,
     ...(shaped ? { board: generateLevel(s.level, s.seed, shape) } : {}),
     ...(k === 'solid' || k === 'solidFast' ? { scripted: solidDrops(s.seed) } : {}),
   };

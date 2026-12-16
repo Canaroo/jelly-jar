@@ -4,8 +4,10 @@ const TAP_MAX_MOVE = 12; // px of finger wobble still counted as a tap
 const TAP_MAX_MS = 320;
 /** "Hold to drop faster" (a setting): a finger held this still for this long speeds the Drop down. */
 const HOLD_MS = 380;
-/** The Drop moves a column once the finger is this far (in columns) past halfway: no flicker at edges. */
-const HYSTERESIS = 0.2;
+/** The Drop moves a column once the finger is this far (in columns) past halfway: no flicker at edges (0.2 before 3.6). */
+const HYSTERESIS = 0.1;
+/** A swipe that lifts between Drops still aims the next one, if it spawns within this long (3.6+). */
+const LIFT_AIM_MS = 700;
 /*
  * Flick down to drop (2.6+). Judged only as the finger lifts, from its last FLICK_WINDOW_MS, and it must pass
  * every test, so a fast sideways swipe that sags a little at its end can't slam the Drop:
@@ -51,6 +53,13 @@ interface Track {
   slid: boolean;
   /** Recent finger points (for the flick's speed and angle at lift-off). */
   trail: { x: number; y: number; t: number }[];
+  /**
+   * 3.6+: for a stroke that started between Drops, where it touched down. Travel from here carries onto the
+   * next Drop, so a swipe made while it's on its way still aims it.
+   */
+  gapX: number | null;
+  /** 3.6+: the finger has lifted; the next tick still applies where it lifted, then lets go (time of the lift). */
+  lifted: number | null;
 }
 
 /** When the finger really was there: the event's own time, so a busy frame can't make a flick look slower or faster. */
@@ -95,7 +104,7 @@ export class Touch {
 
   /** Soft drop this frame: only from a still, held finger with the setting on. */
   get soft(): boolean {
-    return !!this.t && this.enabled && this.t.holding;
+    return !!this.t && this.t.lifted === null && this.enabled && this.t.holding;
   }
 
   constructor(
@@ -121,7 +130,7 @@ export class Touch {
 
   /** A finger is holding the Drop. Drives the grab reticle (shown from the moment of touch). */
   get grabbing(): boolean {
-    return !!this.t && this.enabled;
+    return !!this.t && this.t.lifted === null && this.enabled;
   }
 
   /**
@@ -142,18 +151,24 @@ export class Touch {
         t.noHold = true;
         t.holding = false;
       }
+      // a stroke that started between Drops aims the next one from where it touched down; a finger held over
+      // from the last Drop grips the next one where it is (its leftover slide shouldn't shove it)
+      if (t.drop === -1) t.gapX = t.x0;
       t.anchorX = null; // between Drops: grip the next one where it spawns
       t.anchorY = null;
+      // a lifted finger aims the next Drop only if it slid, and only for a moment
+      if (t.lifted !== null && (!t.slid || performance.now() - t.lifted > LIFT_AIM_MS)) this.t = null;
       return out;
     }
-    // a new Drop appeared: grip it where it is
+    // a new Drop appeared: grip it where it is, plus any travel since the last one went (aiming early)
     if (t.anchorX === null || dropNo !== t.drop) {
       // a finger still down from the last Drop doesn't rush the new one
       if (t.anchorX !== null) {
         t.noHold = true;
         t.holding = false;
       }
-      t.anchorX = t.x;
+      t.anchorX = t.gapX ?? (t.drop === -1 ? t.x0 : t.x); // a first grip counts from touch-down
+      t.gapX = null;
       t.holdFrom = performance.now();
       t.anchorCol = active.x;
       t.col = active.x;
@@ -184,6 +199,11 @@ export class Touch {
     if (col !== active.x) t.moved = t.slid = true;
     const diff = col - active.x;
     for (let i = 0; i < Math.abs(diff); i++) out.push(diff > 0 ? 'right' : 'left');
+    // a lifted finger: its last position is applied above; now let go
+    if (t.lifted !== null) {
+      this.t = null;
+      return out;
+    }
 
     // free grip: rows follow the finger too (a row is as tall as a column is wide; up the screen is up)
     if (!frozen) {
@@ -212,6 +232,7 @@ export class Touch {
   }
 
   private down(e: PointerEvent): void {
+    if (this.t?.lifted != null) this.t = null; // a new touch replaces a lifted swipe still waiting to aim
     if (!this.enabled || this.t || (e.target as HTMLElement).closest('button')) return;
     try {
       this.el.setPointerCapture(e.pointerId);
@@ -238,12 +259,14 @@ export class Touch {
       holdFrom: 0,
       slid: false,
       trail: [{ x: e.clientX, y: e.clientY, t: stamp(e) }],
+      gapX: null,
+      lifted: null,
     };
   }
 
   private move(e: PointerEvent): void {
     const t = this.t;
-    if (!t || e.pointerId !== t.id) return;
+    if (!t || e.pointerId !== t.id || t.lifted !== null) return;
     t.x = e.clientX;
     t.y = e.clientY; // only used while a Drop is frozen (free grip)
     const now = stamp(e);
@@ -258,11 +281,19 @@ export class Touch {
 
   private up(e: PointerEvent): void {
     const t = this.t;
-    if (!t || e.pointerId !== t.id) return;
+    if (!t || e.pointerId !== t.id || t.lifted !== null) return;
     if (!t.moved && performance.now() - t.t0 < TAP_MAX_MS) this.pending.push('cw');
     else if (this.isFlick(t, e)) {
       this.pending.push('hard');
       this.onFlick?.();
+    } else if (t.moved) {
+      // 3.6+: a fast swipe can lift before the next frame reads it: keep the track one more tick so the Drop
+      // ends up where the finger let go (or, between Drops, so it aims the next one)
+      t.x = e.clientX;
+      t.y = e.clientY;
+      t.holding = false;
+      t.lifted = performance.now();
+      return;
     }
     this.t = null;
   }

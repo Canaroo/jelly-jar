@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  JOURNEY,
+  JOURNEY_PACE_FASTER,
+  journeyOptions,
+  journeyPace,
+  SPEEDUP_FACTOR,
+  SPEEDUP_MAX,
   Board,
   Game,
   LOCK_DELAY_FRAMES,
@@ -199,6 +205,36 @@ describe('locking', () => {
   });
 });
 
+describe('speed-up cap (3.6+)', () => {
+  it('stops the speed-ups within a level at SPEEDUP_MAX times the start', () => {
+    const g = new Game({ level: 9, speed: 'med', seed: 1 });
+    const start = g.rowsPerSec;
+    g.speedStep = 3;
+    expect(g.rowsPerSec).toBeCloseTo(start * SPEEDUP_FACTOR ** 3);
+    g.speedStep = 50;
+    expect(g.rowsPerSec).toBeCloseTo(start * SPEEDUP_MAX);
+  });
+});
+
+describe('Journey pace (3.6+)', () => {
+  const start = (i: number) => new Game(journeyOptions(JOURNEY[i])).rowsPerSec;
+  it('climbs evenly, with no jump between worlds, and ends near the old 6-2', () => {
+    for (let i = 1; i < JOURNEY.length; i++) {
+      const plain = (k: number) => start(k) / (JOURNEY[k].twist && JOURNEY[k].pace.rows > journeyPace(k, false).rows ? JOURNEY_PACE_FASTER : 1);
+      expect(plain(i)).toBeGreaterThanOrEqual(plain(i - 1));
+      expect(plain(i) / plain(i - 1)).toBeLessThan(1.06);
+    }
+    expect(start(0)).toBeCloseTo(SPEEDS.low.base);
+    expect(start(JOURNEY.length - 1)).toBeCloseTo(5.6, 1);
+    expect(JOURNEY.at(-1)!.pace.hover).toBe(24);
+  });
+
+  it('keeps each stage\u2019s score multiplier', () => {
+    expect(JOURNEY.map((s) => s.speed).join(',')).toContain('hi');
+    expect(new Game(journeyOptions(JOURNEY[29])).speed).toBe('hi');
+  });
+});
+
 describe('level speed', () => {
   it('rises gradually with level and is capped', () => {
     const at = (level: number) => new Game({ level, speed: 'med', seed: 1 }).rowsPerSec;
@@ -225,20 +261,20 @@ describe('spawn hover by level', () => {
 });
 
 describe('landing grace by level', () => {
-  it('0.8 s on Level 1, evenly down to 0.6 s by Level 20', () => {
+  it('0.8 s on Level 1, evenly down to 0.77 s by Level 20 (3.6+)', () => {
     expect(lockDelayFrames(0)).toBe(48);
     expect(lockDelayFrames(9)).toBeLessThan(48);
-    expect(lockDelayFrames(9)).toBeGreaterThan(36);
-    expect(lockDelayFrames(19)).toBe(36);
-    expect(lockDelayFrames(60)).toBe(36);
+    expect(lockDelayFrames(9)).toBeGreaterThan(46);
+    expect(lockDelayFrames(19)).toBe(46);
+    expect(lockDelayFrames(60)).toBe(46);
   });
 
-  it('a Level 20 Drop sets after 0.6 s on the floor', () => {
+  it('a Level 20 Drop sets after 0.77 s on the floor', () => {
     const g = new Game({ level: 19, speed: 'low', seed: 1, board: boardWith(), scripted: [{ a: R, b: B }] });
     g.step();
     g.active = { ...g.active!, y: 0 };
     g.hoverTimer = 0;
-    expect(run(g, 35).some((e) => e.type === 'lock')).toBe(false);
+    expect(run(g, 45).some((e) => e.type === 'lock')).toBe(false);
     expect(run(g, 1).some((e) => e.type === 'lock')).toBe(true);
   });
 });

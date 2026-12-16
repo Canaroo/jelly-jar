@@ -9,8 +9,8 @@ export const SPAWN_Y = 15;
 /** Simulation runs at a fixed 60 Hz; every timer below is in frames. */
 export const FPS = 60;
 export const LOCK_DELAY_FRAMES = 48; // 0.8 s of grace after a Drop touches down on Level 1 (300 ms before 1.5, 500 ms in 1.5)
-/** The landing grace tightens with level, to this by Level 20: 0.6 s since 1.45 (0.5 s in 1.40–1.44, no tightening before). */
-export const LOCK_DELAY_MIN_FRAMES = 36;
+/** The landing grace tightens with level, to this by Level 20: 0.77 s since 3.6 (0.6 s in 1.45–3.5, 0.5 s in 1.40–1.44, no tightening before). */
+export const LOCK_DELAY_MIN_FRAMES = 46;
 /** The level (0-based) where the level-scaled timings bottom out: Level 20. */
 export const LATE_LEVEL = 19;
 /** After a hard drop the Drop slams down but waits this long before locking (still movable/turnable); 1.6+. */
@@ -89,6 +89,8 @@ export const DANGER_ROW = 13;
 
 export const PIECES_PER_SPEEDUP = 10; // 8 in 1.40–1.44
 export const SPEEDUP_FACTOR = 1.14; // 1.12 before 1.15
+/** 3.6+: the speed-ups within a level stop at this many times its starting speed (they ran on to the speed's cap before). */
+export const SPEEDUP_MAX = 1.6;
 export const SOFT_DROP_MULT = 10;
 export const MAX_GRAVITY = 60; // rows/sec ceiling for soft drop
 
