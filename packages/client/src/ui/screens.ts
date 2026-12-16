@@ -627,6 +627,13 @@ export interface LevelBonus {
   par?: number;
   drops?: number;
   per?: number;
+  /** 3.5+: this level's Rush ×2 extra and Sugar Crash total (with its pops and Rushes), and a full meter left unused
+   * ('saved' in Endless, where it carries over; 'unused' in Journey). */
+  rushExtra?: number;
+  crashBonus?: number;
+  crashPops?: number;
+  crashes?: number;
+  rushLeft?: 'saved' | 'unused';
 }
 
 /** "Jellies 8,400 · 12 under par +480 · Clean jar +500", under a cleared level's score. */
@@ -647,8 +654,18 @@ const starIcons = (n: number) => `<span class="ic-stars">${icon('star').repeat(n
 /** A result star: drawn, and filled in by CSS when won. */
 const STAR = '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5 L17.3 10 L25 10.6 L19 15.6 L21 23.5 L14 19 L7 23.5 L9 15.6 L3 10.6 L10.7 10Z"/></svg>';
 function tallyRows(score: number, b: LevelBonus | null | undefined): TallyRow[] {
-  if (!b || (!b.speedBonus && !b.cleanBonus && !b.par)) return [];
-  const rows: TallyRow[] = [{ label: 'Popping', value: score - b.speedBonus - b.cleanBonus }];
+  if (!b || (!b.speedBonus && !b.cleanBonus && !b.par && !b.rushExtra && !b.crashBonus)) return [];
+  const rush = b.rushExtra ?? 0;
+  const crash = b.crashBonus ?? 0;
+  const rows: TallyRow[] = [{ label: 'Popping', value: score - b.speedBonus - b.cleanBonus - rush - crash }];
+  // 3.5+: what the Rush and its Crash were worth this level, so players can see whether they timed it well
+  if (rush) rows.push({ label: 'Sugar Rush ×2', value: rush, cls: 'rush' });
+  if (crash) {
+    const pops = `${fmtN(b.crashPops ?? 0)} ${b.crashPops === 1 ? 'pop' : 'pops'}`;
+    rows.push({ label: 'Sugar Crash', value: crash, cls: 'crash', sub: (b.crashes ?? 1) > 1 ? `${b.crashes} Rushes, ${pops}` : pops });
+  }
+  if (!rush && !crash && b.rushLeft)
+    rows.push({ label: 'Sugar Rush', value: 0, cls: 'rush idle', sub: b.rushLeft === 'saved' ? 'Ready, saved for the next level' : 'Ready, not used' });
   if (b.par) {
     // the par sum, spelled out: the number to beat, the Drops used, and what the gap was worth
     const drops = b.drops ?? b.par - b.under;

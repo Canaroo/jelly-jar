@@ -2740,6 +2740,8 @@ svg.jsw { width: 40px; height: 36px; }
 .panel .trow.over b { color: var(--red); }
 .panel .trow span small { color: var(--muted); font: 500 12px/1.2 var(--display); }
 .panel .trow span small i { color: var(--ink); }
+.panel .trow.idle span { color: var(--muted); }
+.panel .trow.idle b { visibility: hidden; }
 .panel .next-up { color: var(--ink); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
 .ic-stars { display: inline-flex; gap: 1px; vertical-align: -4px; }
 .ic-stars svg.ic { width: 18px; height: 18px; }

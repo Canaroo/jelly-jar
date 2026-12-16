@@ -548,6 +548,24 @@ describe('Sugar Crash and Sugar Shake', () => {
     expect(g.rushing).toBe(false);
   });
 
+  it('tallies the level’s Rush ×2 extra and Crash for the result card (3.5+)', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['RR.....y']), scripted: [{ a: R, b: B }], rush: true, rushMeter: 1, par: 10 });
+    g.step();
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    const ev = run(g, 300, ['hard', 'hard']);
+    const crash = Math.round(CRASH_PER_POP2 * 3 ** 2);
+    expect(ev.find((e) => e.type === 'levelBonus')).toMatchObject({ rushExtra: JELLY_POINTS + JELLY_POINTS * 2, crashBonus: crash, crashPops: 3, crashes: 1, rushLeft: false });
+  });
+
+  it('notes a full meter left unused when the level is cleared', () => {
+    const g = new Game({ level: 0, speed: 'low', seed: 1, board: boardWith(['RRR....y']), scripted: [{ a: R, b: B }], rush: true, rushMeter: 1, par: 10 });
+    g.step();
+    const ev = run(g, 400, ['hard']);
+    expect(g.phase).toBe('won');
+    expect(ev.find((e) => e.type === 'levelBonus')).toMatchObject({ rushExtra: 0, crashBonus: 0, crashes: 0, rushLeft: true });
+  });
+
   it('caps the pops that count', () => {
     const g = rushing();
     g.rushPops = CRASH_MAX_POPS + 25;

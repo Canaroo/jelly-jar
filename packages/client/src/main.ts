@@ -1238,7 +1238,12 @@ let bumpSoundAt = -9;
 let lastBonus: (Extract<GameEvent, { type: 'levelBonus' }> & { game: Game }) | null = null;
 const bonusOf = (g: Game) =>
   lastBonus?.game === g
-    ? { speedBonus: lastBonus.speedBonus, cleanBonus: lastBonus.cleanBonus, under: lastBonus.par - lastBonus.drops, par: lastBonus.par, drops: lastBonus.drops, per: PAR_POINTS * SPEEDS[g.speed].scoreMult }
+    ? {
+        speedBonus: lastBonus.speedBonus, cleanBonus: lastBonus.cleanBonus, under: lastBonus.par - lastBonus.drops, par: lastBonus.par, drops: lastBonus.drops, per: PAR_POINTS * SPEEDS[g.speed].scoreMult,
+        rushExtra: lastBonus.rushExtra, crashBonus: lastBonus.crashBonus, crashPops: lastBonus.crashPops, crashes: lastBonus.crashes,
+        // a full meter left unused: Endless carries it to the next level, Journey doesn't
+        rushLeft: lastBonus.rushLeft ? (journeyIdx === null ? ('saved' as const) : ('unused' as const)) : undefined,
+      }
     : null;
 /** The game whose "one Jelly left" sting has played. */
 let lastOneFor: Game | null = null;
