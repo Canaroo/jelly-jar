@@ -125,7 +125,11 @@ export type GameEvent =
   /** Dizzy-Tick's boost: Sugar Rush meter added, or seconds added to a running Rush. */
   | { type: 'tickBoost'; meter: number; seconds: number; recharged: boolean }
   /** Efficiency bonus (2.0+), paid just before `won`: Drops under par, and a clean jar. */
-  | { type: 'levelBonus'; drops: number; par: number; speedBonus: number; clean: boolean; cleanBonus: number; left: number }
+  | {
+      type: 'levelBonus'; drops: number; par: number; speedBonus: number; clean: boolean; cleanBonus: number; left: number;
+      /** 3.5+: this level's Rush ×2 extra, Sugar Crash total, its pops, Rushes ended, and a full meter left unused. */
+      rushExtra: number; crashBonus: number; crashPops: number; crashes: number; rushLeft: boolean;
+    }
   | { type: 'won' }
   | { type: 'lost' };
 
@@ -252,6 +256,12 @@ export class Game {
   rushFrames = 0;
   /** Cells popped during the current Rush, paid out by the Sugar Crash when it ends. */
   rushPops = 0;
+  /** This level's points from Rush and Crash (3.5+, for the result card): what the Rush's ×2 added, the Sugar
+   * Crash bonuses, the pops they paid for, and how many Rushes ended. */
+  rushExtra = 0;
+  crashBonus = 0;
+  crashPops = 0;
+  crashes = 0;
   /** Sugar Shake is part of this game (Endless). */
   readonly shakeEnabled: boolean;
   /** A Shake is waiting to rescue the next overflow. */
@@ -395,6 +405,9 @@ export class Game {
     this.rushPops = 0;
     const bonus = sugarCrashBase(pops) * SPEEDS[this.speed].scoreMult;
     this.score += bonus;
+    this.crashBonus += bonus;
+    this.crashPops += pops;
+    this.crashes++;
     this.emit({ type: 'sugarCrash', pops, bonus });
     if (this.shakeEnabled && !this.shakeHeld && !this.shakeUsed && pops >= SHAKE_MIN_POPS) {
       this.shakeHeld = true;
@@ -694,7 +707,9 @@ export class Game {
         if (this.board.get(p.x, p.y)?.kind === 'jelly') {
           jellies++;
           this.cycleJellies++;
-          this.score += JELLY_POINTS * SPEEDS[this.speed].scoreMult * 2 ** Math.min(this.cycleJellies - 1, JELLY_DOUBLINGS) * (this.rushing ? RUSH_SCORE_MULT : 1);
+          const pts = JELLY_POINTS * SPEEDS[this.speed].scoreMult * 2 ** Math.min(this.cycleJellies - 1, JELLY_DOUBLINGS);
+          this.score += pts * (this.rushing ? RUSH_SCORE_MULT : 1);
+          if (this.rushing) this.rushExtra += pts * (RUSH_SCORE_MULT - 1);
         }
       }
       this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
@@ -738,7 +753,9 @@ export class Game {
     for (const p of cells) {
       const c = this.board.get(p.x, p.y);
       if (!c || c.toon) continue;
-      this.score += TOON_CELL_POINTS * SPEEDS[this.speed].scoreMult * (this.rushing ? RUSH_SCORE_MULT : 1);
+      const pts = TOON_CELL_POINTS * SPEEDS[this.speed].scoreMult;
+      this.score += pts * (this.rushing ? RUSH_SCORE_MULT : 1);
+      if (this.rushing) this.rushExtra += pts * (RUSH_SCORE_MULT - 1);
       if (c.kind === 'jelly') {
         jellies++;
         this.cycleJellies++;
@@ -899,7 +916,10 @@ export class Game {
     const clean = left <= CLEAN_MAX;
     const cleanBonus = clean ? CLEAN_POINTS * mult : 0;
     this.score += speedBonus + cleanBonus;
-    this.emit({ type: 'levelBonus', drops: this.drops, par: this.par, speedBonus, clean, cleanBonus, left });
+    this.emit({
+      type: 'levelBonus', drops: this.drops, par: this.par, speedBonus, clean, cleanBonus, left,
+      rushExtra: this.rushExtra, crashBonus: this.crashBonus, crashPops: this.crashPops, crashes: this.crashes, rushLeft: this.rushReady,
+    });
   }
 
   /** The last Drops dealt (for last-Jelly mercy), oldest first. */
