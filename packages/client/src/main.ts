@@ -77,7 +77,17 @@ parEl.innerHTML = '<i class="pb-fill"></i><span class="pb-txt"><span class="pb-w
 document.getElementById('app')!.appendChild(parEl);
 /** Portrait phones: the score bar folds into the jar's top strip so the jar gets that height (and so width). */
 const portrait = matchMedia('(max-aspect-ratio: 4/5)');
-const relayout = () => {
+/** The last size laid out: a resize event that changes nothing skips the (costly) jar redraw. */
+let laidOut = '';
+const relayout = (force = false) => {
+  const key = `${arena.clientWidth}x${arena.clientHeight}:${portrait.matches}`;
+  if (!force && key === laidOut) {
+    // 3.7+: Android fires resize events mid-gesture (the Back swipe's preview, the bars) with the same size;
+    // redrawing the jar each time made play hitch. Only re-place the overlays, in case the canvas moved.
+    placeOverlays();
+    return;
+  }
+  laidOut = key;
   // Pixi only follows *window* resizes: when the arena itself changes size (the Buttons row
   // appearing), resize the canvas now, or the old, taller canvas covers the controller
   app.resize();
@@ -171,8 +181,8 @@ function fitHud(): void {
   }
 }
 jar.onLayout = placeOverlays;
-new ResizeObserver(relayout).observe(arena);
-portrait.addEventListener('change', relayout);
+new ResizeObserver(() => relayout()).observe(arena);
+portrait.addEventListener('change', () => relayout());
 // full screen, the phone's bars sliding away, rotating: lay out now and again once they settle
 const settle = () => {
   relayout();
@@ -222,7 +232,7 @@ function applySettings(s: Settings): void {
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
   if (document.body.classList.contains('buttons') !== s.buttons) {
     document.body.classList.toggle('buttons', s.buttons);
-    relayout();
+    relayout(true);
   }
   if (inputReady) setInputEnabled(inputOn);
 }
@@ -1771,7 +1781,8 @@ if (NATIVE) {
 
 // Web / installed web app: Android's back swipe (from either screen edge) would leave the page and
 // lose the round. While a game is on screen we keep one extra "guard" history entry: a back swipe
-// only uses it up, and we pause (or open the leave menu in versus) instead of exiting.
+// only uses it up. In solo play goes on (3.7+; it paused before, which fast swipes near the edge kept
+// setting off), with a one-time tip; versus opens the leave menu. The pause button still pauses.
 // Chrome ignores history entries added without a tap, so the guard is (re-)armed on the next touch.
 let guardArmed = false;
 const inGame = () => roundOnScreen && !!game && (mode === 'versus' || (game.phase !== 'won' && game.phase !== 'lost'));
@@ -1790,7 +1801,7 @@ if (!NATIVE) {
     const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
     if (mode === 'versus') {
       if (!overlayUp) versusMenu();
-    } else if (!paused) togglePause();
+    } else if (!paused && !seen('jellyjar.hint.edgeback')) tip('Swiping from the very edge is your phone\u2019s Back. Start a little in: you can grab the Drop from anywhere.', 7);
     armBackGuard(); // may be skipped by Chrome until the next tap, which re-arms it
   });
   // reload / close tab mid-round: the browser asks first
@@ -1852,7 +1863,7 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
   localRound = round;
   specBadge.classList.add('hidden');
   jar.setVersus(others.length);
-  relayout();
+  relayout(true);
   jar.opp.states = others.map((p) => ({
     id: p.id,
     name: p.name,
@@ -1990,7 +2001,7 @@ function onRoom(r: RoomState): void {
   }
   if (jar.opp.states.length && r.phase !== 'lobby') {
     jar.setVersus(jar.opp.states.length);
-    relayout();
+    relayout(true);
   }
   const me = meIn(r);
   specBadge.classList.toggle('hidden', !(r.phase === 'playing' && me?.out && r.players.length > 2));
@@ -2011,7 +2022,7 @@ function onRoom(r: RoomState): void {
       clearTimeout(cardTimer);
       haltRound();
       jar.setVersus(0);
-      relayout();
+      relayout(true);
       return showRoom(r, myId(), actions);
     case 'roundOver':
     case 'matchOver': {
