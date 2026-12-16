@@ -28,6 +28,7 @@ import {
   SPAWN_Y,
   SPEEDS,
   SPEEDUP_FACTOR,
+  SPEEDUP_MAX,
   LEVEL_SPEED_MAX,
   LEVEL_SPEED_STEP,
   W,
@@ -175,6 +176,11 @@ export interface GameOptions {
   mercy?: boolean;
   /** Solo: the pop that clears the last Jellies is a slow final bow (FINALE_FRAMES). Off in versus, where every frame counts. */
   finale?: boolean;
+  /**
+   * Journey (3.6+): the stage's own starting gravity (rows/s) and spawn hover (frames), in place of the speed
+   * setting's base × the level's factor. The speed setting still sets the score multiplier and the top speed.
+   */
+  pace?: { rows: number; hover: number };
 }
 
 /** Bumped when the saved shape changes; an older save is dropped instead of loaded wrongly. */
@@ -304,6 +310,9 @@ export class Game {
   /** The clear running now is the final bow: it pops the last Jellies. */
   finaleNow = false;
   private gravityAcc = 0;
+  /** Journey's own starting gravity and spawn hover (GameOptions.pace); 0 = from the speed setting and level. */
+  paceRows = 0;
+  paceHover = 0;
   /** Frames the current Drop still hovers at the top before gravity starts. */
   hoverTimer = 0;
   private lockTimer = 0;
@@ -317,6 +326,8 @@ export class Game {
   constructor(opts: GameOptions) {
     this.level = opts.level;
     this.speed = opts.speed;
+    this.paceRows = opts.pace?.rows ?? 0;
+    this.paceHover = opts.pace?.hover ?? 0;
     this.board = opts.board ?? generateLevel(opts.level, mixSeed(opts.seed, opts.level));
     // Drop sequence depends on the seed only, so versus players on different handicap levels get the same Drops
     this.queue = new DropQueue(mixSeed(opts.seed, 1000), opts.scripted);
@@ -439,7 +450,8 @@ export class Game {
     const s = SPEEDS[this.speed];
     const base = this.overtime ? Math.max(s.base, SPEEDS.hi.base) : s.base;
     const max = this.overtime ? Math.max(s.max, SPEEDS.hi.max) : s.max;
-    return Math.min(max, base * this.levelSpeed * SPEEDUP_FACTOR ** this.speedStep) * (this.rushing ? RUSH_GRAVITY : 1);
+    const start = this.paceRows && !this.overtime ? this.paceRows : base * this.levelSpeed;
+    return Math.min(max, start * Math.min(SPEEDUP_MAX, SPEEDUP_FACTOR ** this.speedStep)) * (this.rushing ? RUSH_GRAVITY : 1);
   }
 
   get dangerous(): boolean {
@@ -651,7 +663,7 @@ export class Game {
     }
     this.emit({ type: 'lock', cells: halves.map(({ x, y }) => ({ x, y })) });
     if (this.rushCooldown > 0 && !this.rushing && --this.rushCooldown === 0) this.emit({ type: 'rushRecharged' });
-    if (this.piecesLocked % PIECES_PER_SPEEDUP === 0) {
+    if (this.piecesLocked % PIECES_PER_SPEEDUP === 0 && SPEEDUP_FACTOR ** this.speedStep < SPEEDUP_MAX) {
       this.speedStep++;
       this.emit({ type: 'speedUp', step: this.speedStep });
     }
@@ -971,7 +983,7 @@ export class Game {
     this.lockTimer = 0;
     this.lockResets = 0;
     this.gravityAcc = 0;
-    this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : spawnHoverFrames(this.speed, this.level);
+    this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : this.paceHover || spawnHoverFrames(this.speed, this.level);
     // Dizzy-Tick: this Drop waits at the top until you drop it (soft or hard), up to a safety cap
     this.tickDrop = this.tickHover > 0;
     if (this.tickDrop) this.hoverTimer = TICK_HOVER_FRAMES;

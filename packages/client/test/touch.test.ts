@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import type { ActiveDrop } from '@jelly/core';
+import { Touch } from '../src/input/touch';
+
+// A stand-in element: Touch only listens to it and captures the pointer.
+const el = () => ({ addEventListener: () => {}, setPointerCapture: () => {} }) as unknown as HTMLElement;
+const COL = 40;
+const make = () => new Touch(el(), () => ({ left: 0, width: COL }));
+const ev = (x: number, y = 300) => ({ pointerId: 1, clientX: x, clientY: y, timeStamp: 0, target: { closest: () => null } }) as unknown as PointerEvent;
+const drop = (x = 3): ActiveDrop => ({ x, y: 15, rot: 0, a: 0, b: 1 }) as unknown as ActiveDrop;
+// private handlers, as the browser would call them
+const fire = (t: Touch, kind: 'down' | 'move' | 'up', x: number) => (t as unknown as Record<string, (e: PointerEvent) => void>)[kind](ev(x));
+
+describe('touch swipes (3.6+)', () => {
+  it('a swipe that lifts before the next frame still moves the Drop all the way', () => {
+    const t = make();
+    t.tick(drop(), false, 5);
+    fire(t, 'down', 100);
+    fire(t, 'move', 100 + 2 * COL);
+    fire(t, 'up', 100 + 2 * COL);
+    expect(t.tick(drop(), false, 5)).toEqual(['right', 'right']);
+    expect(t.tick(drop(5), false, 5)).toEqual([]); // and then it lets go
+  });
+
+  it('a swipe made between Drops aims the next one as it appears', () => {
+    const t = make();
+    t.tick(null, false, 5);
+    fire(t, 'down', 200);
+    t.tick(null, false, 5);
+    fire(t, 'move', 200 - 2 * COL);
+    fire(t, 'up', 200 - 2 * COL);
+    t.tick(null, false, 5);
+    expect(t.tick(drop(3), false, 6)).toEqual(['left', 'left']);
+  });
+
+  it('a finger held over from the last Drop does not shove the next one', () => {
+    const t = make();
+    fire(t, 'down', 100);
+    t.tick(drop(3), false, 5);
+    t.tick(null, false, 5);
+    fire(t, 'move', 100 + 2 * COL);
+    expect(t.tick(drop(3), false, 6)).toEqual([]);
+  });
+
+  it('moves a column at 0.6 of a column of travel', () => {
+    const t = make();
+    fire(t, 'down', 100);
+    t.tick(drop(3), false, 5);
+    fire(t, 'move', 100 + 0.55 * COL);
+    expect(t.tick(drop(3), false, 5)).toEqual([]);
+    fire(t, 'move', 100 + 0.65 * COL);
+    expect(t.tick(drop(3), false, 5)).toEqual(['right']);
+  });
+
+  it('a tap still rotates and nothing lingers', () => {
+    const t = make();
+    t.tick(drop(3), false, 5);
+    fire(t, 'down', 100);
+    fire(t, 'up', 100);
+    expect(t.tick(drop(3), false, 5)).toEqual(['cw']);
+    expect(t.grabbing).toBe(false);
+  });
+});
