@@ -2106,6 +2106,10 @@ function fullScreenApp(): void {
 }
 fullScreenApp();
 
+// iPhone Safari ignores user-scalable=no (since iOS 10): a pinch on a menu zoomed the whole page, and it stayed
+// zoomed once play started. Its own gesture events still let a page refuse the pinch (3.8+).
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+
 if (!autoJoin()) toMenu();
 lookForBeaten();
 

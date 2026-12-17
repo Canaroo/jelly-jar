@@ -571,7 +571,8 @@ body.buttons #touchzone { display: flex; }
   place-items: center;
   background: color-mix(in srgb, var(--night-2) 72%, transparent);
   backdrop-filter: blur(6px);
-  touch-action: auto;
+  /* scrolling either way, but no pinch or double-tap zoom: a zoomed menu stayed zoomed over the game (3.8+) */
+  touch-action: pan-x pan-y;
   z-index: 10;
 }
 
