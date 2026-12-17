@@ -272,6 +272,17 @@ export class AudioEngine {
     if (!this.ctx) {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return;
+      // 3.8+: say so explicitly (Safari 16.4+): game sound is "ambient". The iPhone's silent switch mutes it, and
+      // music or a podcast from another app keeps playing underneath instead of being cut off. This is what the
+      // browser's "auto" did already; spelling it out keeps it that way if a later Safari changes its default.
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session) {
+        try {
+          session.type = 'ambient';
+        } catch {
+          /* not settable here */
+        }
+      }
       const ctx = new Ctx({ latencyHint: 'interactive' });
       this.ctx = ctx;
       this.master = ctx.createGain();
