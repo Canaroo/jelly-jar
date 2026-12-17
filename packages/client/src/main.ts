@@ -61,6 +61,10 @@ await app.init({
   autoDensity: true,
 });
 arena.appendChild(app.canvas);
+// 3.8+: phones drop the graphics context under memory pressure (often while the game is in the background).
+// Pixi reloads what it owns when the context comes back, but the jar's baked glass (a cached texture) came back
+// empty: the jar body vanished and the Jellies floated on the backdrop. Redraw the layout once it's back.
+app.canvas.addEventListener('webglcontextrestored', () => requestAnimationFrame(() => relayout(true)));
 
 const jar = new JarView();
 app.stage.addChild(jar);
