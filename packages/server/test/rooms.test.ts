@@ -11,7 +11,7 @@ import {
   type RoomState,
   type ServerMsg,
 } from '@jelly/protocol';
-import { REJOIN_GRACE_MS, Referee, attachRelay, sameNetwork, type Clock, type Conn } from '../src/index.ts';
+import { LATE_START_MS, REJOIN_GRACE_MS, Referee, attachRelay, sameNetwork, type Clock, type Conn } from '../src/index.ts';
 
 /** Manual clock: timers fire only when the test advances time. */
 class FakeClock implements Clock {
@@ -219,6 +219,37 @@ describe('rooms', () => {
     expect(a.room.phase).toBe('playing');
     a.say({ t: 'attack', colors: [0, 0], columns: [0, 1] });
     expect(b2.last('garbage')).toBeDefined();
+  });
+
+  it('a player who drops during the countdown gets the round start again on rejoin (3.8+)', () => {
+    const { clock, ref, a, b, code } = duel();
+    readyUp(a, b);
+    const seed = a.last('countdown')!.seed;
+    const { id, token } = b.last('welcome')!;
+    clock.advance(1000);
+    ref.disconnect(b);
+    clock.advance(500);
+    const b2 = new FakeClient(ref);
+    b2.say({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ben', rejoin: { code, id, token } });
+    const cd = b2.last('countdown')!;
+    expect(cd).toMatchObject({ round: 1, seed, inMs: COUNTDOWN_MS - 1500 });
+    // the start comes before the room state, so the client has its board before it sees the round in play
+    expect(b2.inbox.findIndex((m) => m.t === 'countdown')).toBeLessThan(b2.inbox.findIndex((m) => m.t === 'room'));
+  });
+
+  it('a rejoin just after play started still gets the start; a later one does not (3.8+)', () => {
+    for (const [late, gets] of [[1000, true], [LATE_START_MS + 500, false]] as const) {
+      const { clock, ref, a, b, code } = duel();
+      readyUp(a, b);
+      const { id, token } = b.last('welcome')!;
+      ref.disconnect(b);
+      clock.advance(COUNTDOWN_MS + late);
+      const b2 = new FakeClient(ref);
+      b2.say({ t: 'hello', v: PROTOCOL_VERSION, name: 'Ben', rejoin: { code, id, token } });
+      expect(b2.room.phase).toBe('playing');
+      if (gets) expect(b2.last('countdown')).toMatchObject({ round: 1, seed: a.last('countdown')!.seed, inMs: 0 });
+      else expect(b2.last('countdown')).toBeUndefined();
+    }
   });
 
   it('a player who stays gone forfeits the match', () => {

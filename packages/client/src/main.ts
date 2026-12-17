@@ -1723,6 +1723,8 @@ let cardTimer = 0;
 const sent = { v: -1, danger: false, at: 0 };
 /** Round number our local Game belongs to (a reloaded tab has none for the round in progress). */
 let localRound = 0;
+/** 3.8+: a round start that came in before the room state (a reloaded tab rejoining during the countdown). */
+let pendingStart: { seed: number; inMs: number; round: number; at: number } | null = null;
 
 const myId = () => net.seat?.id ?? '';
 const meIn = (r: RoomState) => r.players.find((p) => p.id === myId());
@@ -1942,6 +1944,12 @@ function onNet(m: ServerMsg): void {
     case 'room':
       return onRoom(m.room);
     case 'countdown':
+      // 3.8+: the server sends the start again to a player who rejoins early in a round; ignore it if we have it
+      if (m.round === localRound && game) return;
+      if (!room || !meIn(room)) {
+        pendingStart = { seed: m.seed, inMs: m.inMs, round: m.round, at: time };
+        return;
+      }
       return startVersusRound(m.seed, m.inMs, m.round);
     case 'opponent': {
       const o = oppById(m.id);
@@ -2007,6 +2015,11 @@ function onRoom(r: RoomState): void {
   const me = meIn(r);
   specBadge.classList.toggle('hidden', !(r.phase === 'playing' && me?.out && r.players.length > 2));
   if (r.phase === 'playing' && prev?.phase !== 'playing') sent.v = -1; // first snapshot of the round
+  if (pendingStart && pendingStart.round === r.round && (r.phase === 'countdown' || r.phase === 'playing') && meIn(r)) {
+    const st = pendingStart;
+    pendingStart = null;
+    startVersusRound(st.seed, Math.max(0, st.inMs - (time - st.at) * 1000), st.round);
+  }
   if (r.phase === 'playing' && localRound !== r.round) {
     // back from a reload mid-round: our board is gone, so this round goes to them; the match carries on
     localRound = r.round;
@@ -2021,6 +2034,8 @@ function onRoom(r: RoomState): void {
   switch (r.phase) {
     case 'lobby':
       clearTimeout(cardTimer);
+      localRound = 0; // a rematch counts its rounds from 1 again
+      pendingStart = null;
       haltRound();
       jar.setVersus(0);
       relayout(true);
