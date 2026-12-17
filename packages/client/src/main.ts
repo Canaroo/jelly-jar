@@ -13,7 +13,7 @@ import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
 import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
-import { FIRST_FLY, JarView } from './render/jar';
+import { FIRST_FLY, JarView, MAX_RESOLUTION } from './render/jar';
 import { Keyboard } from './input/keyboard';
 import { Touch } from './input/touch';
 import { Buttons } from './input/buttons';
@@ -57,7 +57,7 @@ await app.init({
   resizeTo: arena,
   backgroundAlpha: 0,
   antialias: true,
-  resolution: Math.min(devicePixelRatio, 3),
+  resolution: Math.min(devicePixelRatio, MAX_RESOLUTION),
   autoDensity: true,
 });
 arena.appendChild(app.canvas);
