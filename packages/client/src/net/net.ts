@@ -13,6 +13,8 @@ const SERVER_KEY = 'jellyjar.server';
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
 const SEAT_KEY = 'jellyjar.seat';
+/** Hidden longer than this, the connection is replaced when the game comes back (see Net's constructor). */
+const STALE_AFTER_HIDDEN_MS = 3000;
 
 type Seat = { code: string; id: string; token: string };
 
@@ -136,6 +138,18 @@ export class Net {
   private retry = 0;
   private retryTimer = 0;
   private wanted = false;
+  private hiddenAt = 0;
+
+  constructor() {
+    // 3.8+: a phone that locked, or switched apps or networks, often comes back with a socket that looks open
+    // but is dead (the server dropped it): sends vanish and the badge says online. Start a fresh one instead;
+    // hello carries the seat, so the room picks up where it was.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.hiddenAt = performance.now();
+      else if (this.hiddenAt && performance.now() - this.hiddenAt > STALE_AFTER_HIDDEN_MS) this.refresh();
+    });
+    addEventListener('online', () => this.refresh());
+  }
 
   on(fn: (m: ServerMsg) => void): () => void {
     this.listeners.add(fn);
@@ -221,6 +235,16 @@ export class Net {
     ws?.close();
     this.setStatus('offline');
     if (this.wanted) this.connect();
+  }
+
+  /** Replace the connection with a fresh one, if one is wanted (the seat rejoins on hello). */
+  private refresh(): void {
+    if (!this.wanted) return;
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    this.retry = 0;
+    this.connect();
   }
 
   /** Leave the room and stop reconnecting. */
