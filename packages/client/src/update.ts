@@ -72,9 +72,11 @@ async function downloadUpdate(): Promise<void> {
 
 let lastCheck = 0;
 let checking = false;
+/** Set just before an update reload, so the page's "leave this page?" guard lets it through. */
+export let reloading = false;
 
 /**
- * `busy`: a round is in progress (don't yank the page away). Safe to call often: it rate-limits itself.
+ * `busy`: a round is on screen, paused or not (don't yank the page away). Safe to call often: it rate-limits itself.
  */
 export async function checkForUpdate(busy: () => boolean, force = false): Promise<void> {
   if (checking || (!force && Date.now() - lastCheck < RECHECK_MS)) return;
@@ -96,6 +98,7 @@ export async function checkForUpdate(busy: () => boolean, force = false): Promis
       toast(`Version ${live} is ready: it loads next time you open the game`, 5);
       return;
     }
+    reloading = true;
     location.reload(); // the greeting comes from announceIfUpdated() on the fresh page
   } finally {
     checking = false;

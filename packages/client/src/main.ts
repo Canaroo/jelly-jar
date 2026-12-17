@@ -8,7 +8,7 @@ import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, serverLabel } from './net/net';
-import { startUpdateChecks } from './update';
+import { reloading, startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
 import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
@@ -1806,6 +1806,7 @@ if (!NATIVE) {
   });
   // reload / close tab mid-round: the browser asks first
   addEventListener('beforeunload', (e) => {
+    if (reloading) return; // an update reload only happens between rounds
     if (inGame() && (mode === 'versus' || !paused || game?.phase === 'falling')) e.preventDefault();
   });
 }
@@ -2109,7 +2110,9 @@ if (!autoJoin()) toMenu();
 lookForBeaten();
 
 // new version on the server? download it, reload (never mid-round) and say so
-startUpdateChecks(() => mode === 'versus' || (!!game && !paused && game.phase !== 'won' && game.phase !== 'lost'));
+// 3.8+: a paused round counts too. Going to the background pauses solo play, and reloading then lost a Journey
+// stage in progress (only Endless levels are saved mid-play) and set off the "Reload site?" prompt.
+startUpdateChecks(() => mode === 'versus' || inGame());
 
 // installed web app: offline solo play (not in dev, where it would cache stale code; not in the native app)
 if (import.meta.env.PROD && !NATIVE && 'serviceWorker' in navigator) {
