@@ -1315,8 +1315,12 @@ export class JarView extends Container {
     const jarW = W * c;
     const jarH = VISIBLE_H * c;
 
-    for (const s of this.scheduled.filter((s) => t >= s.at)) s.fn();
-    this.scheduled = this.scheduled.filter((s) => t < s.at);
+    // 3.8+: only when something is due (both lists were copied every frame)
+    if (this.scheduled.some((s) => t >= s.at)) {
+      const due = this.scheduled.filter((s) => t >= s.at);
+      this.scheduled = this.scheduled.filter((s) => t < s.at);
+      for (const s of due) s.fn();
+    }
 
     // camera shake
     if (this.shake > 0) {

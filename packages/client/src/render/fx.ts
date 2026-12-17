@@ -3,6 +3,9 @@ import { T } from '../tuning';
 import { easeOutBack, star } from './jelly';
 import { DISPLAY_FONT } from './theme';
 
+/** How often a counting score number may change (3.8+; it changed every frame before). */
+const SCORE_COUNT_HZ = 30;
+
 interface Droplet {
   x: number;
   y: number;
@@ -49,6 +52,8 @@ interface ScorePop {
   num: Text;
   value: number;
   shown: number;
+  /** Age when the shown number last changed (see SCORE_COUNT_HZ). */
+  shownAt: number;
   tier: number;
   rush: boolean;
   x: number;
@@ -602,7 +607,7 @@ export class Fx {
     this.popups.addChild(box);
     const count = [0.12, 0.3, 0.45, 0.6][tier];
     const hold = [0.3, 0.35, 0.45, 0.55][tier];
-    this.scores.push({ box, num, value, shown: -1, tier, rush, x: box.x, y, age: 0, count, hold, fly: 0.42, fx: 0, fy: 0, tx: 0, ty: 0, flying: false, floatOnly: !this.scoreTarget?.(), lastTick: -1, done: false });
+    this.scores.push({ box, num, value, shown: -1, shownAt: -1, tier, rush, x: box.x, y, age: 0, count, hold, fly: 0.42, fx: 0, fy: 0, tx: 0, ty: 0, flying: false, floatOnly: !this.scoreTarget?.(), lastTick: -1, done: false });
     if (this.scores.length > 10) {
       // a runaway chain: the oldest ones land at once
       const old = this.scores.shift()!;
@@ -619,8 +624,12 @@ export class Fx {
       const ck = Math.min(1, a / sp.count);
       // count up (ease out: fast, then settling on the number)
       const v = Math.round(sp.value * (1 - (1 - ck) ** 3));
-      if (v !== sp.shown) {
+      // 3.8+: a new number means drawing and uploading the text again, and a chain has up to ten of these counting
+      // at once: the biggest cost of a burst on a phone. Step the count at most SCORE_COUNT_HZ times a second
+      // (the eye reads a blur of digits either way), always landing on the exact value.
+      if (v !== sp.shown && (ck >= 1 || a - sp.shownAt >= 1 / SCORE_COUNT_HZ)) {
         sp.shown = v;
+        sp.shownAt = a;
         sp.num.text = `+${v.toLocaleString('en-US')}`;
         const badge = sp.box.children[1] as Text | undefined;
         if (badge) badge.x = sp.num.width / 2 + 2;
@@ -681,8 +690,11 @@ export class Fx {
         this.onScoreArrive?.(sp.value, sp.tier);
       }
     }
-    for (const sp of this.scores.filter((q) => q.done)) sp.box.destroy({ children: true });
-    this.scores = this.scores.filter((q) => !q.done);
+    // 3.8+: only rebuild the lists when something finished (they were copied twice every frame)
+    if (this.scores.some((q) => q.done)) {
+      for (const sp of this.scores) if (sp.done) sp.box.destroy({ children: true });
+      this.scores = this.scores.filter((q) => !q.done);
+    }
   }
 
   update(dt: number, cell: number, intensity: number): void {
@@ -840,9 +852,13 @@ export class Fx {
       }
       w.box.alpha = Math.min(1, w.life / 0.3);
     }
-    for (const w of this.words.filter((q) => q.life <= 0)) w.box.destroy({ children: true });
-    this.words = this.words.filter((w) => w.life > 0);
-    for (const p of this.texts.filter((q) => q.life <= 0)) p.text.destroy();
-    this.texts = this.texts.filter((p) => p.life > 0);
+    if (this.words.some((q) => q.life <= 0)) {
+      for (const w of this.words) if (w.life <= 0) w.box.destroy({ children: true });
+      this.words = this.words.filter((w) => w.life > 0);
+    }
+    if (this.texts.some((q) => q.life <= 0)) {
+      for (const p of this.texts) if (p.life <= 0) p.text.destroy();
+      this.texts = this.texts.filter((p) => p.life > 0);
+    }
   }
 }
