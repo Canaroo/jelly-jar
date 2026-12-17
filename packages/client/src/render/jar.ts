@@ -68,6 +68,12 @@ const TOP_OPP_W = [0, 3.2, 3.5, 4.3];
 const TOP_GAP = 0.15;
 /** Portrait: cells may stretch sideways (up to this) so the jar reaches the screen edges. */
 const MAX_STRETCH = 1.35;
+/**
+ * The canvas is drawn at the screen's pixel density up to this (3.8+: 2; it was 3). On a 3× phone that's 4 pixels
+ * per point instead of 9 (about 56% less to fill every frame, with antialiasing): less heat and battery in long
+ * runs, for a slightly softer edge side by side. Phones at 2× or less look exactly as before.
+ */
+export const MAX_RESOLUTION = 2;
 const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
 const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
@@ -419,7 +425,7 @@ export class JarView extends Container {
     // the glass only changes on layout or a new world, so it's baked into one texture: a dozen jar-sized layers
     // would otherwise be filled again every frame, and slower phones run short of fill rate. Baked a little
     // sharper than the screen, since the jar is stretched sideways (and jiggles) after.
-    this.glass.cacheAsTexture({ resolution: Math.min(3, (window.devicePixelRatio || 1) * this.stretch), antialias: true });
+    this.glass.cacheAsTexture({ resolution: Math.min(3, Math.min(MAX_RESOLUTION, window.devicePixelRatio || 1) * this.stretch), antialias: true });
     this.glass.updateCacheTexture();
     this.drawWorldTab(viewW, c);
   }
@@ -1309,8 +1315,12 @@ export class JarView extends Container {
     const jarW = W * c;
     const jarH = VISIBLE_H * c;
 
-    for (const s of this.scheduled.filter((s) => t >= s.at)) s.fn();
-    this.scheduled = this.scheduled.filter((s) => t < s.at);
+    // 3.8+: only when something is due (both lists were copied every frame)
+    if (this.scheduled.some((s) => t >= s.at)) {
+      const due = this.scheduled.filter((s) => t >= s.at);
+      this.scheduled = this.scheduled.filter((s) => t < s.at);
+      for (const s of due) s.fn();
+    }
 
     // camera shake
     if (this.shake > 0) {

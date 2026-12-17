@@ -54,11 +54,22 @@ interface Room {
   players: Player[];
   hostIp: string;
   timers: unknown[];
+  /** The current round's Drop seed, and when its play starts (clock time): so a player who drops during the
+   * countdown can be sent it again when they rejoin. */
+  seed?: number;
+  playAt?: number;
 }
 
 /** How long a dropped player keeps their seat before they forfeit. */
 export const REJOIN_GRACE_MS = 15_000;
-const ROUND_BREAK_MS = 3500;
+/** The pause between a round's end and the next countdown (3.8+: 2.5 s; 3.5 s before, 6.5 s from end to play). */
+export const ROUND_BREAK_MS = 2500;
+/**
+ * A player who rejoins this soon after play starts (having dropped during the countdown, so they never got the
+ * seed) is sent the round's start again and plays it; any later, a missing board is a lost round as before
+ * (reloading to swap a bad board for a fresh one must not pay).
+ */
+export const LATE_START_MS = 3000;
 const MAX_ROOMS = 500;
 
 export class Referee {
@@ -190,7 +201,8 @@ export class Referee {
         delete room.state.roundReason;
         room.players.forEach((q) => {
           q.wins = 0;
-          q.ready = false;
+          // 3.8+: asking for the rematch counts as being ready for it (one tap less); the others still say so
+          q.ready = q === p;
           delete q.result;
         });
         return this.broadcast(room);
@@ -238,7 +250,18 @@ export class Referee {
     s.player = p;
     s.room = room;
     conn.send({ t: 'welcome', id: p.id, token: p.token });
+    // before the room state: a client that has no board for a round in play gives that round up
+    this.resendCountdown(room, p);
     this.broadcast(room);
+  }
+
+  /** A rejoining player missed the countdown (or may have): send the round's start again, if it's still early. */
+  private resendCountdown(room: Room, p: Player): void {
+    const { phase, round } = room.state;
+    if (room.seed === undefined || room.playAt === undefined || p.result) return;
+    const now = this.clock.now();
+    if (phase !== 'countdown' && !(phase === 'playing' && now - room.playAt < LATE_START_MS)) return;
+    p.conn?.send({ t: 'countdown', round, seed: room.seed, inMs: Math.max(0, room.playAt - now) });
   }
 
   private leave(conn: Conn): void {
@@ -314,6 +337,8 @@ export class Referee {
       p.jellies = 99;
     });
     const seed = Math.floor(this.random() * 2 ** 32) >>> 0;
+    room.seed = seed;
+    room.playAt = this.clock.now() + COUNTDOWN_MS;
     this.broadcast(room);
     for (const p of room.players) p.conn?.send({ t: 'countdown', round: room.state.round, seed, inMs: COUNTDOWN_MS });
     this.later(room, COUNTDOWN_MS, () => {

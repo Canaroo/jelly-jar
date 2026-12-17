@@ -1,18 +1,30 @@
 /**
  * Offline support for the installed web app. Solo play works with no connection; versus needs the
  * room server, so /ws and /health always go to the network.
- * - Pages: network first (so a new version shows up on the next launch), cached copy when offline.
+ * - Pages: network first (so a new version shows up on the next launch), but the cached copy if the network
+ *   fails, errors or takes longer than NAV_TIMEOUT_MS (a dead Wi-Fi or a captive portal can hang for a minute).
  * - Built assets (/assets/*, hashed names): cache first; they never change under the same name.
+ * 3.8+: a version installs only once every file it needs to start is cached (all or nothing). Before, a failed
+ * download still counted as installed, and the old, working cache was deleted: the next offline launch broke.
  */
 // stamped at build time from app-version.json: a new version gets a fresh cache, the old one is dropped
 const VERSION = '__APP_VERSION__';
 const CACHE = `jellyjar-${VERSION}`;
+const NAV_TIMEOUT_MS = 2500;
+/**
+ * Files in Vite's list that don't need to be on the phone before the game can start offline. They're
+ * cached at run time if they ever load: the WebGPU and web-worker renderers (the game draws with WebGL),
+ * Firebase (world scores need the network anyway), and the old .woff fonts (every browser that installs
+ * web apps takes the .woff2).
+ */
+const SKIP = [/WebGPURenderer/, /webworkerAll/, /node_modules\/firebase\//, /\.woff$/];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(precache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
+  // only reached once this version's cache is complete, so the older ones can go
   e.waitUntil(
     caches
       .keys()
@@ -21,24 +33,32 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-/** The page plus everything it links to, so the very first install already works offline. */
+/**
+ * The page plus everything it needs, so the very first install already works offline. Any failure rejects,
+ * which fails the install: the version already in charge (and its cache) stays until the next try.
+ */
 async function precache() {
-  const cache = await caches.open(CACHE);
   const res = await fetch('./', { cache: 'no-cache' });
-  if (!res.ok) return;
+  if (!res.ok) throw new Error(`page: ${res.status}`);
   const html = await res.clone().text();
-  await cache.put('./', res);
-  const urls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !/^(https?:|data:|#)/.test(u));
-  await Promise.all(urls.map((u) => cache.add(u).catch(() => {})));
-  await cache.addAll(['manifest.webmanifest', 'icons/icon-192.png']).catch(() => {});
-  // chunks the game loads on demand (renderers) aren't linked from the page: take them from Vite's list
+  const linked = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !/^(https?:|data:|#)/.test(u));
+  // chunks the game loads on demand (the renderer) aren't linked from the page: take them from Vite's list
+  const m = await (await fetch('asset-manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r : Promise.reject(new Error(`asset list: ${r.status}`))))).json();
+  const files = new Set();
+  for (const [key, entry] of Object.entries(m)) {
+    for (const f of [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]) {
+      if (f && !SKIP.some((re) => re.test(key) || re.test(f))) files.add(f);
+    }
+  }
+  // deduped as full URLs: the page says "./assets/x.js" where the list says "assets/x.js", and addAll refuses repeats
+  const urls = [...new Set([...linked, ...files, 'manifest.webmanifest', 'icons/icon-192.png'].map((u) => new URL(u, self.registration.scope).href))];
   try {
-    const m = await (await fetch('asset-manifest.json', { cache: 'no-cache' })).json();
-    const files = new Set();
-    for (const e of Object.values(m)) [e.file, ...(e.css ?? []), ...(e.assets ?? [])].forEach((f) => f && files.add(f));
-    await Promise.all([...files].map((f) => cache.add(f).catch(() => {})));
-  } catch {
-    /* no list: runtime caching still picks files up as they load */
+    const cache = await caches.open(CACHE);
+    await cache.addAll(urls); // all or nothing: rejects if any file fails
+    await cache.put('./', res); // the page goes in last, so a cache with a page is always complete
+  } catch (err) {
+    await caches.delete(CACHE);
+    throw err;
   }
 }
 
@@ -50,14 +70,21 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/health') || url.pathname.endsWith('/version.json')) return;
 
   if (req.mode === 'navigate') {
+    const net = fetch(req).then((res) => {
+      // only a real copy of the page replaces the cached one (never an error page or a portal's login)
+      if (res.ok && res.type === 'basic' && !res.redirected) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put('./', copy));
+      }
+      return res;
+    });
+    e.waitUntil(net.catch(() => {})); // a slow page still refreshes the cache after the cached copy was shown
     e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./', copy));
-          return res;
-        })
-        .catch(() => caches.match('./')),
+      caches.match('./').then((cached) => {
+        if (!cached) return net; // first visit: nothing to fall back on
+        const late = new Promise((r) => setTimeout(() => r(cached), NAV_TIMEOUT_MS));
+        return Promise.race([net.then((res) => (res.ok ? res : cached), () => cached), late]);
+      }),
     );
     return;
   }

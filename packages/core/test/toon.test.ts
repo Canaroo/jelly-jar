@@ -22,6 +22,7 @@ import {
   type Color,
   type GameEvent,
   type ToonKind,
+  TOON_AFTER_FRAMES,
 } from '../src';
 
 const R = 0 as Color;
@@ -243,6 +244,31 @@ describe('setting a Toon Blob off', () => {
     expect(g.board.get(7, 0)).not.toBeNull(); // out of reach
     expect(g.score).toBeGreaterThan(0);
     expect(g.jellies).toBe(1);
+  });
+
+  it('the hold after a blast can be skipped (3.8+), and nothing else changes', () => {
+    const frames = (skip: boolean) => {
+      const g = fireGame('boom');
+      let n = 0;
+      let held = 0;
+      while (g.phase !== 'falling' && n < 3000) {
+        g.step();
+        n++;
+        if (g.toonHold) {
+          held++;
+          if (skip) expect(g.skipToonHold()).toBe(true);
+        }
+      }
+      expect(g.skipToonHold()).toBe(false); // nothing to skip once the next Drop is in
+      return { n, held, score: g.score, board: JSON.stringify(g.board.cells) };
+    };
+    const full = frames(false);
+    const cut = frames(true);
+    expect(full.held).toBeGreaterThanOrEqual(TOON_AFTER_FRAMES - 1);
+    expect(cut.held).toBe(1);
+    expect(full.n - cut.n).toBe(full.held - cut.held);
+    expect(cut.score).toBe(full.score);
+    expect(cut.board).toBe(full.board);
   });
 
   it('stays put on a level without blobs (and in versus, where none are given)', () => {

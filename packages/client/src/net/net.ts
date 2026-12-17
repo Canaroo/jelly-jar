@@ -13,6 +13,8 @@ const SERVER_KEY = 'jellyjar.server';
 export type NetStatus = 'offline' | 'connecting' | 'online';
 
 const SEAT_KEY = 'jellyjar.seat';
+/** Hidden longer than this, the connection is replaced when the game comes back (see Net's constructor). */
+const STALE_AFTER_HIDDEN_MS = 3000;
 
 type Seat = { code: string; id: string; token: string };
 
@@ -70,6 +72,30 @@ export function webBase(relay = relayUrl()): string {
   return u.toString();
 }
 
+/** The room server is on the internet (wss://, e.g. the hosted one on Render), not a computer on this Wi-Fi. */
+export function hostedRelay(relay = relayUrl()): boolean {
+  return relay.startsWith('wss:');
+}
+
+let warmedAt = -Infinity;
+/**
+ * 3.8+: the hosted room server sleeps when idle and takes up to a minute to wake. Knock on it (its /health page)
+ * while the player is still on the menu, so it's up, or nearly, by the time they open Versus. At most every 5 min.
+ */
+export function warmRelay(): void {
+  if (!hostedRelay() || performance.now() - warmedAt < 5 * 60_000) return;
+  warmedAt = performance.now();
+  try {
+    const u = new URL(relayUrl());
+    u.protocol = 'https:';
+    u.pathname = '/health';
+    u.search = '';
+    void fetch(u, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+  } catch {
+    /* a server address that isn't a URL: nothing to wake */
+  }
+}
+
 export function savedServer(): string {
   try {
     return localStorage.getItem(SERVER_KEY) || '';
@@ -112,6 +138,18 @@ export class Net {
   private retry = 0;
   private retryTimer = 0;
   private wanted = false;
+  private hiddenAt = 0;
+
+  constructor() {
+    // 3.8+: a phone that locked, or switched apps or networks, often comes back with a socket that looks open
+    // but is dead (the server dropped it): sends vanish and the badge says online. Start a fresh one instead;
+    // hello carries the seat, so the room picks up where it was.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.hiddenAt = performance.now();
+      else if (this.hiddenAt && performance.now() - this.hiddenAt > STALE_AFTER_HIDDEN_MS) this.refresh();
+    });
+    addEventListener('online', () => this.refresh());
+  }
 
   on(fn: (m: ServerMsg) => void): () => void {
     this.listeners.add(fn);
@@ -197,6 +235,16 @@ export class Net {
     ws?.close();
     this.setStatus('offline');
     if (this.wanted) this.connect();
+  }
+
+  /** Replace the connection with a fresh one, if one is wanted (the seat rejoins on hello). */
+  private refresh(): void {
+    if (!this.wanted) return;
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
+    this.retry = 0;
+    this.connect();
   }
 
   /** Leave the room and stop reconnecting. */

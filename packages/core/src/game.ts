@@ -295,6 +295,8 @@ export class Game {
   private toonSkipChain = false;
   /** The clear in progress is this Toon Blob's blast (the board holds a moment afterwards). */
   private toonBlast: ToonKind | null = null;
+  /** The board is holding still after a Toon Blob's blast (TOON_AFTER_FRAMES), so the blast can be seen. */
+  toonHold = false;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
   /** The parachuting blob was sent straight down: it falls a row every frame. */
@@ -321,6 +323,12 @@ export class Game {
   private garbageDroppedThisCycle = false;
   private lastRotFail = -1000;
   private buffered: { cmd: Cmd; frame: number }[] = [];
+  /**
+   * 3.8+: quarter turns (clockwise, mod 4) pressed while the board resolves, for the next Drop. Kept for the whole
+   * clear/fall cycle, however long: a rotate tapped during a cascade used to be lost unless it came in the last
+   * INPUT_BUFFER_FRAMES, and the Drop came in unturned. Moves still only keep that short window.
+   */
+  private pendingTurn = 0;
   private events: GameEvent[] = [];
 
   constructor(opts: GameOptions) {
@@ -680,6 +688,7 @@ export class Game {
   // ---------------------------------------------------------------- resolve loop
 
   private stepSettle(): void {
+    this.toonHold = false;
     if (stepGravity(this.board, this.squishFall)) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
       this.version++;
@@ -842,6 +851,7 @@ export class Game {
     }
     this.phase = 'settling';
     this.timer = this.toonBlast ? TOON_AFTER_FRAMES : FALL_FRAMES;
+    this.toonHold = !!this.toonBlast;
     this.toonBlast = null;
   }
 
@@ -914,6 +924,16 @@ export class Game {
   /** Skip the rest of the final bow (solo, a tap once it's been seen): the last pop lands on the next frame. */
   skipFinale(): boolean {
     if (!this.finaleNow || this.phase !== 'clearing' || this.timer <= 1) return false;
+    this.timer = 1;
+    return true;
+  }
+
+  /**
+   * Skip the rest of the hold after a Toon Blob's blast (solo, a tap once that blob has been seen; 3.8+): the board
+   * moves on next frame. Presentation only: nothing about the board or the score changes.
+   */
+  skipToonHold(): boolean {
+    if (!this.toonHold || this.phase !== 'settling' || this.timer <= 1) return false;
     this.timer = 1;
     return true;
   }
@@ -991,6 +1011,10 @@ export class Game {
     this.version++;
     this.emit({ type: 'spawn' });
 
+    const turn = this.pendingTurn;
+    this.pendingTurn = 0;
+    if (turn === 3) this.applyCmd('ccw');
+    else for (let i = 0; i < turn; i++) this.applyCmd('cw');
     const buffered = this.buffered.filter((b) => this.frame - b.frame <= INPUT_BUFFER_FRAMES);
     this.buffered = [];
     for (const b of buffered) this.applyCmd(b.cmd);
@@ -1029,7 +1053,10 @@ export class Game {
   }
 
   private bufferCmds(cmds: Cmd[]): void {
-    for (const cmd of cmds) if (cmd !== 'hard' && cmd !== 'rush') this.buffered.push({ cmd, frame: this.frame });
+    for (const cmd of cmds) {
+      if (cmd === 'cw' || cmd === 'ccw') this.pendingTurn = (this.pendingTurn + (cmd === 'cw' ? 1 : 3)) % 4;
+      else if (cmd !== 'hard' && cmd !== 'rush') this.buffered.push({ cmd, frame: this.frame });
+    }
     if (this.buffered.length > 4) this.buffered.splice(0, this.buffered.length - 4);
   }
 

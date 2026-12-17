@@ -7,13 +7,13 @@ import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
-import { NATIVE, Net, serverLabel } from './net/net';
-import { startUpdateChecks } from './update';
+import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
+import { reloading, startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
 import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
-import { FIRST_FLY, JarView } from './render/jar';
+import { FIRST_FLY, JarView, MAX_RESOLUTION } from './render/jar';
 import { Keyboard } from './input/keyboard';
 import { Touch } from './input/touch';
 import { Buttons } from './input/buttons';
@@ -57,10 +57,14 @@ await app.init({
   resizeTo: arena,
   backgroundAlpha: 0,
   antialias: true,
-  resolution: Math.min(devicePixelRatio, 3),
+  resolution: Math.min(devicePixelRatio, MAX_RESOLUTION),
   autoDensity: true,
 });
 arena.appendChild(app.canvas);
+// 3.8+: phones drop the graphics context under memory pressure (often while the game is in the background).
+// Pixi reloads what it owns when the context comes back, but the jar's baked glass (a cached texture) came back
+// empty: the jar body vanished and the Jellies floated on the backdrop. Redraw the layout once it's back.
+app.canvas.addEventListener('webglcontextrestored', () => requestAnimationFrame(() => relayout(true)));
 
 const jar = new JarView();
 app.stage.addChild(jar);
@@ -800,6 +804,7 @@ function toMenu(view: 'home' | 'new' = 'home'): void {
   hideStageCard();
   applyTheme(settings.level);
   audio.menuMode(true); // calm, bubbly menu music (from the first touch: browsers wait for one)
+  warmRelay(); // the hosted room server sleeps when idle: start waking it now, in case Versus is next
   showMenu(settings, run, {
     onContinue: () => {
       audio.ui();
@@ -1002,6 +1007,11 @@ document.addEventListener('visibilitychange', () => {
 // the audio, and the menu music fades in. The installed app may start it at once.
 for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) document.addEventListener(ev, () => audio.unlock(), { capture: true, once: true });
 if (NATIVE) audio.unlock();
+// 3.8+: every later touch (and coming back into view) restarts sound the system stopped behind the game's back
+for (const ev of ['pointerdown', 'keydown'] as const) document.addEventListener(ev, () => audio.wake(), { capture: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) audio.wake();
+});
 
 // world scores that couldn't go up when the run ended (offline) go now, or when the phone's back online
 void flushPosts();
@@ -1342,6 +1352,9 @@ function onGameEvents(events: GameEvent[]): void {
         audio.toonIn();
         break;
       case 'toonFire':
+        // 3.8+: from the second blast of a kind on this device, a tap can cut the hold after it short
+        toonHoldSkippable = cineSeen(CINE_TOON + e.kind);
+        cineMark(CINE_TOON + e.kind);
         audio.toonFire(e.kind);
         haptic('chain');
         break;
@@ -1582,6 +1595,10 @@ function updateRushButton(inIntro: boolean): void {
 /** Each cinematic plays in full once on this device; after that a tap skips the rest of it. */
 const CINE_INTRO = 'jellyjar.cine.intro';
 const CINE_BOW = 'jellyjar.cine.bow';
+/** 3.8+: one per Toon Blob kind ("jellyjar.cine.toon.boom"…): its blast has played in full on this device. */
+const CINE_TOON = 'jellyjar.cine.toon.';
+/** The Toon Blob blast going on now has been seen before: a tap may skip the hold after it. */
+let toonHoldSkippable = false;
 const cineSeen = (k: string) => {
   try {
     return !!localStorage.getItem(k);
@@ -1633,6 +1650,10 @@ function skipCinematic(): void {
     touch.release();
     return;
   }
+  if (!paused && toonHoldSkippable && game.skipToonHold()) {
+    touch.release(); // the tap only hurries the board on; it doesn't also turn the next Drop
+    return;
+  }
   if (!cineSeen(CINE_BOW)) return;
   if (pendingResult) {
     const p = pendingResult;
@@ -1651,7 +1672,15 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') skipCinematic();
 });
 
+/** Frame-rate cap off the play screen (see the ticker below). */
+const MENU_FPS = 64;
 app.ticker.add((ticker) => {
+  // 3.8+: off the play screen (menus, pause, result cards) nothing moves fast: about 60 fps is plenty, so 120 Hz
+  // phones don't draw twice as often for nothing. In play the frame rate is left to the screen. MENU_FPS is 64, not
+  // 60: Pixi truncates frame times to whole ms (a 16.7 ms frame counts as 16), so a cap of 60 skips frames on a
+  // plain 60 Hz screen; 64 (15.6 ms) never does.
+  const cap = game && !paused ? 0 : MENU_FPS;
+  if (ticker.maxFPS !== cap) ticker.maxFPS = cap;
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
   rollScore(dt / 1000);
@@ -1723,6 +1752,8 @@ let cardTimer = 0;
 const sent = { v: -1, danger: false, at: 0 };
 /** Round number our local Game belongs to (a reloaded tab has none for the round in progress). */
 let localRound = 0;
+/** 3.8+: a round start that came in before the room state (a reloaded tab rejoining during the countdown). */
+let pendingStart: { seed: number; inMs: number; round: number; at: number } | null = null;
 
 const myId = () => net.seat?.id ?? '';
 const meIn = (r: RoomState) => r.players.find((p) => p.id === myId());
@@ -1731,14 +1762,30 @@ const oppById = (id: string) => jar.opp.states.find((o) => o.id === id);
 const specBadge = document.getElementById('specbadge')!;
 
 let offlineTimer = 0;
+/** 3.8+: when Versus started waiting for the hosted room server (0: not waiting). */
+let wakingSince = 0;
 net.onStatus((st) => {
   netBadge.classList.toggle('hidden', mode !== 'versus' || st === 'online' || !room);
-  clearTimeout(offlineTimer);
+  if (st === 'online' || mode !== 'versus') {
+    wakingSince = 0;
+    clearTimeout(offlineTimer);
+    offlineTimer = 0;
+  }
   if (mode !== 'versus' || room) return;
   if (st === 'online') setLobbyError('');
-  // still not through after a few tries: say why instead of "Looking…" forever
-  else offlineTimer = window.setTimeout(() => {
-    if (mode === 'versus' && !room && net.status !== 'online') setLobbyError("Can't reach the room server. Open the game from the computer running it (same Wi-Fi).");
+  // still not through after a few tries: say why instead of "Looking…" forever. 3.8+: timed from the first
+  // try, not restarted by every retry (which held the message back until the retries were 4 s apart)
+  else if (!offlineTimer) offlineTimer = window.setTimeout(() => {
+    offlineTimer = 0;
+    if (mode !== 'versus' || room || net.status === 'online') return;
+    if (!hostedRelay()) return setLobbyError("Can't reach the room server. Open the game from the computer running it (same Wi-Fi).");
+    // the hosted server sleeps when nobody's playing: it's usually just waking up (this said "same Wi-Fi" before)
+    wakingSince ||= performance.now();
+    setLobbyError(
+      performance.now() - wakingSince < 75_000
+        ? 'Waking the room server… This can take up to a minute after a quiet spell.'
+        : "Can't reach the room server. Check your connection and try again.",
+    );
   }, 3500);
 });
 net.on(onNet);
@@ -1806,6 +1853,7 @@ if (!NATIVE) {
   });
   // reload / close tab mid-round: the browser asks first
   addEventListener('beforeunload', (e) => {
+    if (reloading) return; // an update reload only happens between rounds
     if (inGame() && (mode === 'versus' || !paused || game?.phase === 'falling')) e.preventDefault();
   });
 }
@@ -1941,6 +1989,12 @@ function onNet(m: ServerMsg): void {
     case 'room':
       return onRoom(m.room);
     case 'countdown':
+      // 3.8+: the server sends the start again to a player who rejoins early in a round; ignore it if we have it
+      if (m.round === localRound && game) return;
+      if (!room || !meIn(room)) {
+        pendingStart = { seed: m.seed, inMs: m.inMs, round: m.round, at: time };
+        return;
+      }
       return startVersusRound(m.seed, m.inMs, m.round);
     case 'opponent': {
       const o = oppById(m.id);
@@ -2006,6 +2060,11 @@ function onRoom(r: RoomState): void {
   const me = meIn(r);
   specBadge.classList.toggle('hidden', !(r.phase === 'playing' && me?.out && r.players.length > 2));
   if (r.phase === 'playing' && prev?.phase !== 'playing') sent.v = -1; // first snapshot of the round
+  if (pendingStart && pendingStart.round === r.round && (r.phase === 'countdown' || r.phase === 'playing') && meIn(r)) {
+    const st = pendingStart;
+    pendingStart = null;
+    startVersusRound(st.seed, Math.max(0, st.inMs - (time - st.at) * 1000), st.round);
+  }
   if (r.phase === 'playing' && localRound !== r.round) {
     // back from a reload mid-round: our board is gone, so this round goes to them; the match carries on
     localRound = r.round;
@@ -2020,6 +2079,8 @@ function onRoom(r: RoomState): void {
   switch (r.phase) {
     case 'lobby':
       clearTimeout(cardTimer);
+      localRound = 0; // a rematch counts its rounds from 1 again
+      pendingStart = null;
       haltRound();
       jar.setVersus(0);
       relayout(true);
@@ -2105,11 +2166,17 @@ function fullScreenApp(): void {
 }
 fullScreenApp();
 
+// iPhone Safari ignores user-scalable=no (since iOS 10): a pinch on a menu zoomed the whole page, and it stayed
+// zoomed once play started. Its own gesture events still let a page refuse the pinch (3.8+).
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+
 if (!autoJoin()) toMenu();
 lookForBeaten();
 
 // new version on the server? download it, reload (never mid-round) and say so
-startUpdateChecks(() => mode === 'versus' || (!!game && !paused && game.phase !== 'won' && game.phase !== 'lost'));
+// 3.8+: a paused round counts too. Going to the background pauses solo play, and reloading then lost a Journey
+// stage in progress (only Endless levels are saved mid-play) and set off the "Reload site?" prompt.
+startUpdateChecks(() => mode === 'versus' || inGame());
 
 // installed web app: offline solo play (not in dev, where it would cache stale code; not in the native app)
 if (import.meta.env.PROD && !NATIVE && 'serviceWorker' in navigator) {
