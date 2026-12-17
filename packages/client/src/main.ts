@@ -1003,6 +1003,11 @@ document.addEventListener('visibilitychange', () => {
 // the audio, and the menu music fades in. The installed app may start it at once.
 for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) document.addEventListener(ev, () => audio.unlock(), { capture: true, once: true });
 if (NATIVE) audio.unlock();
+// 3.8+: every later touch (and coming back into view) restarts sound the system stopped behind the game's back
+for (const ev of ['pointerdown', 'keydown'] as const) document.addEventListener(ev, () => audio.wake(), { capture: true });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) audio.wake();
+});
 
 // world scores that couldn't go up when the run ended (offline) go now, or when the phone's back online
 void flushPosts();

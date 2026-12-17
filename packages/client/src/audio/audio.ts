@@ -263,8 +263,12 @@ export class AudioEngine {
   private lap = 1;
   private anchorTime = 0; // time of a downbeat at the current tempo, for beatPhase()
 
+  /** The game suspended the sound on purpose (paused); `wake()` leaves it alone until resume()/unlock(). */
+  private held = false;
+
   /** Must be called from a user gesture (iOS/Chrome autoplay rules). */
   unlock(): void {
+    this.held = false;
     if (!this.ctx) {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return;
@@ -291,6 +295,11 @@ export class AudioEngine {
       this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      // 3.8+: the system stopped the sound (iPhone: a call, Siri, another app's audio): try to get it back.
+      // iOS only lets it restart from a tap, which wake() covers; elsewhere this is enough.
+      ctx.onstatechange = () => {
+        if (!document.hidden) this.wake();
+      };
     }
     void this.ctx.resume();
     if (this.wantMenu && this.menuTimer === null && this.timer === null) this.playMenu();
@@ -320,11 +329,24 @@ export class AudioEngine {
   }
 
   suspend(): void {
+    this.held = true;
     void this.ctx?.suspend();
   }
 
   resume(): void {
+    this.held = false;
     void this.ctx?.resume();
+  }
+
+  /**
+   * 3.8+: called on every tap (and when the game comes back into view). If the system stopped the sound without
+   * the game asking (iPhone: a call, Siri, the lock screen: the context is left "interrupted"), start it again.
+   * Before, only the pause screen's Resume did, so versus, which has no pause, could stay silent for good.
+   */
+  wake(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.held || ctx.state === 'running' || (ctx.state as string) === 'closed') return;
+    ctx.resume().catch(() => {});
   }
 
   // ------------------------------------------------------------------ voices
