@@ -1348,6 +1348,9 @@ function onGameEvents(events: GameEvent[]): void {
         audio.toonIn();
         break;
       case 'toonFire':
+        // 3.8+: from the second blast of a kind on this device, a tap can cut the hold after it short
+        toonHoldSkippable = cineSeen(CINE_TOON + e.kind);
+        cineMark(CINE_TOON + e.kind);
         audio.toonFire(e.kind);
         haptic('chain');
         break;
@@ -1588,6 +1591,10 @@ function updateRushButton(inIntro: boolean): void {
 /** Each cinematic plays in full once on this device; after that a tap skips the rest of it. */
 const CINE_INTRO = 'jellyjar.cine.intro';
 const CINE_BOW = 'jellyjar.cine.bow';
+/** 3.8+: one per Toon Blob kind ("jellyjar.cine.toon.boom"…): its blast has played in full on this device. */
+const CINE_TOON = 'jellyjar.cine.toon.';
+/** The Toon Blob blast going on now has been seen before: a tap may skip the hold after it. */
+let toonHoldSkippable = false;
 const cineSeen = (k: string) => {
   try {
     return !!localStorage.getItem(k);
@@ -1637,6 +1644,10 @@ function skipCinematic(): void {
     hideStageCard();
     jar.skipIntro();
     touch.release();
+    return;
+  }
+  if (!paused && toonHoldSkippable && game.skipToonHold()) {
+    touch.release(); // the tap only hurries the board on; it doesn't also turn the next Drop
     return;
   }
   if (!cineSeen(CINE_BOW)) return;

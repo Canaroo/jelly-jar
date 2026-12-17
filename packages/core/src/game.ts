@@ -295,6 +295,8 @@ export class Game {
   private toonSkipChain = false;
   /** The clear in progress is this Toon Blob's blast (the board holds a moment afterwards). */
   private toonBlast: ToonKind | null = null;
+  /** The board is holding still after a Toon Blob's blast (TOON_AFTER_FRAMES), so the blast can be seen. */
+  toonHold = false;
   /** The blob is on its way down: it falls slower (parachute). */
   toonDropping = false;
   /** The parachuting blob was sent straight down: it falls a row every frame. */
@@ -686,6 +688,7 @@ export class Game {
   // ---------------------------------------------------------------- resolve loop
 
   private stepSettle(): void {
+    this.toonHold = false;
     if (stepGravity(this.board, this.squishFall)) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
       this.version++;
@@ -848,6 +851,7 @@ export class Game {
     }
     this.phase = 'settling';
     this.timer = this.toonBlast ? TOON_AFTER_FRAMES : FALL_FRAMES;
+    this.toonHold = !!this.toonBlast;
     this.toonBlast = null;
   }
 
@@ -920,6 +924,16 @@ export class Game {
   /** Skip the rest of the final bow (solo, a tap once it's been seen): the last pop lands on the next frame. */
   skipFinale(): boolean {
     if (!this.finaleNow || this.phase !== 'clearing' || this.timer <= 1) return false;
+    this.timer = 1;
+    return true;
+  }
+
+  /**
+   * Skip the rest of the hold after a Toon Blob's blast (solo, a tap once that blob has been seen; 3.8+): the board
+   * moves on next frame. Presentation only: nothing about the board or the score changes.
+   */
+  skipToonHold(): boolean {
+    if (!this.toonHold || this.phase !== 'settling' || this.timer <= 1) return false;
     this.timer = 1;
     return true;
   }
