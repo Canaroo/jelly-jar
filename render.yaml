@@ -6,3 +6,13 @@ services:
     plan: free
     healthCheckPath: /health
     autoDeploy: true
+    # 3.8+: redeploy only when the room server itself changes. Every deploy restarts it and ends the matches being
+    # played, and most releases only change the game on GitHub Pages. (The server runs packages/server and
+    # packages/protocol; see the Dockerfile.)
+    buildFilter:
+      paths:
+        - packages/server/**
+        - packages/protocol/**
+        - Dockerfile
+        - package-lock.json
+        - render.yaml
