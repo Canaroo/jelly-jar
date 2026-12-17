@@ -1668,7 +1668,15 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' || e.key === ' ') skipCinematic();
 });
 
+/** Frame-rate cap off the play screen (see the ticker below). */
+const MENU_FPS = 64;
 app.ticker.add((ticker) => {
+  // 3.8+: off the play screen (menus, pause, result cards) nothing moves fast: about 60 fps is plenty, so 120 Hz
+  // phones don't draw twice as often for nothing. In play the frame rate is left to the screen. MENU_FPS is 64, not
+  // 60: Pixi truncates frame times to whole ms (a 16.7 ms frame counts as 16), so a cap of 60 skips frames on a
+  // plain 60 Hz screen; 64 (15.6 ms) never does.
+  const cap = game && !paused ? 0 : MENU_FPS;
+  if (ticker.maxFPS !== cap) ticker.maxFPS = cap;
   const dt = Math.min(ticker.deltaMS, 250);
   time += dt / 1000;
   rollScore(dt / 1000);
