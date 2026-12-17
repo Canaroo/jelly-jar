@@ -438,6 +438,33 @@ describe('input', () => {
     expect(g.active!.rot).toBe(1);
   });
 
+  /** Locks a Drop that clears a line, presses `cmds` on the first frame of the clear, then runs to the next spawn. */
+  function turnDuringClear(cmds: Cmd[]): Game {
+    const g = newGame(boardWith(['RRR.....']), [{ a: R, b: B }, { a: Y, b: Y }]);
+    run(g, 1, ['hard', 'hard']);
+    while (g.phase === 'settling') g.step();
+    expect(g.phase).toBe('clearing');
+    g.step({ cmds, soft: false });
+    untilFalling(g);
+    expect(g.phase).toBe('falling');
+    return g;
+  }
+
+  it('a rotate tapped at the start of a clear still turns the next Drop (3.8+: not only in the last 8 frames)', () => {
+    expect(CLEAR_FRAMES).toBeGreaterThan(8); // the tap really is outside the old window
+    expect(turnDuringClear(['cw']).active!.rot).toBe(1);
+  });
+
+  it('turns pressed during a clear add up: cw + ccw cancel, two cw make a half turn, ccw alone turns back', () => {
+    expect(turnDuringClear(['cw', 'ccw']).active!.rot).toBe(0);
+    expect(turnDuringClear(['cw', 'cw']).active!.rot).toBe(2);
+    expect(turnDuringClear(['ccw']).active!.rot).toBe(3);
+  });
+
+  it('a sideways move during a clear still expires (only turns carry over)', () => {
+    expect(turnDuringClear(['left']).active!.x).toBe(SPAWN_X);
+  });
+
   it('double-tap rotate in a 1-wide gap performs the 180° swap', () => {
     const b = boardWith();
     for (let y = 0; y < 12; y++) {
