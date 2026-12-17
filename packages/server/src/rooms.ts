@@ -62,7 +62,8 @@ interface Room {
 
 /** How long a dropped player keeps their seat before they forfeit. */
 export const REJOIN_GRACE_MS = 15_000;
-const ROUND_BREAK_MS = 3500;
+/** The pause between a round's end and the next countdown (3.8+: 2.5 s; 3.5 s before, 6.5 s from end to play). */
+export const ROUND_BREAK_MS = 2500;
 /**
  * A player who rejoins this soon after play starts (having dropped during the countdown, so they never got the
  * seed) is sent the round's start again and plays it; any later, a missing board is a lost round as before
@@ -200,7 +201,8 @@ export class Referee {
         delete room.state.roundReason;
         room.players.forEach((q) => {
           q.wins = 0;
-          q.ready = false;
+          // 3.8+: asking for the rematch counts as being ready for it (one tap less); the others still say so
+          q.ready = q === p;
           delete q.result;
         });
         return this.broadcast(room);

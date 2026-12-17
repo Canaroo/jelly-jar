@@ -11,7 +11,7 @@ import {
   type RoomState,
   type ServerMsg,
 } from '@jelly/protocol';
-import { LATE_START_MS, REJOIN_GRACE_MS, Referee, attachRelay, sameNetwork, type Clock, type Conn } from '../src/index.ts';
+import { LATE_START_MS, REJOIN_GRACE_MS, ROUND_BREAK_MS, Referee, attachRelay, sameNetwork, type Clock, type Conn } from '../src/index.ts';
 
 /** Manual clock: timers fire only when the test advances time. */
 class FakeClock implements Clock {
@@ -193,7 +193,24 @@ describe('rooms', () => {
     expect(b.room).toMatchObject({ phase: 'matchOver', matchWinner: a.id });
     b.say({ t: 'rematch' });
     expect(a.room.phase).toBe('lobby');
-    expect(a.room.players.every((p) => p.wins === 0 && !p.ready)).toBe(true);
+    expect(a.room.players.every((p) => p.wins === 0)).toBe(true);
+    // 3.8+: asking for the rematch counts as ready; one tap from the other player starts it
+    expect(a.room.players.find((p) => p.id === b.id)!.ready).toBe(true);
+    expect(a.room.players.find((p) => p.id === a.id)!.ready).toBe(false);
+    a.say({ t: 'set', ready: true });
+    expect(a.room.phase).toBe('countdown');
+  });
+
+  it('the next round counts down ROUND_BREAK_MS after the last one ends (3.8+: 2.5 s)', () => {
+    const { clock, a, b } = duel();
+    readyUp(a, b);
+    clock.advance(COUNTDOWN_MS);
+    a.say({ t: 'result', outcome: 'cleared' });
+    expect(ROUND_BREAK_MS).toBe(2500);
+    clock.advance(ROUND_BREAK_MS - 1);
+    expect(b.last('countdown')!.round).toBe(1);
+    clock.advance(1);
+    expect(b.last('countdown')!.round).toBe(2);
   });
 
   it('sends overtime after 3 minutes of play', () => {
