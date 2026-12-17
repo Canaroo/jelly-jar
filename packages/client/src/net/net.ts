@@ -70,6 +70,30 @@ export function webBase(relay = relayUrl()): string {
   return u.toString();
 }
 
+/** The room server is on the internet (wss://, e.g. the hosted one on Render), not a computer on this Wi-Fi. */
+export function hostedRelay(relay = relayUrl()): boolean {
+  return relay.startsWith('wss:');
+}
+
+let warmedAt = -Infinity;
+/**
+ * 3.8+: the hosted room server sleeps when idle and takes up to a minute to wake. Knock on it (its /health page)
+ * while the player is still on the menu, so it's up, or nearly, by the time they open Versus. At most every 5 min.
+ */
+export function warmRelay(): void {
+  if (!hostedRelay() || performance.now() - warmedAt < 5 * 60_000) return;
+  warmedAt = performance.now();
+  try {
+    const u = new URL(relayUrl());
+    u.protocol = 'https:';
+    u.pathname = '/health';
+    u.search = '';
+    void fetch(u, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
+  } catch {
+    /* a server address that isn't a URL: nothing to wake */
+  }
+}
+
 export function savedServer(): string {
   try {
     return localStorage.getItem(SERVER_KEY) || '';

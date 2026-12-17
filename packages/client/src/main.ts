@@ -7,7 +7,7 @@ import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
-import { NATIVE, Net, serverLabel } from './net/net';
+import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
 import { reloading, startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
@@ -800,6 +800,7 @@ function toMenu(view: 'home' | 'new' = 'home'): void {
   hideStageCard();
   applyTheme(settings.level);
   audio.menuMode(true); // calm, bubbly menu music (from the first touch: browsers wait for one)
+  warmRelay(); // the hosted room server sleeps when idle: start waking it now, in case Versus is next
   showMenu(settings, run, {
     onContinue: () => {
       audio.ui();
@@ -1733,14 +1734,30 @@ const oppById = (id: string) => jar.opp.states.find((o) => o.id === id);
 const specBadge = document.getElementById('specbadge')!;
 
 let offlineTimer = 0;
+/** 3.8+: when Versus started waiting for the hosted room server (0: not waiting). */
+let wakingSince = 0;
 net.onStatus((st) => {
   netBadge.classList.toggle('hidden', mode !== 'versus' || st === 'online' || !room);
-  clearTimeout(offlineTimer);
+  if (st === 'online' || mode !== 'versus') {
+    wakingSince = 0;
+    clearTimeout(offlineTimer);
+    offlineTimer = 0;
+  }
   if (mode !== 'versus' || room) return;
   if (st === 'online') setLobbyError('');
-  // still not through after a few tries: say why instead of "Looking…" forever
-  else offlineTimer = window.setTimeout(() => {
-    if (mode === 'versus' && !room && net.status !== 'online') setLobbyError("Can't reach the room server. Open the game from the computer running it (same Wi-Fi).");
+  // still not through after a few tries: say why instead of "Looking…" forever. 3.8+: timed from the first
+  // try, not restarted by every retry (which held the message back until the retries were 4 s apart)
+  else if (!offlineTimer) offlineTimer = window.setTimeout(() => {
+    offlineTimer = 0;
+    if (mode !== 'versus' || room || net.status === 'online') return;
+    if (!hostedRelay()) return setLobbyError("Can't reach the room server. Open the game from the computer running it (same Wi-Fi).");
+    // the hosted server sleeps when nobody's playing: it's usually just waking up (this said "same Wi-Fi" before)
+    wakingSince ||= performance.now();
+    setLobbyError(
+      performance.now() - wakingSince < 75_000
+        ? 'Waking the room server… This can take up to a minute after a quiet spell.'
+        : "Can't reach the room server. Check your connection and try again.",
+    );
   }, 3500);
 });
 net.on(onNet);
