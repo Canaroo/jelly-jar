@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Attack, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -82,6 +82,12 @@ const DROP_SHADOW_ALPHA = 0.3;
 const DROP_EDGE_ALPHA = 0.35;
 /** Rows over which the contact shadow under a falling Drop grows to full size. */
 const CONTACT_RANGE = 8;
+/** Incoming garbage: line opacity queued and armed, base wobble (Hz, doubled when armed), how fast it arms (1/s), let-go (s). */
+const GARBAGE_LINE = 0.12;
+const GARBAGE_LINE_ARMED = 0.22;
+const GARBAGE_WOBBLE_HZ = 7 / (Math.PI * 2);
+const GARBAGE_ARM_RATE = 10;
+const GARBAGE_LET_GO = 0.12;
 const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
 const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
@@ -181,6 +187,8 @@ export class JarView extends Container {
   firstMeet?: (kind: ToonKind) => boolean;
   /** The falling Drop just touched down (for a splat sound). */
   onLand?: () => void;
+  /** Incoming garbage just armed: it falls once this Drop locks (3.11+, for its creak). */
+  onGarbageArmed?: () => void;
   /** A Drop just landed on a Jelly's head (3.10+: for its "hmph"); once per lock, with the first such Jelly's colour. */
   onOof?: (color: Color) => void;
 
@@ -279,6 +287,12 @@ export class JarView extends Container {
   private dropLocked = false;
   private dropPopped = false;
   private fizzAt = -9;
+  /** Incoming garbage (renderIncoming): how armed the next attack looks (0..1), which attack that is, the wobble's phase. */
+  private garbArm = 0;
+  private garbArmedFor: Attack | null = null;
+  private garbPhase = 0;
+  private letGo: { at: number; drops: { x: number; color: Color }[] } | null = null;
+  private readonly garbBadge = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 16, fill: 0xffffff, stroke: { color: INK, width: 4, join: 'round' } } });
   private readonly streakBadge = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 18, fill: 0xffd34d, stroke: { color: 0x5a1a00, width: 4, join: 'round' } } });
   /** Jar party (2.3+): on a big chain the other Jellies hop to the beat for a moment. */
   private partyAt = -9;
@@ -305,9 +319,10 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.worldTab.addChild(this.worldTabG, this.worldTabText);
     this.worldTabText.anchor.set(0.5, 0.5);
-    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakBadge, this.tickPill, this.bubble);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakBadge, this.garbBadge, this.tickPill, this.bubble);
     this.streakBadge.anchor.set(0, 0.5);
     this.streakBadge.visible = false;
+    this.garbBadge.visible = false;
     this.tickPillText.anchor.set(0, 0.5);
     this.tickPill.addChild(this.tickPillBg, this.tickPillRing, this.tickPillText);
     this.tickPill.visible = false;
@@ -912,6 +927,7 @@ export class JarView extends Container {
           break;
         }
         case 'garbageIn':
+          this.letGo = { at: this.now, drops: e.cells.map((p) => ({ x: p.x, color: game.board.get(p.x, p.y)?.color ?? 0 })) };
           this.rippleFrom(e.cells, new Set(), 0.07);
           this.jiggle(0.045);
           break;
@@ -2346,28 +2362,116 @@ export class JarView extends Container {
       this.streakBadge.position.set(c * 0.3 * this.fx.xScale, c * 2.15); // under the Sugar Rush lollipop
       this.streakBadge.alpha = 0.92;
     }
-    let slot = 0;
-    for (const atk of game.pendingGarbage) {
-      atk.colors.forEach((col, i) => {
-        const x = atk.columns[i];
-        const bob = Math.sin(t * 7 + slot++) * c * 0.07;
-        const cx = x * c + c / 2;
-        const cy = -c * 0.5 + bob;
-        fx.moveTo(cx, cy - c * 0.3)
-          .quadraticCurveTo(cx + c * 0.24, cy + c * 0.02, cx, cy + c * 0.2)
-          .quadraticCurveTo(cx - c * 0.24, cy + c * 0.02, cx, cy - c * 0.3)
-          .fill({ color: PALETTE[col] });
-        fx.circle(cx - c * 0.06, cy - c * 0.02, c * 0.05).fill({ color: 0xffffff, alpha: 0.6 });
-        // tiny angry eyes on the incoming goo
-        fx.rect(cx - c * 0.09, cy - c * 0.02, c * 0.06, c * 0.025).fill({ color: INK });
-        fx.rect(cx + c * 0.03, cy - c * 0.02, c * 0.06, c * 0.025).fill({ color: INK });
-        fx.rect(cx - 1, 0, 2, jarH).fill({ color: PALETTE[col], alpha: 0.08 + 0.05 * Math.sin(t * 8) });
-      });
-    }
+    this.renderIncoming(fx, game, t, dt, jarH);
 
     this.drawSide(game, t);
     this.trio.update(t, beatPulse, danger, lost);
     if (this.versus) this.opp.update(t);
+  }
+
+  /**
+   * Incoming garbage (versus), in three states (3.11+). Before, the drops just bobbed above the jar until they fell, so
+   * nothing said *when*: it lands after your own pops, before your next Drop.
+   * - Queued: the drops bob above their columns with a faint line down each; "×N" when more than one attack waits
+   *   (one lands per Drop, the next in front, the rest fainter behind it).
+   * - Armed: the attack that lands next swells, wobbles twice as fast, and its lines turn to dashes running down to
+   *   the top of the stack, from the moment your Drop touches down (or while your pops play out) until it falls.
+   *   A soft two-note creak says so once (onGarbageArmed).
+   * - Letting go: when it falls, each drop stretches down for a moment before the pieces drop into the jar.
+   */
+  private renderIncoming(fx: Graphics, game: Game, t: number, dt: number, jarH: number): void {
+    const c = this.cell;
+    const pending = game.pendingGarbage;
+    const lead = pending[0];
+    const armed = !!lead && game.phase !== 'won' && game.phase !== 'lost' && (game.phase !== 'falling' || game.grounded);
+    this.garbArm += ((armed ? 1 : 0) - this.garbArm) * Math.min(1, dt * GARBAGE_ARM_RATE);
+    if (!lead) this.garbArmedFor = null;
+    else if (armed && this.garbArmedFor !== lead) {
+      this.garbArmedFor = lead;
+      this.onGarbageArmed?.();
+    }
+    const arm = lead ? this.garbArm : 0;
+    this.garbPhase += dt * (GARBAGE_WOBBLE_HZ * (1 + arm)) * Math.PI * 2;
+
+    // stack height per column, for the armed dashes
+    const top = (x: number): number => {
+      for (let y = VISIBLE_H - 1; y >= 0; y--) if (game.board.get(x, y)) return this.py(y);
+      return jarH;
+    };
+    // the ones behind first, so the attack that lands next is drawn on top
+    for (let a = pending.length - 1; a >= 0; a--) {
+      const atk = pending[a];
+      const isLead = a === 0;
+      const k = isLead ? arm : 0;
+      const alpha = isLead ? 1 : 0.55;
+      const lift = isLead ? 0 : c * 0.22 * Math.min(a, 2);
+      atk.colors.forEach((col, i) => {
+        const x = atk.columns[i];
+        const bob = Math.sin(this.garbPhase + i * 1.3 + a) * c * 0.07 * (1 + k * 0.6);
+        const cx = x * c + c / 2;
+        const cy = -c * 0.5 + bob - lift;
+        const sc = 1 + 0.25 * k;
+        this.goo(fx, cx, cy, sc, sc, col, alpha);
+        if (!isLead) return;
+        const lineA = GARBAGE_LINE + (GARBAGE_LINE_ARMED - GARBAGE_LINE) * k;
+        if (k < 0.5) fx.rect(cx - 1, 0, 2, jarH).fill({ color: PALETTE[col], alpha: lineA * (1 - k * 2) * (0.85 + 0.15 * Math.sin(t * 8)) });
+        if (k > 0.02) {
+          // dashes running down to where it will land
+          const end = top(x);
+          const dash = c * 0.3;
+          const gap = c * 0.2;
+          const off = (t * c * 2.2) % (dash + gap);
+          for (let y = -gap + off; y < end; y += dash + gap) {
+            const y0 = Math.max(0, y);
+            const y1 = Math.min(end, y + dash);
+            if (y1 > y0) fx.rect(cx - 1.5, y0, 3, y1 - y0).fill({ color: PALETTE[col], alpha: lineA * k });
+          }
+        }
+      });
+    }
+
+    // letting go: the drops that just fell stretch down from where they hung, then they're the pieces in the jar
+    const lg = this.letGo;
+    if (lg) {
+      const age = t - lg.at;
+      if (age >= GARBAGE_LET_GO) this.letGo = null;
+      else {
+        const u = age / GARBAGE_LET_GO;
+        for (const d of lg.drops) this.goo(fx, d.x * c + c / 2, -c * 0.5, 1.25 / (1 + 0.15 * u), 1.25 * (1 + 0.3 * u * u), d.color, 1 - 0.4 * u);
+      }
+    }
+
+    // ×N: more than one attack waiting
+    const badge = this.garbBadge;
+    badge.visible = pending.length > 1;
+    if (badge.visible) {
+      const label = `×${pending.length}`;
+      if (badge.text !== label) badge.text = label;
+      const fs = Math.round(c * 0.42);
+      if (badge.style.fontSize !== fs) badge.style.fontSize = fs;
+      const right = (Math.max(...lead!.columns) + 1) * c + c * 0.08;
+      const left = Math.min(...lead!.columns) * c - c * 0.08;
+      const onRight = right < W * c - c * 0.7;
+      badge.anchor.set(onRight ? 0 : 1, 0.5);
+      badge.position.set((onRight ? right : left) * this.stretch, -c * 0.5);
+    }
+  }
+
+  /** One drop of incoming goo, centred at (cx, cy), scaled from its tip (sx, sy), with tiny angry eyes. */
+  private goo(g: Graphics, cx: number, cy: number, sx: number, sy: number, color: Color, alpha: number): void {
+    const c = this.cell;
+    const tipY = cy - c * 0.3;
+    const P = (dx: number, dy: number): [number, number] => [cx + dx * c * sx, tipY + (dy + 0.3) * c * sy];
+    g.moveTo(...P(0, -0.3))
+      .quadraticCurveTo(...P(0.24, 0.02), ...P(0, 0.2))
+      .quadraticCurveTo(...P(-0.24, 0.02), ...P(0, -0.3))
+      .fill({ color: PALETTE[color], alpha });
+    const [hx, hy] = P(-0.06, -0.02);
+    g.circle(hx, hy, c * 0.05 * sx).fill({ color: 0xffffff, alpha: 0.6 * alpha });
+    const [ex, ey] = P(-0.09, -0.02);
+    g.rect(ex, ey, c * 0.06 * sx, c * 0.025 * sy).fill({ color: INK, alpha });
+    const [fx2] = P(0.03, -0.02);
+    g.rect(fx2, ey, c * 0.06 * sx, c * 0.025 * sy).fill({ color: INK, alpha });
   }
 
   /**
