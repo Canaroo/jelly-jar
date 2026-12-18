@@ -19,16 +19,16 @@ card.addEventListener('pointerdown', (e) => {
 });
 
 /** Bouncy "LEVEL n · name" card shown during the level intro; leaves after `holdSec`. */
-export function showStageCard(info: StageInfo, holdSec: number, points = ''): void {
+export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
   const lap = info.lap > 1 ? `<span class="lap">Lap ${info.lap}</span>` : '';
-  showCard('LEVEL', String(info.display), info.theme.name, [`${info.jellies} Jellies`, `Speed ×${info.speed.toFixed(2)}`], holdSec, lap, points);
+  showCard('LEVEL', String(info.display), info.theme.name, [`${info.jellies} Jellies`, `Speed ×${info.speed.toFixed(2)}`], holdSec, lap, par);
 }
 
 /** Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist. */
-export function showJourneyCard(st: JourneyStage, jellies: number, holdSec: number, points = ''): void {
+export function showJourneyCard(st: JourneyStage, jellies: number, holdSec: number, par = 0): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
-  showCard(st.twist ? 'SPECIAL STAGE' : 'STAGE', st.id, THEMES[st.world].name, [`${jellies} Jellies`, `${speed} speed`], holdSec, twist, points);
+  showCard(st.twist ? 'SPECIAL STAGE' : 'STAGE', st.id, THEMES[st.world].name, [`${jellies} Jellies`, `${speed} speed`], holdSec, twist, par);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */
@@ -36,7 +36,11 @@ export function showRoundCard(round: number, sub: string, meta: string[], holdSe
   showCard('ROUND', String(round), sub, meta, holdSec);
 }
 
-function showCard(kicker: string, num: string, name: string, meta: string[], holdSec: number, extra = '', points = ''): void {
+/**
+ * `par` (3.15+): the level's par gets its own big row on the card, "PAR 12 Drops", with what it's for, so it
+ * can't be missed (it used to be a small "Par 12" at the end of the How points work chip).
+ */
+function showCard(kicker: string, num: string, name: string, meta: string[], holdSec: number, extra = '', par = 0): void {
   hideStageCard();
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   card.innerHTML = `
@@ -44,7 +48,8 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     <div class="num">${num}</div>
     <div class="name">${e(name)}</div>
     <div class="meta">${meta.map((m) => `<span>${e(m)}</span>`).join('')}${extra}</div>
-    ${points ? `<button class="pts" type="button"><b>?</b><u>How points work</u><em>${e(points)}</em></button>` : ''}`;
+    ${par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">Clear the jar in fewer for a bonus</span></div>` : ''}
+    ${par > 0 ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}`;
   card.className = '';
   void card.offsetWidth; // restart the entrance animation
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
