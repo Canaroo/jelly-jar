@@ -57,9 +57,11 @@ export interface Settings {
   fever: boolean;
   /** Post finished runs to the world leaderboard (when the game has one). */
   worldScores: boolean;
+  /** Left-handed (3.13+): the RUSH! pill sits in the jar's bottom-left corner instead of the bottom-right. */
+  lefty: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'fever' | 'worldScores';
+type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'fever' | 'worldScores' | 'lefty';
 /**
  * Every on/off option, defined once (2.9+): Settings lists them all with their hints; the pause screen shows the
  * ones you'd change mid-game (`pause`) as chips, under the same names.
@@ -74,12 +76,13 @@ const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean; ic: I
   { key: 'flickDrop', label: 'Flick to drop', hint: 'Lift, then flick straight down', pause: true, ic: 'flick', c: C.red },
   { key: 'holdDrop', label: 'Hold to drop', hint: 'Keep still to speed it down', pause: true, ic: 'hold', c: C.blue77 },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true, ic: 'pad', c: C.plum80 },
+  { key: 'lefty', label: 'Left-handed', hint: 'RUSH! button on the left', pause: false, ic: 'hand', c: C.gold },
   { key: 'worldScores', label: 'World scores', hint: 'Put your runs on the world boards', pause: false, ic: 'globe', c: C.blue },
 ];
 const TOGGLES = OPTIONS.filter((o) => o.pause);
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true, lefty: false };
 
 export function loadSettings(): Settings {
   try {
