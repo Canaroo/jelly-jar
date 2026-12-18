@@ -167,7 +167,57 @@ const placeOverlays = () => {
     rb.style.top = `${oy + jar.y + 6}px`;
   }
   cornerSpan = { cols: Math.ceil(Math.max(dropInset, rushInset, 62) / jar.cell), rows: Math.ceil((8 + 56) / jar.cell) };
+  placeRushPill(ox, oy, ar, scrL, scrR);
 };
+/** The jar cells the RUSH! pill sits over (drag mode), for fading it when the stack is under it; null: not over the jar. */
+let pillSpan: { x0: number; x1: number; y0: number; y1: number } | null = null;
+/** The RUSH! pill's place: low in the jar, on the thumb's side (3.13+), or in the Buttons strip's middle gap. */
+function placeRushPill(ox: number, oy: number, ar: DOMRect, scrL: number, scrR: number): void {
+  const pill = document.getElementById('rushpill');
+  if (!pill) return;
+  pillSpan = null;
+  const strip = document.body.classList.contains('buttons');
+  pill.classList.toggle('strip', strip);
+  if (strip) {
+    const dp = document.querySelector('#touchzone .dpad')?.getBoundingClientRect();
+    const ac = document.querySelector('#touchzone .acts')?.getBoundingClientRect();
+    if (!dp || !ac || !dp.width) return;
+    const gap = ac.left - dp.right;
+    const w = Math.min(96, gap - 22); // 11px clear of the d-pad and the rotate buttons each side
+    const h = 64;
+    pillFits = w >= 46;
+    pill.style.width = `${w}px`;
+    pill.style.height = `${h}px`;
+    pill.style.left = `${dp.right + (gap - w) / 2 - ar.left}px`;
+    pill.style.top = `${dp.top + (dp.height - h) / 2 - ar.top}px`;
+    return;
+  }
+  const { w: jw, h: jh } = jar.jarSize;
+  const c = jar.cell;
+  const w = 118;
+  const h = 56;
+  const jx = ox + jar.x;
+  const jy = oy + jar.y;
+  // the thumb's side, kept EDGE_GAP from the screen's edge (edge swipes start there)
+  const left = pillLeft ? Math.max(jx + 10, scrL + EDGE_GAP) : Math.min(jx + jw - w - 10, scrR - EDGE_GAP - w);
+  // about 80% of the way down the screen (the bottom quarter, where a thumb rests), but inside the jar
+  const top = Math.min(window.innerHeight * 0.8 - h / 2 - ar.top, jy + jh - h - 14);
+  pillFits = true;
+  pill.style.width = `${w}px`;
+  pill.style.height = `${h}px`;
+  pill.style.left = `${left}px`;
+  pill.style.top = `${top}px`;
+  const cx0 = Math.max(0, Math.floor((left - jx) / c));
+  const cx1 = Math.min(W - 1, Math.floor((left + w - jx) / c));
+  const r0 = Math.floor((top - jy) / c);
+  const r1 = Math.floor((top + h - jy) / c);
+  // rows count up from the bottom; a row of margin above the pill
+  pillSpan = { x0: cx0, x1: cx1, y0: Math.max(0, VISIBLE_H - 1 - r1), y1: Math.min(VISIBLE_H - 1, VISIBLE_H - 1 - r0 + 1) };
+}
+/** The Buttons strip has room for the pill (narrow phones in landscape may not). */
+let pillFits = true;
+/** Left-handed: the pill goes bottom-left (set from the settings, which load after the first layout). */
+let pillLeft = false;
 /** How many columns/rows (from each top corner) the corner buttons sit over. */
 let cornerSpan = { cols: 2, rows: 2 };
 /** Shrinks the strip's level/score text until it fits its box (long scores, big phone font settings). */
@@ -237,6 +287,10 @@ function applySettings(s: Settings): void {
   if (document.body.classList.contains('buttons') !== s.buttons) {
     document.body.classList.toggle('buttons', s.buttons);
     relayout(true);
+  }
+  if (pillLeft !== s.lefty) {
+    pillLeft = s.lefty;
+    placeOverlays();
   }
   if (inputReady) setInputEnabled(inputOn);
 }
@@ -1503,6 +1557,43 @@ rushBtn.addEventListener('pointerdown', (e) => {
 });
 rushBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// 3.13+ the RUSH! pill: it only fires on a clean tap (lifted where it went down), so a drag that happens to
+// start on it can't set off a Rush by accident
+const rushPill = document.getElementById('rushpill')!;
+/** Touch screens get the pill; a mouse and keyboard reach the lollipop (or R) easily. */
+const coarse = matchMedia('(pointer: coarse)');
+let pillPress: { id: number; x: number; y: number } | null = null;
+rushPill.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (rushPill.classList.contains('hidden')) return;
+  pillPress = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  rushPill.classList.add('down');
+  try {
+    rushPill.setPointerCapture(e.pointerId);
+  } catch {
+    /* ignore */
+  }
+});
+const pillLift = (e: PointerEvent, cancel: boolean) => {
+  e.stopPropagation();
+  const p = pillPress;
+  if (!p || p.id !== e.pointerId) return;
+  pillPress = null;
+  rushPill.classList.remove('down');
+  const still = Math.hypot(e.clientX - p.x, e.clientY - p.y) < 14;
+  if (cancel || !still || !game || paused || !game.rushReady || rushPill.classList.contains('hidden')) return;
+  rushPending = true;
+  rushPill.classList.add('hidden'); // away at once; the Rush starts on the next frame
+};
+rushPill.addEventListener('pointerup', (e) => pillLift(e, false));
+rushPill.addEventListener('pointercancel', (e) => pillLift(e, true));
+rushPill.addEventListener('pointermove', (e) => {
+  const p = pillPress;
+  if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= 14) rushPill.classList.remove('down');
+});
+rushPill.addEventListener('contextmenu', (e) => e.preventDefault());
+
 /** A corner button fades right down when Jellies or Drops are under it, so the stack stays readable. */
 function fadeCornerButtons(): void {
   const g = game;
@@ -1517,6 +1608,14 @@ function fadeCornerButtons(): void {
   };
   rushBtn.classList.toggle('under', under(true));
   dropBtn.classList.toggle('under', under(false));
+  // the RUSH! pill, low in the jar: the stack is often under it, so it turns see-through (still tappable)
+  let pillUnder = false;
+  const ps = pillSpan;
+  if (g && ps && !rushPill.classList.contains('hidden')) {
+    for (let x = ps.x0; x <= ps.x1 && !pillUnder; x++) for (let y = ps.y0; y <= ps.y1; y++) if (g.board.get(x, y)) { pillUnder = true; break; }
+    if (!pillUnder && g.active) for (const c of dropCells(g.active)) if (c.x >= ps.x0 && c.x <= ps.x1 && c.y >= ps.y0 && c.y <= ps.y1) pillUnder = true;
+  }
+  rushPill.classList.toggle('under', pillUnder);
 }
 
 /** The first time the meter starts filling, point it out. */
@@ -1550,6 +1649,14 @@ function updateRushButton(inIntro: boolean): void {
     rushBtn.setAttribute('aria-label', state === 'ready' ? 'Start Sugar Rush' : state === 'recharging' ? 'Sugar Rush recharging' : 'Sugar Rush meter');
   }
   rushBtn.classList.toggle('shake', live && g!.shakeHeld);
+  const pillOn = state === 'ready' && !paused && !rushPending && pillFits && (coarse.matches || document.body.classList.contains('buttons'));
+  if (rushPill.classList.contains('hidden') === pillOn) {
+    rushPill.classList.toggle('hidden', !pillOn);
+    if (!pillOn) {
+      pillPress = null;
+      rushPill.classList.remove('down');
+    }
+  }
   if (!live) return;
   // recharging: a grey fill creeps up as Drops land, with the Drops still to go in the middle
   const meter = g!.rushing ? g!.rushFrames / RUSH_FRAMES : state === 'recharging' ? 1 - g!.rushCooldown / RUSH_COOLDOWN_DROPS : g!.rushMeter;

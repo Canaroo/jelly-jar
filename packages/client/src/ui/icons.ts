@@ -57,6 +57,7 @@ const ICONS = {
   flick: `<path d="M14 3 v18 m-6 -6 l6 7 l6 -7" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4 l3 3 M22 4 l-3 3" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`,
   hold: `<circle cx="14" cy="15" r="9" fill="${C.blue77}" ${S}/><path d="M10 13 l4 4 l4 -4" fill="none" ${S}/><path d="M14 2 v3 M5 5 l2 2 M23 5 l-2 2" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`,
   pad: `<rect x="3" y="7" width="22" height="15" rx="7" fill="${C.plum80}" ${S}/><path d="M8 14.5 h6 M11 11.5 v6" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><circle cx="19" cy="12.5" r="1.8" fill="${INK}"/><circle cx="21" cy="16.5" r="1.8" fill="${INK}"/>`,
+  hand: `<path d="M9 24 q-4 -3 -4 -9 v-2 a2 2 0 0 1 4 0 v1 v-8 a2 2 0 0 1 4 0 v6 v-8 a2 2 0 0 1 4 0 v8 v-6 a2 2 0 0 1 4 0 v12 q0 6 -7 6z" fill="${C.gold}" ${S}/>`,
   globe: `<circle cx="14" cy="14" r="10.5" fill="${C.blue77}" ${S}/><path d="M8 8 q4 2 3 6 q-1 3 2 5 M18 5 q-2 4 2 6 q3 1 4 4" fill="${C.mint}" ${S}/>`,
   play: `<path d="M8 5 l14 9 l-14 9z" fill="${W}" ${S}/>`,
   retry: `<path d="M21 9 a9 9 0 1 0 2 8" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="M23 3 v7 h-7" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
