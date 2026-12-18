@@ -1694,6 +1694,17 @@ body.beaten #arena canvas {
 .home-panel .iconbar button:nth-child(2) { border-color: color-mix(in srgb, var(--blue-69) 55%, transparent); }
 .home-panel .iconbar button:nth-child(3) { border-color: color-mix(in srgb, var(--red-65) 55%, transparent); }
 @media (hover: hover) { .home-panel .iconbar button:hover { background: color-mix(in srgb, var(--line) 95%, transparent); } }
+/* Install app (3.10): a small pill under the Play buttons, only where the game can be installed */
+.install-slot { display: flex; justify-content: center; margin: -2px 0 -4px; }
+.install-slot[hidden] { display: none; }
+.install-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px 7px 11px; cursor: pointer;
+  border-radius: var(--r-pill); border: 2px solid color-mix(in srgb, var(--blue-69) 55%, transparent);
+  background: color-mix(in srgb, var(--candy) 85%, transparent); color: var(--white); font: 600 14px/1 var(--display);
+  box-shadow: var(--spec), 0 2px 0 var(--candy-lip); backdrop-filter: blur(6px);
+}
+.install-btn svg { width: 18px; height: 18px; fill: none; stroke: var(--blue-69); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.install-btn:active { transform: translateY(2px) scale(0.97); box-shadow: var(--spec), 0 0 0 var(--candy-lip); }
 .home-panel .version { margin: 0; text-shadow: 0 1px 4px var(--black); }
 
 /* Get ready: speed and music as big friendly picks */
