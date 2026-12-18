@@ -3041,3 +3041,32 @@ svg.b-star { width: 15px; height: 15px; }
 .jscores .js-stars span:not(.on) svg path { fill: var(--cream-82); }
 .jscores .js-rank { display: inline-flex; align-items: center; gap: 2px; min-width: 46px; justify-content: flex-end; font-weight: 800; font-size: 13px; color: var(--text); }
 .jscores .js-rank svg { width: 18px; height: 18px; }
+
+/* Pick how to play (3.17): Play opens this; one big card per mode, saying what it is */
+.mode-pick { display: flex; flex-direction: column; gap: 14px; margin: 4px 0 16px; }
+.mode-big { position: relative; display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 16px; border-radius: var(--r-22); border: 3px solid var(--cream); cursor: pointer; transition: transform 120ms; }
+.mode-big:active { transform: translateY(2px) scale(0.98); }
+.mode-big .mb-top { display: flex; align-items: center; gap: 12px; }
+.mode-big .mb-ico { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: var(--r-16); background: color-mix(in srgb, var(--white) 22%, transparent); }
+.mode-big .mb-ico svg { width: 38px; height: 38px; }
+.mode-big b { display: block; font: 700 28px/1 var(--display); }
+.mode-big small { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font: 700 13px/1.2 var(--display); opacity: 0.9; margin-top: 3px; }
+.mode-big small svg { width: 15px; height: 15px; }
+.mode-big .mb-what { font: 500 15px/1.35 var(--display); }
+.mode-big .mb-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mode-big .mb-chips i { font: 700 12px/1 var(--display); font-style: normal; padding: 6px 10px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--black) 18%, transparent); }
+.mode-big .mb-tag { position: absolute; top: -13px; right: 14px; padding: 5px 11px; border-radius: var(--r-pill); background: var(--cream); color: var(--red); font: 700 13px/1 var(--display); border: 2px solid var(--red); transform: rotate(3deg); }
+.mb-j { background: linear-gradient(180deg, color-mix(in srgb, var(--red) 70%, white), var(--red)); color: var(--white); box-shadow: var(--spec), 0 5px 0 var(--red-35); }
+.mb-e { background: linear-gradient(180deg, var(--gold) 0%, var(--yellow) 55%, var(--gold-70) 100%); color: var(--orange-16); box-shadow: var(--spec), 0 5px 0 var(--gold-48); }
+.mode-pick .linkbtn { align-self: center; margin-top: -4px; }
+.mode-pick .linkbtn { color: var(--ink); text-shadow: none; }
+/* small phones: drop the chips and tighten up, so both cards fit without scrolling */
+@media (max-height: 700px) {
+  .mode-pick { gap: 10px; }
+  .mode-big { padding: 12px 14px; gap: 7px; }
+  .mode-big .mb-chips { display: none; }
+  .mode-big .mb-ico { width: 44px; height: 44px; }
+  .mode-big .mb-ico svg { width: 30px; height: 30px; }
+  .mode-big b { font-size: 24px; }
+  .mode-big .mb-what { font-size: 14px; }
+}
