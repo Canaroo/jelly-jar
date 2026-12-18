@@ -115,7 +115,9 @@ export function boingLetter(el: Element, hard: boolean): void {
 
 function step(t: number): void {
   raf = 0;
-  if (!root || !root.isConnected || root.offsetParent === null) return; // menu closed: stop until shown again
+  // menu closed (display: none somewhere above): stop until shown again. Not offsetParent: that is always null
+  // for the backdrop since 3.18 made it position: fixed, which froze the Drops.
+  if (!root || !root.isConnected || root.getClientRects().length === 0) return;
   const dt = Math.min(0.05, (t - (last || t)) / 1000);
   last = t;
   const H = vh();

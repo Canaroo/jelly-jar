@@ -2637,8 +2637,9 @@ body.versus #parbar { display: none; }
    ===================================================================================================== */
 
 /* the overlay scrolls, so a tall card (and its tab) is never clipped */
-/* 3.18+: the top inset keeps the title tab below a notch or punch-hole camera in the installed app */
-.overlay { place-items: initial; overflow-y: auto; overscroll-behavior: contain; padding: calc(env(safe-area-inset-top) + 46px) 0 34px; }
+.overlay { place-items: initial; overflow-y: auto; overscroll-behavior: contain; padding: 46px 0 34px; }
+/* 3.19+: on cards only (home already pads itself), the top inset keeps the title tab below a notch or camera */
+.overlay.sheet { padding-top: calc(env(safe-area-inset-top) + 46px); }
 
 .panel:not(.home-panel) {
   /* inside a card, the UI's colour roles flip to ink on cream */
