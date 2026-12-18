@@ -161,6 +161,58 @@ export type MusicStyle = 'original' | 'fever';
 /** Per-color voice for squelches (MIDI): Ruby low, Cobalt middle, Amber high. */
 const VOICE = [64, 69, 74];
 
+/**
+ * The mix (3.10+). Before, one compressor on the master took music and effects together, so every clear squashed
+ * the music by a random amount and a 4-chain came out about as loud as a single pop. Now each has its own:
+ * music: a gentle compressor; effects: a fast limiter; the master: only a safety limiter just under full scale.
+ * [threshold dB, ratio, attack s, release s, knee dB]
+ */
+const MUSIC_COMP = [-18, 2, 0.01, 0.25, 10] as const;
+const SFX_LIMIT = [-6, 12, 0.001, 0.08, 0] as const;
+const MASTER_LIMIT = [-1, 20, 0.001, 0.1, 0] as const;
+/** Master gain (0.8 before 3.10, into the old compressor's makeup gain). */
+const MASTER_GAIN = 0.8;
+/** Keeps the music as loud as it was before 3.10 (measured: the new chain played it 3.6 dB louder). */
+const MUSIC_TRIM_DB = -3.6;
+/** How much the music steps back under a clear (gain), from chain 1 and from chain DUCK_DEEP_FROM. */
+export const DUCK = 0.708; // -3 dB
+export const DUCK_DEEP = 0.5; // -6 dB
+export const DUCK_DEEP_FROM = 3;
+/** Duck timing (s): down in DUCK_ATTACK, held until DUCK_HOLD, back up over DUCK_RELEASE. */
+export const DUCK_ATTACK = 0.015;
+export const DUCK_HOLD = 0.1;
+export const DUCK_RELEASE = 0.22;
+/** At most this many Jelly voices at once; more are dropped (a big pop used to stack a dozen). */
+export const MAX_VOICES = 6;
+
+/**
+ * Per-sound level trims (dB), set from offline renders (peak dBFS through the 3.10 mix) so the everyday sounds sit in
+ * order under the big ones and each chain step is louder than the last. Peaks before 3.10 → now:
+ * move -35 → -32, hard drop -34.5 → -30, rotate -23 → -24, land -28 → -22, lock -21 → -19;
+ * a clear (CLEAR_DB, by chain 1, 2, 3, 4+) was -11.6, -10.6, ~-10.5, -10.4 → -11, -9.5, -8, -6.5.
+ */
+const TRIM_DB = { move: 14.8, rotate: -3.7, land: 11.7, lock: 10.2, hardDrop: 11.2 };
+type TrimName = keyof typeof TRIM_DB;
+const CLEAR_DB = [-3.7, -4.6, -2.2, -0.9];
+
+/** Major pentatonic steps: a pop's notes, and the chain arpeggio, climb this scale (so they're always in key). */
+const PENTA = [0, 2, 4, 7, 9];
+/** The `i`th note of the major pentatonic, in semitones above its root. */
+export const pent = (i: number): number => 12 * Math.floor(i / 5) + PENTA[((i % 5) + 5) % 5];
+/** Bottom note (MIDI, before the key) of chain 1's pops: an octave under the chain arpeggio. */
+const POP_ROOT = 60;
+/** The notes (MIDI, before the key) of a pop of `n` bubbles on chain `chain`: a run up the scale, one step higher each chain. */
+export function popNotes(chain: number, n: number): number[] {
+  return Array.from({ length: n }, (_, i) => POP_ROOT + pent(Math.max(0, chain - 1) + i));
+}
+
+/** Each colour's pop when a Jelly goes (Voices): Ruby a low "bwop", Cobalt a mid "bloop", Amber a high "pip!". */
+const JELLY_POP: { f0: number; up: number; from: Vowel; to: Vowel; vel: number }[] = [
+  { f0: 165, up: 1.3, from: 'oh', to: 'ah', vel: 0.11 },
+  { f0: 220, up: 1.5, from: 'oo', to: 'oh', vel: 0.1 },
+  { f0: 587, up: 1.25, from: 'ih', to: 'ee', vel: 0.08 },
+];
+
 /** Vowel formants F1-F3 (Hz, adult values; the Jelly voice shifts them up). */
 type Vowel = 'oo' | 'oh' | 'ah' | 'ee' | 'ih';
 const VOWELS: Record<Vowel, [number, number, number]> = {
@@ -232,6 +284,13 @@ export class AudioEngine {
   };
   /** Every voice (the Jellies' and the blobs' babble) goes through here, so Settings can switch voices off alone. */
   private voiceBus!: GainNode;
+  /** Between the music bus and its compressor: the clear's duck works here, apart from the volume and other ducks. */
+  private duck!: GainNode;
+  private trim = {} as Record<TrimName, GainNode>;
+  /** The last clear's chain step, for the pop that ends it. */
+  private chainNow = 1;
+  /** When each voice now playing ends (MAX_VOICES). */
+  private voiceEnds: number[] = [];
   private noiseBuf!: AudioBuffer;
   private timer: number | null = null;
 
@@ -285,21 +344,32 @@ export class AudioEngine {
       }
       const ctx = new Ctx({ latencyHint: 'interactive' });
       this.ctx = ctx;
+      const comp = (c: readonly [number, number, number, number, number]): DynamicsCompressorNode => {
+        const n = ctx.createDynamicsCompressor();
+        [n.threshold.value, n.ratio.value, n.attack.value, n.release.value, n.knee.value] = c;
+        return n;
+      };
       this.master = ctx.createGain();
-      this.master.gain.value = 0.8;
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.ratio.value = 4;
-      this.master.connect(comp).connect(ctx.destination);
+      this.master.gain.value = MASTER_GAIN;
+      this.master.connect(comp(MASTER_LIMIT)).connect(ctx.destination);
       this.sfxBus = ctx.createGain();
       this.sfxBus.gain.value = this.sfxOn ? T.sfxVolume : 0;
-      this.sfxBus.connect(this.master);
+      this.sfxBus.connect(comp(SFX_LIMIT)).connect(this.master);
+      for (const k of Object.keys(TRIM_DB) as TrimName[]) {
+        const g = ctx.createGain();
+        g.gain.value = 10 ** (TRIM_DB[k] / 20);
+        g.connect(this.sfxBus);
+        this.trim[k] = g;
+      }
       this.voiceBus = ctx.createGain();
       this.voiceBus.gain.value = this.voicesOn ? 1 : 0;
       this.voiceBus.connect(this.sfxBus);
       this.musicBus = ctx.createGain();
       this.musicBus.gain.value = this.musicOn ? T.musicVolume : 0;
-      this.musicBus.connect(this.master);
+      this.duck = ctx.createGain();
+      const musicTrim = ctx.createGain();
+      musicTrim.gain.value = 10 ** (MUSIC_TRIM_DB / 20);
+      this.musicBus.connect(this.duck).connect(comp(MUSIC_COMP)).connect(musicTrim).connect(this.master);
       this.menuBus = ctx.createGain();
       this.menuBus.gain.value = 0;
       this.menuBus.connect(this.musicBus);
@@ -425,6 +495,10 @@ export class AudioEngine {
    */
   private voice(t: number, dur: number, f0: number, f0End: number, from: Vowel, to: Vowel, vel: number, dest: AudioNode = this.voiceBus, formant = 1.35): void {
     const ctx = this.ctx!;
+    // 3.10+: a crowd of voices turns to mush (and costs a filter bank each): past MAX_VOICES, drop the newest
+    this.voiceEnds = this.voiceEnds.filter((e) => e > t);
+    if (this.voiceEnds.length >= MAX_VOICES) return;
+    this.voiceEnds.push(t + dur);
     const src = ctx.createOscillator();
     src.type = 'sawtooth';
     src.frequency.setValueAtTime(f0, t);
@@ -619,9 +693,9 @@ export class AudioEngine {
     if (!this.ok()) return;
     const t = this.now;
     const f = mtof(VOICE[color] ?? 69) * (1 + (Math.random() - 0.5) * 0.06);
-    this.osc('sine', f, t, 0.09, 0.06, this.sfxBus, { freqEnd: f * 0.7 });
-    this.osc('triangle', 1650, t, 0.025, 0.02, this.sfxBus);
-    this.noise(t, 0.035, 0.035, 'lowpass', 700, this.sfxBus);
+    this.osc('sine', f, t, 0.09, 0.06, this.trim.move, { freqEnd: f * 0.7 });
+    this.osc('triangle', 1650, t, 0.025, 0.02, this.trim.move);
+    this.noise(t, 0.035, 0.035, 'lowpass', 700, this.trim.move);
   }
 
   /** Rubbery squeak: a Drop squished against a wall, or a poked title. */
@@ -638,8 +712,8 @@ export class AudioEngine {
     if (!this.ok()) return;
     const t = this.now;
     const f = mtof((VOICE[color] ?? 69) - 12);
-    this.osc('sine', f, t, 0.22, 0.12, this.sfxBus, { freqEnd: f * 0.45 });
-    this.noise(t, 0.07, 0.06, 'lowpass', 500, this.sfxBus);
+    this.osc('sine', f, t, 0.22, 0.12, this.trim.land, { freqEnd: f * 0.45 });
+    this.noise(t, 0.07, 0.06, 'lowpass', 500, this.trim.land);
   }
 
   /** Nervous two-note sting: one Jelly left. */
@@ -654,55 +728,94 @@ export class AudioEngine {
   rotate(quick: boolean): void {
     if (!this.ok()) return;
     const t = this.now;
-    this.marimba(quick ? 91 : 88, t, 0.5, this.sfxBus);
-    this.osc('sine', 420, t, 0.07, 0.08, this.sfxBus, { freqEnd: 760 }); // bloop as it turns
-    if (quick) this.marimba(96, t + 0.05, 0.35, this.sfxBus);
+    this.marimba(quick ? 91 : 88, t, 0.5, this.trim.rotate);
+    this.osc('sine', 420, t, 0.07, 0.08, this.trim.rotate, { freqEnd: 760 }); // bloop as it turns
+    if (quick) this.marimba(96, t + 0.05, 0.35, this.trim.rotate);
   }
 
   lock(): void {
     if (!this.ok()) return;
     const t = this.now;
-    this.osc('sine', 180, t, 0.5, 0.09, this.sfxBus, { freqEnd: 70 });
-    this.noise(t, 0.05, 0.12, 'lowpass', 900, this.sfxBus);
-    this.osc('sine', 2400, t + 0.07, 0.03, 0.05, this.sfxBus); // tiny "set" glint
+    this.osc('sine', 180, t, 0.5, 0.09, this.trim.lock, { freqEnd: 70 });
+    this.noise(t, 0.05, 0.12, 'lowpass', 900, this.trim.lock);
+    this.osc('sine', 2400, t + 0.07, 0.03, 0.05, this.trim.lock); // tiny "set" glint
   }
 
   hardDrop(rows: number): void {
     if (!this.ok()) return;
     const t = this.now;
-    this.noise(t, 0.06 + rows * 0.006, 0.18, 'bandpass', 3000, this.sfxBus, 500);
+    this.noise(t, 0.06 + rows * 0.006, 0.18, 'bandpass', 3000, this.trim.hardDrop, 500);
   }
 
   /** Arpeggio note per cascade step, slight random detune so repeats never sound identical. */
   clear(chain: number, jellies: number): void {
     if (!this.ok()) return;
     const t = this.now;
+    this.chainNow = chain;
+    this.duckMusic(chain);
+    // 3.10+: each chain step a little louder than the last (they all came out about the same through the old compressor)
+    const out = this.ctx!.createGain();
+    out.gain.value = 10 ** (CLEAR_DB[Math.min(chain, CLEAR_DB.length) - 1] / 20);
+    out.connect(this.sfxBus);
+    const sfx = out;
     const n = CHAIN_NOTES[Math.min(chain - 1, CHAIN_NOTES.length - 1)] + this.transpose;
     const det = (Math.random() - 0.5) * 16;
-    this.marimba(n, t, 0.9, this.sfxBus, det);
-    this.marimba(n + 7, t + 0.045, 0.5, this.sfxBus, det);
+    this.marimba(n, t, 0.9, sfx, det);
+    this.marimba(n + 7, t + 0.045, 0.5, sfx, det);
     if (chain >= 2) {
-      this.marimba(n + 12, t + 0.09, 0.45, this.sfxBus, det);
+      this.marimba(n + 12, t + 0.09, 0.45, sfx, det);
       // whee! a slide-whistle swoop that climbs higher each chain step, then sparkly glints
       const top = Math.min(chain, 5);
-      this.osc('triangle', mtof(n), t + 0.02, 0.16, 0.28 + top * 0.04, this.sfxBus, { attack: 0.03, freqEnd: mtof(n + 12 + top * 3) });
-      for (let i = 0; i < top + 1; i++) this.osc('sine', mtof(n + 24 + ((i * 5) % 12)), t + 0.12 + i * 0.05, 0.07, 0.18, this.sfxBus);
-      if (chain >= 3) this.noise(t, 0.35, 0.07, 'bandpass', 900, this.sfxBus, 5000); // crowd-ish whoosh
+      this.osc('triangle', mtof(n), t + 0.02, 0.16, 0.28 + top * 0.04, sfx, { attack: 0.03, freqEnd: mtof(n + 12 + top * 3) });
+      for (let i = 0; i < top + 1; i++) this.osc('sine', mtof(n + 24 + ((i * 5) % 12)), t + 0.12 + i * 0.05, 0.07, 0.18, sfx);
+      if (chain >= 3) this.noise(t, 0.35, 0.07, 'bandpass', 900, sfx, 5000); // crowd-ish whoosh
     }
-    if (jellies > 0) this.osc('sine', 520, t, 0.12, 0.12, this.sfxBus, { freqEnd: 1300 }); // jelly squeal
+    void jellies; // 3.10+: each Jelly gets its own colour's voice when it pops (pop()), not one squeal for all
   }
 
-  /** Wet bubbly pops, one per few cells. */
-  pop(cells: number): void {
+  /**
+   * Wet bubbly pops, one per few cells, then a pop of each popped Jelly's own voice. Since 3.10 the bubbles run up the
+   * major pentatonic in the stage's key (they were random pitches that clashed with the music), starting one step
+   * higher each chain step, so a cascade climbs. `jellies`: the colours of the Jellies that popped.
+   */
+  pop(cells: number, jellies: readonly number[] = []): void {
     if (!this.ok()) return;
     const t = this.now;
-    const n = Math.min(6, Math.ceil(cells / 2));
-    for (let i = 0; i < n; i++) {
-      const tt = t + i * 0.022 + Math.random() * 0.01;
-      const f = 300 + Math.random() * 500;
-      this.osc('sine', f, tt, 0.22, 0.06, this.sfxBus, { freqEnd: f * 2.6 });
-    }
+    const notes = popNotes(this.chainNow, Math.min(6, Math.ceil(cells / 2)));
+    notes.forEach((m, i) => {
+      const tt = t + i * 0.022;
+      const f = mtof(m + this.transpose) * 2 ** (((Math.random() - 0.5) * 16) / 1200); // ±8 cents
+      this.osc('sine', f, tt, 0.22, 0.06, this.sfxBus, { freqEnd: f * 2 });
+    });
     this.noise(t, 0.09, 0.1, 'highpass', 2500, this.sfxBus);
+    // the Jellies themselves: at most one voice per colour, a hair apart
+    [...new Set(jellies)].slice(0, 3).forEach((c, i) => {
+      const v = JELLY_POP[c] ?? JELLY_POP[0];
+      this.voice(t + 0.02 + i * 0.04, 0.09, v.f0, v.f0 * v.up, v.from, v.to, v.vel);
+    });
+    this.chainNow = 1; // a pop with no clear before it (the home screen's) starts at the bottom
+  }
+
+  /**
+   * A Drop just landed on a Jelly's head (its "oof" face): a short, put-out "hmph". Voices are a seasoning, so at most
+   * one every 0.6 s.
+   */
+  hmph(color = 0): void {
+    if (!this.ok() || !this.voiceFree(0.6)) return;
+    const f = 260 * (color === 2 ? 1.4 : color === 1 ? 1.15 : 1);
+    this.voice(this.now, 0.07, f, f * 0.77, 'oh', 'oo', 0.07);
+  }
+
+  /** The music steps back under a clear, -3 dB (-6 dB from chain 3), and comes straight back (DUCK_*). */
+  private duckMusic(chain: number): void {
+    const g = this.duck.gain;
+    const t = this.now;
+    const depth = chain >= DUCK_DEEP_FROM ? DUCK_DEEP : DUCK;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(Math.min(1, g.value), t);
+    g.linearRampToValueAtTime(depth, t + DUCK_ATTACK);
+    g.setValueAtTime(depth, t + DUCK_HOLD);
+    g.linearRampToValueAtTime(1, t + DUCK_HOLD + DUCK_RELEASE);
   }
 
   /** Pneumatic two-tone chime: incoming garbage. */
