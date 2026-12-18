@@ -73,11 +73,13 @@ const hudEl = document.getElementById('hud')!;
  * The par meter (2.5+): how the level's under-par bonus is doing, live. It starts full ("Bonus +1,880, −20 a Drop";
  * 3.1+ says what it is, a shrinking bonus, instead of golf's "94 under par") and melts a little with every Drop,
  * so you can tell at a glance whether to hurry; once par is reached it turns red: "Par reached: no bonus".
+ * 3.15+: it leads with the count players go by, "9 Drops to par", big, then the bonus; and it gives a little
+ * bounce as the stage card leaves, so the eye goes from the card's "Par 12" to the meter counting it down.
  */
 const parEl = document.createElement('div');
 parEl.id = 'parbar';
 parEl.className = 'hidden';
-parEl.innerHTML = '<i class="pb-fill"></i><span class="pb-txt"><span class="pb-w">Bonus</span><b class="pb-pts">+0</b><span class="pb-n"></span></span>';
+parEl.innerHTML = '<i class="pb-fill"></i><span class="pb-txt"><b class="pb-left"></b><span class="pb-w">Drops to par</span><b class="pb-pts">+0</b><span class="pb-b">bonus</span></span>';
 document.getElementById('app')!.appendChild(parEl);
 /** Portrait phones: the score bar folds into the jar's top strip so the jar gets that height (and so width). */
 const portrait = matchMedia('(max-aspect-ratio: 4/5)');
@@ -129,6 +131,7 @@ const placeOverlays = () => {
     parEl.style.width = `${pr.w}px`;
     parEl.style.height = `${pr.h}px`;
     parEl.classList.toggle('side', !r);
+    fitPar();
   }
   // The corner buttons keep at least EDGE_GAP px from the screen's sides (since 1.45): phones start the
   // back / app-switch swipe from there, and a thumb aimed at a button that close can set it off instead.
@@ -627,7 +630,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   const changed = applyTheme(level);
   const hold = jar.reset(game, true, CARD_HOLD);
   introUntil = time + hold;
-  showStageCard(stageInfo(level), hold, `Par ${game.par}`);
+  showStageCard(stageInfo(level), hold, game.par);
   beginRound(changed, !!toon);
 }
 
@@ -789,8 +792,8 @@ function startStage(index: number): void {
   if (st.twist) {
     // the special stage's party card first, then the stage card for the rest of the intro
     audio.toonEarned();
-    showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), `Par ${g.par}`));
-  } else showJourneyCard(st, game.jellies, hold, `Par ${game.par}`);
+    showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), g.par));
+  } else showJourneyCard(st, game.jellies, hold, game.par);
   beginRound(changed, !!st.toon);
   shown.score = -1;
   updateHud(false);
@@ -1094,7 +1097,7 @@ function setScoreShown(v: number): void {
   bestCheck(v);
 }
 // ------------------------------------------------------------------ par meter
-const parN = parEl.querySelector<HTMLElement>('.pb-n')!;
+const parLeft = parEl.querySelector<HTMLElement>('.pb-left')!;
 const parW = parEl.querySelector<HTMLElement>('.pb-w')!;
 const parPts = parEl.querySelector<HTMLElement>('.pb-pts')!;
 const parFill = parEl.querySelector<HTMLElement>('.pb-fill')!;
@@ -1111,6 +1114,31 @@ function parSetup(): void {
   parDrops = -1;
   parTick();
 }
+/** The meter's words, long and short ("Drops to par", "to par"): `fitPar` picks what fits. */
+let parWords: [string, string] = ['Drops to par', 'to par'];
+/**
+ * Small phones give the meter as little as 130 px (and the landscape side meter is a small box): drop words until it fits. Steps: the whole line,
+ * then without the "bonus" word, then "12 to par +240", then just "12 to par" (the count matters most).
+ */
+function fitPar(): void {
+  if (parEl.classList.contains('hidden')) return;
+  const txt = parEl.querySelector<HTMLElement>('.pb-txt')!;
+  const room = parEl.clientWidth - 10;
+  const side = parEl.classList.contains('side');
+  for (let step = 0; step < 4; step++) {
+    parEl.dataset.fit = String(step);
+    parW.textContent = parWords[step >= 2 ? 1 : 0];
+    // the side meter (landscape) may wrap to two lines: there it's the height that has to fit
+    if (side ? txt.offsetHeight <= parEl.clientHeight : txt.scrollWidth <= room) return;
+  }
+}
+/** The stage card just left: the par meter bounces and glows once, so the eye lands on it (3.15+). */
+function parSpotlight(): void {
+  if (mode !== 'solo' || !game?.par || parEl.classList.contains('hidden')) return;
+  parEl.classList.remove('spot');
+  void parEl.offsetWidth;
+  parEl.classList.add('spot');
+}
 function parTick(): void {
   const g = game;
   if (!g || mode !== 'solo' || !g.par) return;
@@ -1122,12 +1150,12 @@ function parTick(): void {
   const bonus = parBonus(g);
   const k = Math.max(0, left) / g.par;
   const state = left < 0 ? 'over' : left === 0 ? 'par' : k < 0.2 ? 'hurry' : k < 0.5 ? 'ok' : 'good';
-  // while the bonus is over its cap a Drop costs nothing, so the "−20 a Drop" only shows once it's melting
-  const per = PAR_POINTS * SPEEDS[g.speed].scoreMult;
-  const melting = left > 0 && (left - 1) * PAR_POINTS < PAR_CAP;
-  parW.textContent = left > 0 ? 'Bonus' : 'Par reached:';
+  // "9 Drops to par +180"; then "Par reached: no bonus", "3 over par: no bonus"
+  parLeft.textContent = left !== 0 ? Math.abs(left).toLocaleString('en-US') : '';
+  parWords = left > 0 ? [left === 1 ? 'Drop to par' : 'Drops to par', 'to par'] : left === 0 ? ['Par reached:', 'Par reached'] : ['over par:', 'over par'];
   parPts.textContent = left > 0 ? `+${bonus.toLocaleString('en-US')}` : 'no bonus';
-  parN.textContent = melting ? `−${per.toLocaleString('en-US')} a Drop` : '';
+  parEl.classList.toggle('nob', left <= 0);
+  fitPar();
   parFill.style.width = `${(k * 100).toFixed(1)}%`;
   if (state !== parState) {
     parEl.classList.remove('good', 'ok', 'hurry', 'par', 'over');
@@ -1803,6 +1831,7 @@ app.ticker.add((ticker) => {
     introPending = false;
     cineMark(CINE_INTRO);
     for (const fn of afterIntro.splice(0)) fn();
+    parSpotlight();
     jar.releaseFirst();
     introUntil = time + FIRST_FLY;
     inIntro = true;
