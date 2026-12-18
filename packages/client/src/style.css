@@ -1634,7 +1634,11 @@ body.beaten #arena canvas {
   overflow: hidden;
 }
 .overlay.menu .panel { position: relative; z-index: 1; }
-.menu-bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+/* 3.18+: a menu card taller than the screen (How to play since the Practice Jar card, Settings or Scores on a
+   small phone) scrolls. Home is the whole screen and never scrolls. The backdrop is fixed, so the sky and its
+   falling Drops stay put while the card moves. */
+.overlay.menu.sheet { overflow: hidden auto; }
+.menu-bg { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 .overlay:not(.menu) .menu-bg { display: none; }
 .mb-drop {
   position: absolute; left: var(--x); top: -90px; width: calc(78px * var(--s)); padding: 0; border: 0; background: none;
@@ -2633,8 +2637,8 @@ body.versus #parbar { display: none; }
    ===================================================================================================== */
 
 /* the overlay scrolls, so a tall card (and its tab) is never clipped */
-.overlay { place-items: initial; overflow-y: auto; overscroll-behavior: contain; padding: 46px 0 34px; }
-.overlay.menu { padding-top: 46px; }
+/* 3.18+: the top inset keeps the title tab below a notch or punch-hole camera in the installed app */
+.overlay { place-items: initial; overflow-y: auto; overscroll-behavior: contain; padding: calc(env(safe-area-inset-top) + 46px) 0 34px; }
 
 .panel:not(.home-panel) {
   /* inside a card, the UI's colour roles flip to ink on cream */
