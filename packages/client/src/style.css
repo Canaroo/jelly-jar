@@ -2424,6 +2424,7 @@ body.topbar #hud { padding-bottom: 6px; }
   --pb: var(--green-80);
   --pb2: var(--green-94);
 }
+#parbar.hidden { display: none; } /* no par (versus, the Practice Jar): it used to sit in the top-left corner */
 #parbar.side { border-radius: var(--r-12); }
 #parbar .pb-fill {
   position: absolute;
@@ -3070,3 +3071,87 @@ svg.b-star { width: 15px; height: 15px; }
   .mode-big b { font-size: 24px; }
   .mode-big .mb-what { font-size: 14px; }
 }
+/* ---------------------------------------------------------------- Practice Jar (3.17) */
+/* the practice bar takes a fourth row under the jar (and under the Buttons strip, when that's on) */
+body.practice #app { grid-template-rows: 12% minmax(0, 1fr) 0 auto; }
+body.practice.buttons #app { grid-template-rows: 12% minmax(0, 1fr) 20% auto; }
+@media (max-aspect-ratio: 4/5) {
+  body.practice #app { grid-template-rows: 0 minmax(0, 1fr) 0 auto; }
+  body.practice.buttons #app { grid-template-rows: 0 minmax(0, 1fr) calc(clamp(44px, min(13vw, 6.4dvh), 58px) * 3 + 16px) auto; }
+}
+/* no level or score in practice: the stats box keeps just its pause button */
+body.practice #hud .stat:not(.stat-jellies) { display: none; }
+
+#practicebar { grid-row: 4; position: relative; z-index: 2; display: none; padding: 6px 10px 8px; color: var(--text); }
+#practicebar.drill, #practicebar.free { display: block; }
+
+.pr-card { background: var(--cream); color: var(--ink); border: 2.5px solid var(--ink); border-radius: var(--r-18); box-shadow: 0 3px 0 var(--ink); padding: 8px 12px 10px; transition: background 200ms; }
+.pr-card.cheer { background: var(--mint-92); animation: pr-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1); }
+@keyframes pr-pop { 0% { transform: scale(0.96); } 60% { transform: scale(1.03); } 100% { transform: scale(1); } }
+.pr-step { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--indigo-44); }
+.pr-pips { display: inline-flex; gap: 4px; }
+.pr-pips i { width: 18px; height: 5px; border-radius: var(--r-pill); background: var(--grey-87); }
+.pr-pips i.done { background: var(--green-74); }
+.pr-pips i.now { background: var(--blue-65); }
+.pr-skip { margin-left: auto; background: none; border: 0; padding: 4px 0 4px 8px; font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--blue-50); text-decoration: underline; text-underline-offset: 2px; }
+.pr-title { display: block; font-size: 19px; font-weight: 700; margin-top: 2px; }
+.pr-body { margin: 2px 0 6px; font-size: 14px; line-height: 1.3; color: var(--indigo-37); }
+.pr-goals { display: flex; gap: 6px; }
+.pr-goal { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: var(--r-pill); background: var(--grey-96); font-size: 13px; font-weight: 600; }
+.pr-goal .pr-n { min-width: 30px; text-align: center; padding: 1px 6px; border-radius: var(--r-pill); background: var(--white); font-variant-numeric: tabular-nums; }
+.pr-goal.met { background: var(--green-81); }
+.pr-goal.met .pr-n { background: var(--ink); color: var(--white); }
+
+.pr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pr-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px 4px 5px; border-radius: var(--r-14); border: 2px solid color-mix(in srgb, var(--white) 18%, transparent); background: color-mix(in srgb, var(--black) 35%, transparent); color: var(--white); font: inherit; font-size: 14px; font-weight: 600; transition: background 160ms, transform 160ms; }
+.pr-chip .ic { width: 22px; height: 22px; }
+.pr-chip .pr-led { width: 9px; height: 9px; border-radius: var(--r-round); background: color-mix(in srgb, var(--white) 25%, transparent); }
+.pr-chip.on { background: var(--blue-57); border-color: var(--ink); }
+.pr-chip.on .pr-led { background: var(--green-94); box-shadow: 0 0 6px var(--green-94); }
+.pr-chip:active { transform: scale(0.95); }
+.pr-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.pr-seg { display: inline-flex; border-radius: var(--r-12); overflow: hidden; border: 2px solid color-mix(in srgb, var(--white) 18%, transparent); background: color-mix(in srgb, var(--black) 35%, transparent); }
+.pr-seg button { background: none; border: 0; color: var(--white); font: inherit; font-size: 13px; font-weight: 600; padding: 4px 10px; }
+.pr-seg button.on { background: var(--gold-81); color: var(--ink); }
+.pr-link { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; color: var(--blue-82); font: inherit; font-size: 13px; font-weight: 600; padding: 4px 2px; }
+.pr-link .ic { width: 16px; height: 16px; }
+.pr-note { margin: 5px 2px 0; font-size: 13px; line-height: 1.3; color: var(--blue-86); min-height: 2.6em; }
+.pr-done { margin: 0 0 0 auto; padding: 8px 14px; font-size: 15px; width: auto; min-height: 0; }
+
+/* the hint finger: acts each drill out over the jar until the player has done it once */
+#practicehand { position: absolute; z-index: 4; width: 0; height: 0; pointer-events: none; }
+#practicehand.hidden { display: none; }
+#practicehand .ph-dot { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: var(--r-round); background: color-mix(in srgb, var(--white) 45%, transparent); border: 3px solid var(--white); box-shadow: 0 0 0 7px color-mix(in srgb, var(--white) 15%, transparent); }
+#practicehand .ph-ring { position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; border-radius: var(--r-round); border: 3px solid var(--white); opacity: 0; }
+.ph-slide .ph-dot { animation: ph-slide 3.2s ease-in-out infinite; }
+@keyframes ph-slide {
+  0%, 8% { transform: translateX(0); opacity: 0; }
+  14% { opacity: 1; }
+  34% { transform: translateX(-70px); }
+  56% { transform: translateX(60px); }
+  70% { transform: translateX(0) scale(1); opacity: 1; }
+  76% { transform: scale(0.75); }
+  82% { transform: scale(1); }
+  88% { transform: scale(0.75); }
+  94% { transform: scale(1); opacity: 1; }
+  100% { opacity: 0; }
+}
+.ph-button .ph-dot { animation: ph-press 1.8s ease-in-out infinite; }
+.ph-button .ph-ring { animation: ph-ring 1.8s ease-out infinite; }
+@keyframes ph-press { 0%, 100% { transform: scale(1); opacity: 0.4; } 20%, 70% { transform: scale(0.8); opacity: 1; } }
+@keyframes ph-ring { 0%, 20% { transform: scale(0.6); opacity: 0; } 30% { opacity: 1; } 70% { transform: scale(1.15); opacity: 0.9; } 85%, 100% { transform: scale(1.4); opacity: 0; } }
+.ph-flick .ph-dot { animation: ph-flick 1.9s cubic-bezier(0.5, 0, 0.9, 0.6) infinite; }
+@keyframes ph-flick { 0%, 30% { transform: translateY(0); opacity: 0; } 40% { opacity: 1; transform: translateY(0); } 62% { transform: translateY(150px); opacity: 0; } 100% { opacity: 0; transform: translateY(150px); } }
+.ph-hold .ph-dot { animation: ph-hold 2.6s ease-in-out infinite; }
+.ph-hold .ph-ring { animation: ph-holdring 2.6s ease-in-out infinite; }
+@keyframes ph-hold { 0%, 10% { transform: scale(1.2); opacity: 0; } 20%, 85% { transform: scale(1); opacity: 1; } 100% { opacity: 0; } }
+@keyframes ph-holdring { 0%, 22% { transform: scale(1.5); opacity: 0; } 50%, 85% { transform: scale(0.85); opacity: 0.9; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #practicehand * { animation-duration: 6s !important; } }
+
+/* the way in: a card under the control switches in Settings, and on How to play */
+.practice-card { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0 6px; padding: 10px 12px; border-radius: var(--r-16); border: 2.5px solid var(--ink); background: linear-gradient(var(--blue-77), var(--blue-65)); box-shadow: 0 3px 0 var(--ink); color: var(--white); font: inherit; text-align: left; }
+.practice-card .ic { flex: none; width: 30px; height: 30px; }
+.practice-card b { display: block; font-size: 16px; }
+.practice-card small { display: block; font-size: 12px; font-weight: 600; opacity: 0.95; margin-top: 2px; }
+.practice-card .pc-go { margin-left: auto; font-size: 26px; font-weight: 700; line-height: 1; }
+.practice-card:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
