@@ -218,6 +218,8 @@ export interface MenuHandlers {
   beatenEndless?: () => number;
   /** Open a Journey stage's sheet on the map (3.1+: from the Scores hub). */
   onStage?: (index: number) => void;
+  /** Open the Practice Jar (3.17+), from Settings or How to play (leaving it comes back there). */
+  onPractice?: (from: 'settings' | 'help') => void;
 }
 
 type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
@@ -236,6 +238,11 @@ const ICON = {
 
 
 /** A sheet's title: a sticker tab on its top edge (3.0). Closing is the big button at the bottom. */
+/** The way into the Practice Jar (3.17+): a card in Settings (under the controls) and on How to play. */
+function practiceCard(title: string, sub: string): string {
+  return `<button class="practice-card" id="go-practice">${icon('hand')}<span class="sw-text"><b>${title}</b><small>${sub}</small></span><span class="pc-go" aria-hidden="true">›</span></button>`;
+}
+
 function sheetHead(title: string): string {
   return `<h1 class="tab">${title}</h1>`;
 }
@@ -478,12 +485,20 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         <div class="switches">
           ${SWITCHES().map(
-            (t) => `<button class="switch-row ${s[t.key] ? 'on' : ''}" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}">${icon(t.ic)}<span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span>${jellySwitch(t.c)}</button>`,
+            (t) =>
+              `<button class="switch-row ${s[t.key] ? 'on' : ''}" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}">${icon(t.ic)}<span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span>${jellySwitch(t.c)}</button>` +
+              // 3.17+: right under the controls, a way to feel them before a real game
+              (t.key === 'buttons' && h.onPractice ? practiceCard('Try these in the Practice Jar', 'No score, no game over. Flip them and feel the difference.') : ''),
           ).join('')}
         </div>
         <button class="btn primary" data-go="home">Done</button>
         <div class="version">Jelly Jar version ${APP_VERSION}</div>
       `);
+      panel.querySelector('#go-practice')?.addEventListener('click', () => {
+        saveSettings(s);
+        hideOverlay();
+        h.onPractice?.('settings');
+      });
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));
       input.addEventListener('change', () => (input.value = cleanName(input.value)));
@@ -565,9 +580,15 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         ${sheetHead('How to play')}
         ${howToHtml(matchMedia('(pointer: coarse)').matches)}
         <button class="btn" id="cx-done">Back</button>
+        ${h.onPractice ? practiceCard('Practice Jar', 'Try sliding, turning and every way to drop. No score, no game over.') : ''}
         <h2 class="pt-head">How points work</h2>
         ${pointsHtml({ mult: null, par: null, toons: true })}
       `);
+      panel.querySelector('#go-practice')?.addEventListener('click', () => {
+        saveSettings(s);
+        hideOverlay();
+        h.onPractice?.('help');
+      });
       // Skip goes back home; on the last panel the button is "Let's play!" and starts the game like Play does
       bindHowTo(panel, panel.querySelector<HTMLButtonElement>('#cx-done')!, () => render('home'), () => {
         saveSettings(s);
@@ -1125,6 +1146,31 @@ export function rankHtml(score: number, rows: StageRow[]): string {
 }
 
 /** Pause, in a Journey stage: resume, start the stage over, or go back to the map. */
+/** Paused in the Practice Jar (3.17+): the controls, a fresh jar, or leave. Nothing to lose here. */
+export function showPracticePause(settings: Settings, onResume: () => void, onFresh: () => void, onLeave: () => void, onChange: (s: Settings) => void): void {
+  show(`
+    <h1 class="tab">Paused</h1>
+    <p class="note">Practice Jar: nothing here counts.</p>
+    ${togglesHtml(settings)}
+    <button class="btn primary" id="resume">${icon('play')}Resume</button>
+    <div class="row2"><button class="btn" id="pfresh">${icon('retry')}Fresh jar</button><button class="btn" id="pleave">${icon('stop')}Leave</button></div>
+  `);
+  overlay.classList.add('sheet');
+  bindToggles(settings, onChange);
+  panel.querySelector('#resume')!.addEventListener('click', () => {
+    hideOverlay();
+    onResume();
+  });
+  panel.querySelector('#pfresh')!.addEventListener('click', () => {
+    hideOverlay();
+    onFresh();
+  });
+  panel.querySelector('#pleave')!.addEventListener('click', () => {
+    hideOverlay();
+    onLeave();
+  });
+}
+
 export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo): void {
   const st = JOURNEY.find((x) => x.id === id);
   show(`

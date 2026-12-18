@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -29,9 +29,10 @@ import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests,
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showPracticePause, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
+import { PracticeBar, drillsFor, type Drill, type PracticeAct } from './ui/practice';
 import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
@@ -44,6 +45,16 @@ const SPECIAL_HOLD = 2.5; // 1.9 before 2.1: a little longer, so its "How points
 
 const arena = document.getElementById('arena')!;
 const appEl = document.getElementById('app')!;
+/**
+ * The Practice Jar (3.17) in progress (null: not practicing): where it was opened from (leaving goes back there),
+ * the drills this device gets, the drill on now (-1: free play) and how far along its goals are, and its speed.
+ */
+let practice: { from: 'settings' | 'help'; drills: Drill[]; drill: number; counts: number[]; speed: SpeedSetting; cheering: boolean; handGone: boolean } | null = null;
+/** The control settings in force: a drill plays with its own (Flick off for the button drill, Hold on for the hold one…). */
+function eff(): Settings {
+  const f = practice && practice.drill >= 0 ? practice.drills[practice.drill].force : null;
+  return f ? { ...settings, ...f } : settings;
+}
 const hud = {
   level: document.getElementById('hud-level')!,
   score: document.getElementById('hud-score')!,
@@ -171,7 +182,11 @@ const placeOverlays = () => {
   }
   cornerSpan = { cols: Math.ceil(Math.max(dropInset, rushInset, 62) / jar.cell), rows: Math.ceil((8 + 56) / jar.cell) };
   placeRushPill(ox, oy, ar, scrL, scrR);
+  jarBox = { x: ox + jar.x, y: oy + jar.y, w: jar.jarSize.w, h: jar.jarSize.h };
+  placePracticeHand();
 };
+/** Where the jar is in the app, in CSS px (for the Practice Jar's hint finger). */
+let jarBox = { x: 0, y: 0, w: 0, h: 0 };
 /** The jar cells the RUSH! pill sits over (drag mode), for fading it when the stack is under it; null: not over the jar. */
 let pillSpan: { x0: number; x1: number; y0: number; y1: number } | null = null;
 /** The RUSH! pill's place: low in the jar, on the thumb's side (3.13+), or in the Buttons strip's middle gap. */
@@ -287,8 +302,9 @@ function applySettings(s: Settings): void {
   audio.setStyle(s.fever ? 'fever' : 'original');
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
-  if (document.body.classList.contains('buttons') !== s.buttons) {
-    document.body.classList.toggle('buttons', s.buttons);
+  const buttonsOn = eff().buttons;
+  if (document.body.classList.contains('buttons') !== buttonsOn) {
+    document.body.classList.toggle('buttons', buttonsOn);
     relayout(true);
   }
   if (pillLeft !== s.lefty) {
@@ -413,9 +429,9 @@ const touch = new Touch(appEl, () => {
 const buttons = new Buttons(document.getElementById('touchzone')!);
 // a light tick when your finger grips the Drop: you can feel that you're holding it
 touch.onGrip = () => haptic('move');
-touch.holdDrop = () => settings.holdDrop;
+touch.holdDrop = () => eff().holdDrop;
 touch.onHold = () => haptic('move');
-touch.flickDrop = () => settings.flickDrop;
+touch.flickDrop = () => eff().flickDrop;
 touch.onFlick = () => {
   haptic('lock');
   // the Drop button flashes too, so the flick and the button read as the same move
@@ -423,6 +439,7 @@ touch.onFlick = () => {
   void dropBtn.offsetWidth;
   dropBtn.classList.add('fired');
   seen(FLICK_SEEN); // they found it on their own: no need for the tip
+  practiceAct('flick');
 };
 
 // floating Drop button (finger-follow mode): press and HOLD; a ring fills, then the piece drops.
@@ -551,8 +568,8 @@ function setInputEnabled(on: boolean): void {
   inputOn = on;
   keyboard.enabled = on;
   // one touch scheme at a time: the on-screen buttons, or finger-follow gestures anywhere
-  touch.enabled = on && !settings.buttons;
-  buttons.enabled = on && settings.buttons;
+  touch.enabled = on && !eff().buttons;
+  buttons.enabled = on && eff().buttons;
 }
 
 /**
@@ -589,13 +606,13 @@ function continueRun(): void {
  */
 function saveMidLevel(): boolean {
   const g = game;
-  if (mode !== 'solo' || journeyIdx !== null || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
+  if (practice || mode !== 'solo' || journeyIdx !== null || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
   run.game = g.snapshot();
   saveRun(run);
   return true;
 }
 
-const runTotal = () => (mode === 'solo' && run && journeyIdx === null ? run.banked : 0) + (game?.score ?? 0);
+const runTotal = () => (mode === 'solo' && run && journeyIdx === null && !practice ? run.banked : 0) + (game?.score ?? 0);
 
 function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
@@ -703,6 +720,201 @@ function openPoints(kicker = '', label = 'Got it!'): void {
 }
 onPointsTap(() => openPoints());
 
+// ------------------------------------------------------------------ Practice Jar (3.17)
+
+const practiceBar = new PracticeBar(appEl);
+/** The drills have been done (or skipped) once on this device: the Practice Jar opens on free play after that. */
+const PRACTICE_SEEN = 'jellyjar.practice.drills';
+const touchy = () => touchSeen || matchMedia('(pointer: coarse)').matches;
+
+/** Open the Practice Jar: the drills the first time, free play after that. */
+function startPractice(from: 'settings' | 'help'): void {
+  let again = false;
+  try {
+    again = !!localStorage.getItem(PRACTICE_SEEN);
+  } catch {
+    /* storage blocked: drills every time */
+  }
+  practice = { from, drills: drillsFor(touchy()), drill: again ? -1 : 0, counts: [], speed: settings.speed, cheering: false, handGone: false };
+  document.body.classList.add('practice');
+  hideOverlay();
+  showPracticeStep();
+  practiceJar();
+}
+
+/** A fresh practice jar: Level 1's kind of board at the practice speed. No stage card, no par, no Rush, nothing saved. */
+function practiceJar(): void {
+  if (!practice) return;
+  audio.unlock();
+  hideAway();
+  hideTip();
+  journeyIdx = null;
+  staged = false;
+  abandoned = null;
+  roundOnScreen = true;
+  if (pendingResult) {
+    clearTimeout(pendingResult.timer);
+    pendingResult = null;
+  }
+  game = new Game({ level: 0, speed: practice.speed, seed: (Math.random() * 2 ** 32) >>> 0, mercy: true });
+  game.step(); // resolve the opening board → first Drop spawns
+  if (isDecember()) putOnSantaHats(game);
+  hideOverlay();
+  applyTheme(0, false);
+  jar.reset(game, false);
+  hideStageCard();
+  introUntil = 0;
+  introPending = false;
+  firstLanding = false;
+  afterIntro = [];
+  setMood(null);
+  shown.score = shown.jellies = -1;
+  starSetup();
+  bestSetup();
+  parSetup(); // no par here: the jar drops the meter's room…
+  placeOverlays(); // …so the overlays follow the jar
+  updateHud(false);
+  paused = false;
+  acc = 0;
+  injected = [];
+  setInputEnabled(true);
+  audio.resume();
+  audio.stopMusic();
+  audio.startMusic();
+}
+
+/** Show the drill on now (or free play) in the bar under the jar, with the controls it plays with. */
+function showPracticeStep(): void {
+  const p = practice;
+  if (!p) return;
+  if (p.drill >= 0) {
+    p.handGone = false;
+    practiceBar.drill(p.drill, p.drills, p.counts, touchy());
+  } else practiceBar.free(settings, p.speed, touchy());
+  applySettings(settings); // the drill's own controls (or the player's again)
+  relayout();
+  placePracticeHand();
+}
+
+/** The hint finger acts the drill out until the player has done it once. */
+function placePracticeHand(): void {
+  const p = practice;
+  if (!p) return; // (also runs from the first layouts, before the bar exists)
+  if (p.drill < 0 || p.handGone || p.cheering || !touchy()) return practiceBar.showHand(null);
+  const kind = p.drills[p.drill].hand;
+  const b = jarBox;
+  if (kind === 'button') {
+    const r = dropBtn.getBoundingClientRect();
+    const a = appEl.getBoundingClientRect();
+    if (r.width) return practiceBar.showHand(kind, r.left - a.left + r.width / 2, r.top - a.top + r.height / 2);
+    return practiceBar.showHand(kind, b.x + b.w - 40, b.y + 40);
+  }
+  practiceBar.showHand(kind, b.x + b.w / 2, b.y + b.h * (kind === 'flick' ? 0.38 : 0.55));
+}
+
+/** Something a drill listens for happened: count it, and move on once every goal is met. */
+function practiceAct(act: PracticeAct): void {
+  const p = practice;
+  if (!p || p.drill < 0 || p.cheering) return;
+  const d = p.drills[p.drill];
+  let hit = false;
+  d.goals.forEach((g, k) => {
+    if (g.act !== act) return;
+    p.counts[k] = (p.counts[k] ?? 0) + 1;
+    hit = true;
+  });
+  if (!hit) return;
+  if (!p.handGone) {
+    p.handGone = true;
+    practiceBar.showHand(null);
+  }
+  practiceBar.progress(p.drills, p.drill, p.counts);
+  if (!d.goals.every((g, k) => (p.counts[k] ?? 0) >= g.need)) return;
+  p.cheering = true;
+  const last = p.drill === p.drills.length - 1;
+  practiceBar.cheer(last);
+  audio.toonEarned();
+  haptic('chain');
+  setTimeout(() => {
+    if (practice !== p) return;
+    p.cheering = false;
+    if (last) return practiceFree();
+    p.drill++;
+    p.counts = [];
+    showPracticeStep();
+  }, last ? 1500 : 1100);
+}
+
+/** On to free play (the drills are done, or skipped): from now on the Practice Jar opens here. */
+function practiceFree(): void {
+  const p = practice;
+  if (!p) return;
+  p.drill = -1;
+  p.cheering = false;
+  try {
+    localStorage.setItem(PRACTICE_SEEN, '1');
+  } catch {
+    /* fine */
+  }
+  seen(FLICK_SEEN); // the flick's been shown: no need for its tip in a real game
+  audio.ui();
+  showPracticeStep();
+}
+
+practiceBar.bind({
+  onSkip: practiceFree,
+  onToggle: () => {
+    saveSettings(settings);
+    applySettings(settings);
+    audio.ui();
+    haptic('move');
+  },
+  onSpeed: (v) => {
+    if (!practice) return;
+    practice.speed = v;
+    audio.ui();
+    practiceJar();
+  },
+  onDrills: () => {
+    if (!practice) return;
+    practice.drill = 0;
+    practice.counts = [];
+    audio.ui();
+    showPracticeStep();
+  },
+  onDone: leavePractice,
+});
+
+/** Leave the Practice Jar, back to where it was opened from. The settings stay as they were left. */
+function leavePractice(): void {
+  const from = practice?.from ?? 'home';
+  audio.ui();
+  toMenu(from);
+}
+
+/** Take the Practice Jar off the screen (toMenu does this, whatever the way out). */
+function closePractice(): void {
+  if (!practice) return;
+  practice = null;
+  if (game) abandoned = game;
+  practiceBar.hide();
+  document.body.classList.remove('practice');
+  applySettings(settings); // the player's own controls again
+  relayout();
+}
+
+/** Once, a few Journey stages in, on a touchscreen: point out the Practice Jar (if they haven't found it). */
+function practiceNudge(): void {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  try {
+    if (localStorage.getItem(PRACTICE_SEEN)) return;
+  } catch {
+    return;
+  }
+  if (!teach('jellyjar.hint.practice')) return;
+  whenPlaying(() => tip('Want to try Flick and Hold to drop without the pressure? Open the Practice Jar in Settings', 7), 0.8);
+}
+
 // ------------------------------------------------------------------ Journey (2.0+)
 
 /** The Journey stage being played (null: Endless, versus or a dev stage). */
@@ -797,6 +1009,7 @@ function startStage(index: number): void {
     showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), g.par));
   } else showJourneyCard(st, game.jellies, hold, game.par);
   beginRound(changed, !!st.toon);
+  if (index >= 3) practiceNudge(); // stage 1-4 on
   shown.score = -1;
   updateHud(false);
 }
@@ -853,7 +1066,8 @@ const poppedOf = (g: Game) => ({ n: Math.max(0, g.startJellies - g.jellies), of:
 /** The result card's count-up sounds. */
 const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => audio.plip(3 + i * 2, 8) };
 
-function toMenu(view: 'home' | 'new' = 'home'): void {
+function toMenu(view: 'home' | 'new' | 'settings' | 'help' = 'home'): void {
+  closePractice();
   reloadIfStale(); // a file failed to load because the site moved on to a newer build: back on the menu is a safe moment
   hideTip();
   roundOnScreen = false;
@@ -876,6 +1090,10 @@ function toMenu(view: 'home' | 'new' = 'home'): void {
       newRun(s, start);
     },
     onChange: applySettings,
+    onPractice: (from) => {
+      audio.ui();
+      startPractice(from);
+    },
     onVersus: enterVersus,
     onJourney: () => {
       audio.ui();
@@ -983,6 +1201,25 @@ function previewMusic(style: 'original' | 'fever' | null): void {
 function togglePause(): void {
   if (mode === 'versus') return versusMenu();
   if (!game || game === abandoned || game.phase === 'won' || game.phase === 'lost') return;
+  if (practice) {
+    if (paused) {
+      hideOverlay();
+      resume();
+      return;
+    }
+    paused = true;
+    setInputEnabled(false);
+    audio.suspend();
+    hideTip();
+    showPracticePause(settings, resume, () => {
+      resume();
+      practiceJar();
+    }, leavePractice, (s) => {
+      applySettings(s);
+      if (practice?.drill === -1) showPracticeStep();
+    });
+    return;
+  }
   if (paused) {
     hideOverlay();
     resume();
@@ -1266,7 +1503,7 @@ ribbon.className = 'hidden';
 ribbon.innerHTML = '<span>NEW BEST!</span>';
 appEl.appendChild(ribbon);
 function bestCheck(v: number): void {
-  if (bestFired || mode !== 'solo' || v <= bestMark) return;
+  if (bestFired || practice || mode !== 'solo' || v <= bestMark) return;
   bestFired = true;
   audio.shootingStar();
   haptic('chain');
@@ -1303,7 +1540,7 @@ function bump(el: HTMLElement): void {
 
 function updateHud(animate = true): void {
   if (!game) return;
-  hud.level.textContent = journeyIdx !== null ? JOURNEY[journeyIdx].id : String(game.level + 1);
+  hud.level.textContent = practice ? '' : journeyIdx !== null ? JOURNEY[journeyIdx].id : String(game.level + 1);
   // solo: the whole run's score. It rolls up as each pop's points fly in (rollScore, every frame); a new
   // level or run (animate false) snaps straight to it
   if (!animate || mode !== 'solo') setScoreShown(runTotal());
@@ -1359,6 +1596,10 @@ function onGameEvents(events: GameEvent[]): void {
   const { wiped } = jar.onEvents(events, game!);
   if (wiped.length) setTimeout(() => audio.faint(), 120);
   for (const e of events) {
+    if (practice) {
+      const act: PracticeAct | null = e.type === 'move' || e.type === 'rotate' ? e.type : e.type === 'hardDrop' ? 'drop' : e.type === 'guideWait' ? 'guide' : null;
+      if (act) practiceAct(act);
+    }
     switch (e.type) {
       case 'bump':
         // held moves retry every frame against a wall: squeak once, not every frame
@@ -1511,6 +1752,19 @@ function onGameEvents(events: GameEvent[]): void {
       case 'lost': {
         const won = e.type === 'won';
         const g = game!;
+        if (practice) {
+          // the Practice Jar never ends: an empty jar or a full one, and a fresh jar comes in
+          paused = true;
+          setInputEnabled(false);
+          if (won) {
+            audio.win();
+            haptic('win');
+          } else haptic('lose');
+          toast(won ? 'All popped! Here comes a fresh jar.' : 'Full up! Here comes a fresh jar.');
+          const p = practice;
+          setTimeout(() => practice === p && game === g && practiceJar(), won ? 1700 : 1000);
+          break;
+        }
         paused = true;
         setInputEnabled(false);
         audio.stopMusic();
