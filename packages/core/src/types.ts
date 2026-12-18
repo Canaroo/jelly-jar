@@ -47,6 +47,11 @@ export type Cmd = 'left' | 'right' | 'cw' | 'ccw' | 'hard' | 'rush' | 'up' | 'do
 export interface FrameInput {
   cmds: Cmd[];
   soft: boolean;
+  /**
+   * Hold to guide (3.16+): the row the Drop's bottom should go to (a held finger, just above it). Above that row the
+   * Drop falls fast; on reaching it, it waits once (see GUIDE_WAIT_FRAMES). Null/absent: no guide.
+   */
+  guide?: number | null;
 }
 
 export interface Attack {

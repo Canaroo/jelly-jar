@@ -93,6 +93,15 @@ export const SPEEDUP_FACTOR = 1.14; // 1.12 before 1.15
 export const SPEEDUP_MAX = 1.6;
 export const SOFT_DROP_MULT = 10;
 export const MAX_GRAVITY = 60; // rows/sec ceiling for soft drop
+/**
+ * Hold to guide (3.16+): a held finger sends the Drop to the row just above it at least this fast (rows/s, or the
+ * soft-drop speed if that's faster), then the Drop waits there once (GUIDE_WAIT_FRAMES) so it can be slid and turned.
+ */
+export const GUIDE_GRAVITY = 40;
+/** The guided Drop's one wait on Level 1: 0.6 s, shrinking like the spawn hover to HOVER_MIN_SHARE of it by Level 20. */
+export const GUIDE_WAIT_FRAMES = 36;
+/** Versus overtime: 0.2 s, so close matches still end. */
+export const OVERTIME_GUIDE_WAIT_FRAMES = 12;
 
 export const SPEEDS = {
   // 1.45: halfway back from the 1.40 speed crunch (1.8 / 3.2 / 5 in 1.40–1.44, 1.5 / 2.5 / 4 before)

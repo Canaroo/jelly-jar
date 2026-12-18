@@ -146,6 +146,8 @@ export interface RenderOpts {
   beat: number;
   /** A finger is holding the Drop (touch drag): show the grab reticle. */
   grab?: boolean;
+  /** Hold to guide (3.16+): the row a held finger is guiding the Drop's bottom to (null: none). */
+  guide?: number | null;
 }
 
 export interface EventSummary {
@@ -268,6 +270,10 @@ export class JarView extends Container {
   private vis: Pos[] | null = null;
   /** Eased 0→1 grab reticle visibility. */
   private grabAmt = 0;
+  /** Hold to guide: eased 0→1 target-line visibility, the last row it marked, and the current wait's full length. */
+  private guideAmt = 0;
+  private guideAt = 0;
+  private guideFull = 0;
   private snapNext = true;
   private spawnAt = -9;
   /** Chain step of the current cascade (1 = plain clear); juices up pops and the rim. */
@@ -2207,6 +2213,33 @@ export class JarView extends Container {
         }
         ag.stroke({ width: Math.max(2, c * 0.07), color: 0xffffff, alpha: 0.85 * k, cap: 'round', join: 'round' });
       }
+
+      // hold to guide: a glowing target line where the Drop will stop (just above the finger), and while it waits
+      // there, a little bar under it that runs out as the wait does
+      const aiming = opts.guide != null && opts.guide < game.active.y && opts.guide < VISIBLE_H;
+      if (aiming) this.guideAt = opts.guide!;
+      this.guideAmt += ((aiming ? 1 : 0) - this.guideAmt) * Math.min(1, dt * (aiming ? 24 : 10));
+      if (this.guideAmt > 0.02 && shown.length) {
+        const xs = cellsNow.map((h) => h.x);
+        const left = this.px(Math.min(...xs));
+        const right = this.px(Math.max(...xs)) + c;
+        const y = this.py(this.guideAt) + c;
+        const a = this.guideAmt * (0.75 + 0.25 * Math.sin(t * 10));
+        const lw = Math.max(2, c * 0.08);
+        gg.rect(left - c * 0.15, y - c * 0.3, right - left + c * 0.3, c * 0.3).fill({ color: 0xffffff, alpha: 0.1 * a });
+        gg.roundRect(left - c * 0.15, y - lw / 2, right - left + c * 0.3, lw, lw / 2).fill({ color: 0xffffff, alpha: 0.9 * a });
+      }
+      if (game.guideWait > 0) {
+        this.guideFull = Math.max(this.guideFull, game.guideWait);
+        const xs = this.vis.map((v) => v.x);
+        const left = this.px(Math.min(...xs)) + c * 0.15;
+        const right = this.px(Math.max(...xs)) + c * 0.85;
+        const y = this.py(Math.min(...this.vis.map((v) => v.y))) + c + c * 0.3; // below the grab reticle's brackets
+        const share = game.guideWait / this.guideFull;
+        const h = Math.max(3, c * 0.1);
+        gg.roundRect(left, y, right - left, h, h / 2).fill({ color: OUTLINE, alpha: 0.35 });
+        gg.roundRect(left, y, (right - left) * share, h, h / 2).fill({ color: 0xffd34d, alpha: 0.95 });
+      } else this.guideFull = 0;
 
       const sa = t - this.spawnAt;
       // a deliberate "click" on each turn: quick pop that settles

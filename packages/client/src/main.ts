@@ -406,7 +406,9 @@ if (import.meta.env.DEV) installTunePanel({ stage, garbage: sendTestGarbage, nex
 /** Gestures steer by the column under the finger: where the jar's columns are on screen right now. */
 const touch = new Touch(appEl, () => {
   const width = jar.cell * jar.stretch;
-  return { left: arena.getBoundingClientRect().left + jar.x, width };
+  const box = arena.getBoundingClientRect();
+  // hold to guide: the jar floor on screen and one row's height (rows aren't stretched)
+  return { left: box.left + jar.x, width, floor: box.top + jar.y + VISIBLE_H * jar.cell, rowH: jar.cell };
 });
 const buttons = new Buttons(document.getElementById('touchzone')!);
 // a light tick when your finger grips the Drop: you can feel that you're holding it
@@ -1384,6 +1386,10 @@ function onGameEvents(events: GameEvent[]): void {
       case 'hardDrop':
         audio.hardDrop(e.rows);
         break;
+      case 'guideWait':
+        // hold to guide: the Drop reached your finger and is waiting there
+        haptic('rotate');
+        break;
       case 'lock':
         audio.lock();
         haptic('lock');
@@ -1861,7 +1867,7 @@ app.ticker.add((ticker) => {
       if (rushPending) cmds.push('rush');
       rushPending = false;
       injected = [];
-      onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft }));
+      onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft, guide: touch.guide }));
     }
     const danger = game.dangerous;
     audio.setRush(game.rushing);
@@ -1879,7 +1885,7 @@ app.ticker.add((ticker) => {
   fadeCornerButtons();
 
   // keep rendering after win/lose so the celebration / grins play out
-  if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing });
+  if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing, guide: paused ? null : touch.guide });
 });
 
 // ------------------------------------------------------------------ versus
