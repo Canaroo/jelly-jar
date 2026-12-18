@@ -580,6 +580,13 @@ body.buttons #touchzone { display: flex; }
   display: none;
 }
 
+/* 3.9+: leaving, the overlay fades and its card shrinks a touch (ui/screens.ts: OVERLAY_CLOSE_MS), instead of
+   vanishing; taps already reach the game. The id outranks the entrance animations (.soft, .sheet) it replaces. */
+#overlay.closing { pointer-events: none; animation: overlay-out 160ms cubic-bezier(0.4, 0, 1, 1) both; }
+#overlay.closing .panel { animation: panel-out 160ms cubic-bezier(0.4, 0, 1, 1) both; }
+@keyframes overlay-out { to { opacity: 0; } }
+@keyframes panel-out { to { transform: scale(0.96); opacity: 0; } }
+
 .panel {
   width: min(360px, calc(100vw - 32px));
   background: var(--panel);

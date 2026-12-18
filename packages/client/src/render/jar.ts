@@ -6,7 +6,8 @@ import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon
 import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
-import { INK, OUTLINE, PALETTE, drawHalf, drawJelly, easeOutBack, mix, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
+import { hitstopFor, popPose } from './pop';
+import { INK, OUTLINE, OUTLINE_W, PALETTE, drawHalf, drawJelly, easeOutBack, mix, pillShape, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
 import { DISPLAY_FONT, candyCard } from './theme';
 
@@ -74,6 +75,13 @@ const MAX_STRETCH = 1.35;
  * runs, for a slightly softer edge side by side. Phones at 2× or less look exactly as before.
  */
 export const MAX_RESOLUTION = 2;
+/** The falling Drop (3.9+): drawn this much larger than the stack, with a shadow this far below it (in cells) and this dark, and a light edge. */
+const DROP_LIFT = 1.03;
+const DROP_SHADOW_Y = 0.08;
+const DROP_SHADOW_ALPHA = 0.3;
+const DROP_EDGE_ALPHA = 0.35;
+/** Rows over which the contact shadow under a falling Drop grows to full size. */
+const CONTACT_RANGE = 8;
 const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
 const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
@@ -205,6 +213,9 @@ export class JarView extends Container {
   /** Santa hats to draw once every cell is down: x, y, sx, sy, rot, ay, key, side, squashed. */
   private hats: number[][] = [];
   private squash = new Map<number, number>();
+  /** Hitstop: seconds of freeze still to come, and the total so far (the jar's clock runs that far behind). */
+  private freezeLeft = 0;
+  private frozenFor = 0;
   /** Squish-O's slam: cells that dropped, by when they landed (a big, slow, heavy bounce). */
   private slam = new Map<number, number>();
   private startle = new Map<number, number>();
@@ -745,6 +756,7 @@ export class JarView extends Container {
           const ch = e.chain;
           const big = Math.min(ch, 5);
           this.chainNow = ch;
+          this.freezeLeft = Math.max(this.freezeLeft, hitstopFor(ch));
           if (ch >= 4) this.kick(8, 14);
           else if (ch === 3) this.kick(6, 10);
           else if (ch === 2 || e.lines >= 2) this.kick(3, 6);
@@ -1310,6 +1322,15 @@ export class JarView extends Container {
   }
 
   render(game: Game, t: number, dt: number, opts: RenderOpts): void {
+    // 3.9+ hitstop: on a chain's impact frame the jar's own clock (idle wobble, bubbles, glitter, particles, faces)
+    // stands still for a moment while the pop plays on. The game itself never waits: pops and falls follow it.
+    if (this.freezeLeft > 0) {
+      const f = Math.min(dt, this.freezeLeft);
+      this.freezeLeft -= f;
+      this.frozenFor += f;
+      dt -= f;
+    }
+    t -= this.frozenFor;
     this.now = t;
     const c = this.cell;
     const jarW = W * c;
@@ -1347,6 +1368,10 @@ export class JarView extends Container {
       // they fade in as the Rush starts and out as it ends
       const age = (RUSH_FRAMES - game.rushFrames) / 60;
       const fade = Math.min(1, age / 0.5, game.rushFrames / 60 / 0.6);
+      // 3.9+: softer (0.85 before), and softer still in the falling Drop's columns, so it never hides the Drop
+      const laneX = game.active ? dropCells(game.active).map((p) => p.x) : [];
+      const laneL = laneX.length ? Math.min(...laneX) * c : -1;
+      const laneR = laneX.length ? (Math.max(...laneX) + 1) * c : -1;
       for (let i = 0; i < GLITTER_N; i++) {
         const per = 1.1 + (i % 7) * 0.17;
         const u = t / per + i * 0.381;
@@ -1358,7 +1383,8 @@ export class JarView extends Container {
           return v - Math.floor(v);
         };
         const r = c * (0.08 + 0.12 * h(3)) * (0.4 + 0.6 * k);
-        star(tg, h(1) * jarW, h(2) * jarH, r, GLITTER_COLORS[i % GLITTER_COLORS.length], 0.85 * k * fade);
+        const gx = h(1) * jarW;
+        star(tg, gx, h(2) * jarH, r, GLITTER_COLORS[i % GLITTER_COLORS.length], (gx >= laneL && gx <= laneR ? 0.3 : 0.55) * k * fade);
       }
     }
     if (danger) {
@@ -1520,7 +1546,9 @@ export class JarView extends Container {
 
     const clearing = new Set(game.clearingCells.map((p) => p.y * W + p.x));
     const cp = game.clearProgress;
-    const flash = game.phase === 'clearing' ? (0.35 + 0.65 * cp) * T.flash : 0;
+    // 3.9+: a plain pop follows popPose (impact, swell, hold, burst); a Toon blast and the final bow keep their own
+    const pose = game.phase === 'clearing' && !game.finaleNow && !this.toonFire ? popPose(cp, T.swell) : null;
+    const flash = pose ? pose.flash * T.flash : game.phase === 'clearing' ? (0.35 + 0.65 * cp) * T.flash : 0;
     const swell = 1 + T.swell * Math.min(1, cp / 0.55);
     const recentPop = t - this.lastPop.t < 0.9;
     // the final bow: seconds into it (-1 when it isn't running)
@@ -1603,6 +1631,11 @@ export class JarView extends Container {
           ay = 0.5;
           dx += Math.sin(t * 61 + key) * c * 0.035 * k;
           rot = Math.sin(t * 47 + key) * 0.09 * k;
+        } else if (isClearing && pose) {
+          sx = pose.sx;
+          sy = pose.sy;
+          ay = pose.ay;
+          rot = Math.sin(t * 50 + key) * 0.06 * pose.wob;
         } else if (isClearing) {
           sx = sy = swell;
           ay = 0.5;
@@ -1992,7 +2025,7 @@ export class JarView extends Container {
         } else {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, pair ? pair.ax : 0.5, pair ? pair.ay : ay);
           const rpc = repaint.get(key);
-          drawHalf(g, rpc && showAge < rpc.at ? rpc.was : cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage);
+          drawHalf(g, rpc && showAge < rpc.at ? rpc.was : cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage, 'rest');
           // C: a shine sweeps across as it sets
           const sh = this.shine.get(key);
           if (sh !== undefined && !isClearing) {
@@ -2147,13 +2180,35 @@ export class JarView extends Container {
       const mx = (centers[0].x + centers[1].x) / 2;
       const my = (centers[0].y + centers[1].y) / 2;
       const pairH = Math.abs(centers[0].y - centers[1].y) + c;
-      let gsx = spawnScale * (1 + Math.abs(lean) * 0.12) * (1 - 0.16 * bump) * (1 + 0.18 * splat);
-      let gsy = spawnScale * (1 - Math.abs(lean) * 0.08) * (1 + 0.1 * bump) * (1 - 0.2 * splat);
+      // 3.9+: the falling Drop sits a touch larger than the stack (DROP_LIFT), lifted off it
+      let gsx = spawnScale * DROP_LIFT * (1 + Math.abs(lean) * 0.12) * (1 - 0.16 * bump) * (1 + 0.18 * splat);
+      let gsy = spawnScale * DROP_LIFT * (1 - Math.abs(lean) * 0.08) * (1 + 0.1 * bump) * (1 - 0.2 * splat);
       const gox = this.bumpDir * c * 0.1 * Math.max(0, bump);
       const goy = (pairH / 2) * (1 - gsy / spawnScale); // keep its bottom on the floor while it squashes
       // the idle wiggle turns the whole pill (never each half on its own, which would step the seam)
       const wig = Math.sin(t * 7) * 0.025;
       const group = mat(gsx, gsy, lean * 0.14 + wig, mx + gox, my + goy);
+      // 3.9+, on for everyone: a soft contact shadow on the spot the Drop will land, growing and darkening as it
+      // closes in (Landing preview stays as the stronger, opt-in outline)
+      const shadowAt = game.ghost;
+      if (shadowAt && !flying) {
+        const lc = dropCells(shadowAt);
+        const low = Math.min(...lc.map((p) => p.y));
+        if (low < VISIBLE_H) {
+          const x0 = Math.min(...lc.map((p) => p.x));
+          const x1 = Math.max(...lc.map((p) => p.x));
+          const dist = Math.max(0, Math.min(...this.vis.map((v) => v.y)) - low);
+          const k = 1 - Math.min(1, dist / CONTACT_RANGE);
+          const grow = 0.6 + 0.4 * k;
+          gg.ellipse((this.px(x0) + this.px(x1) + c) / 2, this.py(low) + c * 0.94, c * 0.35 * (x1 - x0 + 1) * grow, c * 0.09 * grow).fill({
+            color: OUTLINE,
+            alpha: 0.08 + 0.14 * k,
+          });
+        }
+      }
+      // 3.9+: the Drop is lifted off the stack: a soft ink shadow under the whole pill, a brighter shine, and a thin
+      // light edge round it. Shadow and edge follow the pill's outline, so neither draws a line across the seam.
+      const drawn: { h: (typeof cellsNow)[number]; m: Mat; g: Graphics }[] = [];
       cellsNow.forEach((h, i) => {
         const v = this.vis![i];
         if (v.y > VISIBLE_H - 0.5) return;
@@ -2172,18 +2227,27 @@ export class JarView extends Container {
           const squish = 1 + 0.18 * Math.sin(Math.PI * fa);
           const wide = 1 + (this.stretch - 1) * e;
           const fly = mat((sc * wide) / squish, sc * squish, wig + Math.sin(Math.PI * 2 * fa) * 0.25, cx, cy);
-          const m = mul(fly, mul(mat(1, 1, swing, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2]));
-          flyG.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-          drawHalf(flyG, h.color, h.link, c);
-          flyG.resetTransform();
+          drawn.push({ h, m: mul(fly, mul(mat(1, 1, swing, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2])), g: flyG });
           return;
         }
         const local = mul(mat(1, 1, swing, centers[i].x - mx, centers[i].y - my), [1, 0, 0, 1, -c / 2, -c / 2]);
-        const m = mul(group, local);
-        ag.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-        drawHalf(ag, h.color, h.link, c);
-        ag.resetTransform();
+        drawn.push({ h, m: mul(group, local), g: ag });
       });
+      if (drawn.length) {
+        // the outline of the whole pill, in the first shown half's space (just that half when the other is still
+        // above the jar)
+        const { m, g: pg } = drawn[0];
+        const link = drawn.length > 1 ? drawn[0].h.link : null;
+        pg.setTransform(m[0], m[1], m[2], m[3], m[4], m[5] + c * DROP_SHADOW_Y);
+        pillShape(pg, link, c, c * OUTLINE_W).fill({ color: OUTLINE, alpha: DROP_SHADOW_ALPHA });
+        for (const d of drawn) {
+          d.g.setTransform(d.m[0], d.m[1], d.m[2], d.m[3], d.m[4], d.m[5]);
+          drawHalf(d.g, d.h.color, d.h.link, c, 1, 0, false, 'lift');
+        }
+        pg.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        pillShape(pg, link, c, -c * 0.03).stroke({ width: c * 0.04, color: 0xffffff, alpha: DROP_EDGE_ALPHA });
+        for (const d of drawn) d.g.resetTransform();
+      }
     }
 
     // --- rim, danger pulse, incoming garbage droplets

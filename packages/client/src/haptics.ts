@@ -60,3 +60,26 @@ export function haptic(kind: HapticKind): void {
     /* unsupported */
   }
 }
+
+/**
+ * One step of a chain (3.9+): a single pulse that gets longer with each step (18 ms, then 8 ms more a step, up to
+ * 50 ms), on the pop's impact frame. The old five-part pattern ran 190 ms and spilled into the next step.
+ * On the app, a heavy impact as before. Toon blasts, the Rush and Sugar Crash keep the long 'chain' pattern.
+ */
+export function chainPulseMs(chain: number): number {
+  return Math.min(50, 18 + 8 * Math.max(0, chain - 1));
+}
+
+export function hapticChain(chain: number): void {
+  if (!enabled || T.hapticScale <= 0) return;
+  if (NATIVE) {
+    void NATIVE_FX.chain().catch(() => {});
+    return;
+  }
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+  try {
+    navigator.vibrate?.(Math.round(chainPulseMs(chain) * T.hapticScale));
+  } catch {
+    /* unsupported */
+  }
+}
