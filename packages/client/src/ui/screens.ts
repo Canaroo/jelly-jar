@@ -632,6 +632,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     // every menu view sits on the full-screen candy backdrop; home has no card at all
     overlay.classList.add('menu');
     overlay.classList.toggle('sheet', view !== 'home');
+    overlay.scrollTop = 0; // 3.19: a scrolled-down How to play used to leave home shifted up (home can't scroll back)
     const bg = menuBackdrop({ pop: h.onPop, bump: h.onBump, party: h.onParty });
     if (bg.parentElement !== overlay) overlay.prepend(bg);
     panel.classList.toggle('home-panel', view === 'home');
