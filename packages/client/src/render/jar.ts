@@ -88,6 +88,35 @@ const GARBAGE_LINE_ARMED = 0.22;
 const GARBAGE_WOBBLE_HZ = 7 / (Math.PI * 2);
 const GARBAGE_ARM_RATE = 10;
 const GARBAGE_LET_GO = 0.12;
+/** Who owns the jar's rim (3.12+), most important first; the next one on shows as a halo at RIM_HALO_ALPHA. */
+type RimState = 'danger' | 'toon' | 'rush' | 'chain' | 'streak';
+const RIM_ORDER: readonly RimState[] = ['danger', 'toon', 'rush', 'chain', 'streak'];
+const RIM_HALO_ALPHA = 0.4;
+/** The Sugar Rush stripe draws itself on round the rim over this long, and unwinds over this long when it ends. */
+const RUSH_DRAW_S = 0.3;
+const RUSH_UNWIND_S = 0.4;
+const easeOutCubic = (x: number): number => 1 - (1 - Math.max(0, Math.min(1, x))) ** 3;
+
+/**
+ * The streak badge's flame (3.12+): an upright two-tone flame with an ink edge, centred at (x, y), `size` tall;
+ * `flick` stretches it as it flickers, `heat` (0..1) makes it bigger and yellower inside.
+ */
+function flameIcon(g: Graphics, x: number, y: number, size: number, flick: number, heat: number): void {
+  const shape = (s2: number, dy: number): Graphics => {
+    const X = (u: number) => x + u * size * s2;
+    const Y = (v: number) => y + dy * size + v * size * s2 * flick;
+    return g
+      .moveTo(X(0.08), Y(-0.55))
+      .bezierCurveTo(X(0.42), Y(-0.2), X(0.48), Y(0.12), X(0.34), Y(0.36))
+      .quadraticCurveTo(X(0), Y(0.58), X(-0.34), Y(0.36))
+      .bezierCurveTo(X(-0.5), Y(0.12), X(-0.32), Y(-0.08), X(-0.12), Y(-0.24))
+      .quadraticCurveTo(X(0.02), Y(-0.34), X(0.08), Y(-0.55))
+      .closePath();
+  };
+  shape(1, 0).stroke({ width: Math.max(2, size * 0.12), color: OUTLINE, join: 'round' });
+  shape(1, 0).fill({ color: 0xff6a2a });
+  shape(0.5 + 0.1 * heat, 0.12).fill({ color: 0xffd34d });
+}
 const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
 const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
@@ -293,6 +322,11 @@ export class JarView extends Container {
   private garbPhase = 0;
   private letGo: { at: number; drops: { x: number; color: Color }[] } | null = null;
   private readonly garbBadge = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 16, fill: 0xffffff, stroke: { color: INK, width: 4, join: 'round' } } });
+  /** The streak badge's flame (3.12+), drawn next to its number. */
+  private readonly streakFlame = new Graphics();
+  /** When the Sugar Rush stripe started drawing on (0: no Rush), and when the last one ended (for the unwind). */
+  private rushOnAt = 0;
+  private rushOffAt = -9;
   private readonly streakBadge = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 18, fill: 0xffd34d, stroke: { color: 0x5a1a00, width: 4, join: 'round' } } });
   /** Jar party (2.3+): on a big chain the other Jellies hop to the beat for a moment. */
   private partyAt = -9;
@@ -319,7 +353,7 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.worldTab.addChild(this.worldTabG, this.worldTabText);
     this.worldTabText.anchor.set(0.5, 0.5);
-    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakBadge, this.garbBadge, this.tickPill, this.bubble);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.bubble);
     this.streakBadge.anchor.set(0, 0.5);
     this.streakBadge.visible = false;
     this.garbBadge.visible = false;
@@ -937,7 +971,7 @@ export class JarView extends Container {
         case 'rushStart':
           this.fx.wordPopup('SUGAR RUSH!', mid, VISIBLE_H * c * 0.36, c * 1.0, [0xff7ad9, 0xffffff, 0x7cf0ff], 1.5, 'announce', 0.8);
           this.fx.wordPopup('3 in a row pops!', mid, VISIBLE_H * c * 0.47, c * 0.6, [0xffffff, 0xff9fe0], 1.9, 'rush');
-          this.fx.flash(0xffd6f2, 0.18, 0.3);
+          this.fx.flash(0xffffff, 0.25, 0.12); // 3.12+: a quick white flash on the glass, then the stripe draws on (was pink, 0.3 s)
           this.jiggle(0.06);
           for (let i = 0; i < 24; i++) this.fx.burst(Math.random() * W * c, Math.random() * VISIBLE_H * c, [0xff7ad9, 0xffffff, 0x7cf0ff][i % 3], c, 3, 1.1);
           break;
@@ -2276,37 +2310,62 @@ export class JarView extends Container {
     // --- rim, danger pulse, incoming garbage droplets
     const fx = this.rim.clear();
     const pulse = danger ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
-    const rimCol = danger ? mix(this.rimColor, DANGER, pulse) : this.rimColor;
+
+    // 3.12+: one owner for the rim. Up to five effects used to draw on the same edge at once (a Rush chain in danger
+    // stacked four), and the one that mattered most didn't stand out. Now, in order, Danger > Toon > Rush > chain glow >
+    // streak: only the first that's on draws on the rim, the next shows as a faint halo outside it, the rest wait.
+    if (!game.rushing) this.rushWarned = false;
+    if (game.rushing && !this.rushOnAt) this.rushOnAt = t;
+    if (!game.rushing && this.rushOnAt) {
+      this.rushOnAt = 0;
+      this.rushOffAt = t;
+    }
+    const rushOut = !game.rushing && t - this.rushOffAt < RUSH_UNWIND_S; // the stripe unwinding after a Rush
+    const ga = t - this.chainGlowAt;
+    const glowLen = 0.6 + this.chainGlowLevel * 0.3;
+    const sk = this.versus ? 0 : this.streak;
+    const fz = t - this.fizzAt;
+    const toonOn = (!!this.toonFire && game.phase === 'clearing') || (!!this.toonAwe && t - this.toonAwe.at < 2.4);
+    const on: Record<RimState, boolean> = {
+      danger: danger,
+      toon: toonOn,
+      rush: game.rushing || rushOut,
+      chain: ga < glowLen,
+      streak: sk >= 3 || fz < 0.6,
+    };
+    const states = RIM_ORDER.filter((r) => on[r]);
+    const owner = states[0] ?? null;
+    const second = states[1] ?? null;
+
+    const rimCol = owner === 'danger' ? mix(this.rimColor, DANGER, pulse) : this.rimColor;
     // danger: the inner ink ring of the die-cut edge pulses red
-    if (danger) {
+    if (owner === 'danger') {
       const { ink } = this.dieCut();
       fx.roundRect(-6 - ink / 2, -6 - ink / 2, jarW + 12 + ink, jarH + 12 + ink, 18 + ink / 2).stroke({ width: ink + 1, color: DANGER, alpha: 0.4 + 0.6 * pulse });
     }
     this.drawJarAnatomy(fx, c, rimCol);
-    // Sugar Rush: a candy-striped rim that spins, a pink glow and sparkles; in the last 3 s it flickers
-    // and says so, so the end never comes as a surprise
-    if (!game.rushing) this.rushWarned = false;
+
+    // the runner-up: a faint halo outside the rim, in its colour
+    if (second) {
+      const col =
+        second === 'danger' ? DANGER
+        : second === 'toon' ? (this.toonFire ? PALETTE[this.toonFire.color] : 0xfff3dc)
+        : second === 'rush' ? 0xff7ad9
+        : second === 'chain' ? hue((t * 1.6) % 1)
+        : 0xff9a3c;
+      const k = second === 'danger' ? 0.6 + 0.4 * pulse : second === 'chain' ? 1 - ga / glowLen : 1;
+      fx.roundRect(-18, -18, jarW + 36, jarH + 36, 28).stroke({ width: 8, color: col, alpha: RIM_HALO_ALPHA * k });
+    }
+
+    // Sugar Rush: a candy-striped rim that spins, a pink glow and sparkles; in the last 3 s it flickers and says so, so
+    // the end never comes as a surprise. It draws itself on round the rim from the jar's mouth as the Rush starts, and
+    // unwinds back into it when it ends.
     if (game.rushing) {
       const left = game.rushFrames / 60;
       if (left <= 3 && !this.rushWarned) {
         this.rushWarned = true;
         this.fx.wordPopup('Rush ending!', jarW / 2, jarH * 0.3, c * 0.6, [0xff9fe0, 0xffffff], 1.2, 'rush');
       }
-      const blink = left < 3 ? 0.55 + 0.45 * Math.sin(t * 18) : 1;
-      const per = 2 * (jarW + jarH + 24);
-      const seg = c * 0.55;
-      const n = Math.floor(per / seg);
-      const off = ((t * c * 2.2) % (seg * 2)) / per;
-      for (let i = 0; i < n; i += 2) {
-        const a0 = this.rimPoint((i / n + off) % 1, jarW, jarH);
-        const a1 = this.rimPoint(((i + 1) / n + off) % 1, jarW, jarH);
-        fx.moveTo(a0.x, a0.y).lineTo(a1.x, a1.y);
-      }
-      fx.roundRect(-9, -9, jarW + 18, jarH + 18, 21).stroke({ width: 6, color: 0xff7ad9, alpha: 0.85 * blink });
-      fx.stroke({ width: 6, color: 0xffffff, alpha: 0.9 * blink, cap: 'round' });
-      fx.roundRect(-16, -16, jarW + 32, jarH + 32, 26).stroke({ width: 10, color: 0xff7ad9, alpha: 0.18 * blink });
-      // and a soft gold halo breathing outside it
-      fx.roundRect(-24, -24, jarW + 48, jarH + 48, 32).stroke({ width: 10, color: 0xffd34d, alpha: (0.08 + 0.06 * Math.sin(t * 3)) * blink });
       if (t - this.rushSparkAt > 0.35) {
         this.rushSparkAt = t;
         // the sugar-happy Jellies fizz now and then (the glitter does the rest)
@@ -2314,53 +2373,102 @@ export class JarView extends Container {
         if (z) this.fx.burst(z.x, z.y, Math.random() < 0.5 ? 0xffe27a : 0xffffff, c, 2, 0.45);
       }
     }
+    if (owner === 'rush') {
+      const left = game.rushing ? game.rushFrames / 60 : 0;
+      const blink = game.rushing && left < 3 ? 0.55 + 0.45 * Math.sin(t * 18) : 1;
+      // how much of the rim the stripe covers, spreading both ways from the mouth
+      const cover = game.rushing ? easeOutCubic(Math.min(1, (t - this.rushOnAt) / RUSH_DRAW_S)) : 1 - easeOutCubic((t - this.rushOffAt) / RUSH_UNWIND_S);
+      const per = 2 * (jarW + jarH + 36);
+      const mouth = ((SPAWN_X + 1) * c + 9) / per;
+      const near = (f: number): boolean => {
+        const d = Math.abs(((f - mouth + 1.5) % 1) - 0.5);
+        return d <= cover / 2;
+      };
+      if (cover >= 0.999) fx.roundRect(-9, -9, jarW + 18, jarH + 18, 21).stroke({ width: 6, color: 0xff7ad9, alpha: 0.85 * blink });
+      else if (cover > 0.001) {
+        // the pink band, drawn on as a path round the rim
+        const steps = 96;
+        let started = false;
+        for (let s2 = 0; s2 <= steps; s2++) {
+          const f = (mouth - cover / 2 + (cover * s2) / steps + 1) % 1;
+          const pt = this.rimPoint(f, jarW, jarH);
+          if (!started) fx.moveTo(pt.x, pt.y);
+          else fx.lineTo(pt.x, pt.y);
+          started = true;
+        }
+        fx.stroke({ width: 6, color: 0xff7ad9, alpha: 0.85 * blink, join: 'round', cap: 'round' });
+      }
+      const seg = c * 0.55;
+      const n = Math.floor(per / seg);
+      const off = ((t * c * 2.2) % (seg * 2)) / per;
+      let any = false;
+      for (let i2 = 0; i2 < n; i2 += 2) {
+        const f0 = (i2 / n + off) % 1;
+        const f1 = ((i2 + 1) / n + off) % 1;
+        if (!near(f0) || !near(f1)) continue;
+        const a0 = this.rimPoint(f0, jarW, jarH);
+        const a1 = this.rimPoint(f1, jarW, jarH);
+        fx.moveTo(a0.x, a0.y).lineTo(a1.x, a1.y);
+        any = true;
+      }
+      if (any) fx.stroke({ width: 6, color: 0xffffff, alpha: 0.9 * blink, cap: 'round' });
+      const glowK = blink * cover;
+      fx.roundRect(-16, -16, jarW + 32, jarH + 32, 26).stroke({ width: 10, color: 0xff7ad9, alpha: 0.18 * glowK });
+      // and a soft gold halo breathing outside it
+      fx.roundRect(-24, -24, jarW + 48, jarH + 48, 32).stroke({ width: 10, color: 0xffd34d, alpha: (0.08 + 0.06 * Math.sin(t * 3)) * glowK });
+    }
     // chain fever: the rim runs rainbow for a moment, longer and brighter for bigger chains
-    const ga = t - this.chainGlowAt;
-    const glowLen = 0.6 + this.chainGlowLevel * 0.3;
-    if (ga < glowLen) {
+    if (owner === 'chain') {
       const k = 1 - ga / glowLen;
       fx.roundRect(-8, -8, jarW + 16, jarH + 16, 20).stroke({ width: 4 + this.chainGlowLevel * 2.5 * k, color: hue((t * 1.6) % 1), alpha: 0.9 * k });
       fx.roundRect(-14, -14, jarW + 28, jarH + 28, 24).stroke({ width: 8, color: hue((t * 1.6 + 0.33) % 1), alpha: 0.25 * k });
     }
     // streak (2.3+): from 3 Drops in a row that popped something the rim warms up; from 5 little flames lick up
     // the outside of the walls; a miss puffs it out
-    const sk = this.versus ? 0 : this.streak;
-    if (sk >= 3) {
+    if (owner === 'streak' && sk >= 3) {
       const heat = Math.min(1, (sk - 2) / 6);
-      const pulse = 0.75 + 0.25 * Math.sin(t * 6);
+      const pulse2 = 0.75 + 0.25 * Math.sin(t * 6);
       const fresh = Math.max(0, 1 - (t - this.streakAt) / 0.5);
-      fx.roundRect(-10, -10, jarW + 20, jarH + 20, 22).stroke({ width: 3 + heat * 4 + fresh * 4, color: 0xff9a3c, alpha: Math.min(1, (0.22 + heat * 0.3) * pulse + fresh * 0.4) });
+      fx.roundRect(-10, -10, jarW + 20, jarH + 20, 22).stroke({ width: 3 + heat * 4 + fresh * 4, color: 0xff9a3c, alpha: Math.min(1, (0.22 + heat * 0.3) * pulse2 + fresh * 0.4) });
       if (sk >= 5) {
         const n = Math.max(3, Math.round(jarH / (c * 1.6)));
         for (const side of [-1, 1]) {
           const wx = side < 0 ? -12 : jarW + 12;
-          for (let i = 0; i < n; i++) {
-            const fy = jarH * (0.15 + (0.8 * i) / (n - 1));
-            const fl = 0.6 + 0.4 * Math.sin(t * 13 + i * 2.1 + side) * Math.sin(t * 7.3 + i);
+          for (let i2 = 0; i2 < n; i2++) {
+            const fy = jarH * (0.15 + (0.8 * i2) / (n - 1));
+            const fl = 0.6 + 0.4 * Math.sin(t * 13 + i2 * 2.1 + side) * Math.sin(t * 7.3 + i2);
             const h = c * (0.28 + heat * 0.22) * fl;
             const w = c * 0.13;
             for (const [col, k] of [[0xff6a2a, 1], [0xffd34d, 0.55]] as const) {
               fx.moveTo(wx, fy + w * k)
                 .quadraticCurveTo(wx + side * w * 1.6 * k, fy, wx + side * h * 0.35 * k, fy - h * k)
                 .quadraticCurveTo(wx - side * w * 0.4 * k, fy - w * 0.2, wx, fy + w * k)
-                .fill({ color: col, alpha: 0.75 * pulse });
+                .fill({ color: col, alpha: 0.75 * pulse2 });
             }
           }
         }
       }
     }
-    const fz = t - this.fizzAt;
-    if (fz < 0.6) fx.roundRect(-10, -10, jarW + 20, jarH + 20, 22).stroke({ width: 6, color: 0x9aa3b8, alpha: 0.5 * (1 - fz / 0.6) });
+    if (owner === 'streak' && fz < 0.6) fx.roundRect(-10, -10, jarW + 20, jarH + 20, 22).stroke({ width: 6, color: 0x9aa3b8, alpha: 0.5 * (1 - fz / 0.6) });
+
+    // the streak badge (3.12+: a drawn flame, not the 🔥 emoji, which looked different on every phone): always shown
+    // from 3, whoever owns the rim
     this.streakBadge.visible = sk >= 3;
+    const sf = this.streakFlame.clear();
+    sf.visible = sk >= 3;
     if (sk >= 3) {
       const fs = Math.round(c * 0.5);
       if (this.streakBadge.style.fontSize !== fs) this.streakBadge.style.fontSize = fs;
-      const label = `🔥 ${sk}`;
+      const label = `${sk}`;
       if (this.streakBadge.text !== label) this.streakBadge.text = label;
       const bump = Math.max(0, 1 - (t - this.streakAt) / 0.3);
+      const bx = c * 0.3 * this.fx.xScale;
+      const by = c * (game.rushing ? 2.95 : 2.15); // under the Sugar Rush lollipop (and, in a Rush, under its pops count)
+      const fsz = c * 0.5 * (1 + bump * 0.35);
       this.streakBadge.scale.set(1 + bump * 0.35);
-      this.streakBadge.position.set(c * 0.3 * this.fx.xScale, c * 2.15); // under the Sugar Rush lollipop
+      this.streakBadge.position.set(bx + fsz * 0.95, by);
       this.streakBadge.alpha = 0.92;
+      flameIcon(sf, bx + fsz * 0.4, by, fsz, 0.92 + 0.08 * Math.sin(t * 13) * Math.sin(t * 7.3), Math.min(1, (sk - 2) / 6));
     }
     this.renderIncoming(fx, game, t, dt, jarH);
 
