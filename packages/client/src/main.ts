@@ -1253,6 +1253,7 @@ jar.onBored = (act, color) => {
   else void audio.jellyTalk(color, 'boo!', 0.35);
 };
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
+jar.onOof = (color) => audio.hmph(color);
 let bumpSoundAt = -9;
 /** The efficiency bonus of the level just cleared (for the result card's breakdown). */
 let lastBonus: (Extract<GameEvent, { type: 'levelBonus' }> & { game: Game }) | null = null;
@@ -1316,7 +1317,7 @@ function onGameEvents(events: GameEvent[]): void {
         else haptic('clear');
         break;
       case 'pop':
-        audio.pop(e.cells.length);
+        audio.pop(e.cells.length, e.cells.filter((c) => c.kind === 'jelly').map((c) => c.color));
         if (game && game.jellies === 1 && lastOneFor !== game) {
           lastOneFor = game;
           setTimeout(() => audio.lastOne(), 350);

@@ -181,6 +181,8 @@ export class JarView extends Container {
   firstMeet?: (kind: ToonKind) => boolean;
   /** The falling Drop just touched down (for a splat sound). */
   onLand?: () => void;
+  /** A Drop just landed on a Jelly's head (3.10+: for its "hmph"); once per lock, with the first such Jelly's colour. */
+  onOof?: (color: Color) => void;
 
   private jarLayer = new Container();
   private glass = new Graphics();
@@ -713,10 +715,15 @@ export class JarView extends Container {
           }
           this.rippleFrom(e.cells, locked, 0.085);
           // B: "oof" for a Jelly that a Drop just landed on
+          let oofColor: Color | null = null;
           for (const p of e.cells) {
             const below = game.board.get(p.x, p.y - 1);
-            if (below?.kind === 'jelly' && !locked.has((p.y - 1) * W + p.x)) this.oof.set((p.y - 1) * W + p.x, this.now);
+            if (below?.kind === 'jelly' && !locked.has((p.y - 1) * W + p.x)) {
+              this.oof.set((p.y - 1) * W + p.x, this.now);
+              oofColor ??= below.color;
+            }
           }
+          if (oofColor !== null) this.onOof?.(oofColor);
           break;
         }
         case 'squishLand': {
