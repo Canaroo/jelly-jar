@@ -220,7 +220,7 @@ export interface MenuHandlers {
   onStage?: (index: number) => void;
 }
 
-type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
+type View = 'home' | 'modes' | 'new' | 'settings' | 'scores' | 'help';
 type Track = 'original' | 'fever' | 'off';
 
 const SPEED_NAME = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
@@ -337,17 +337,13 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     if (view === 'home') {
       const name = loadName();
       const best = bestScore();
-      const jp = loadJourney();
-      const js = JOURNEY[nextStage(jp)];
-      const jStars = journeyStars(jp);
+      // 3.17+: Play opens the mode picker, so its badge counts both modes' beaten boards
       const go = h.onJourney
-        ? `<span class="b-main">Play</span><span class="b-sub">${Object.keys(jp).length ? `Journey, stage ${js.id}` : 'Start your Journey'}${jStars ? `<span class="b-stars">${icon('star', 'b-star')}${jStars}</span>` : ''}</span>`
+        ? `<span class="b-main">Play</span><span class="b-sub">Journey or Endless</span>`
         : run
           ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}</span>`
           : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
-      const endless = run
-        ? `<span class="b-main">Endless: carry on</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}${runPoints(run) ? `<span class="b-stars">${runPoints(run).toLocaleString()}</span>` : ''}</span>`
-        : `<span class="b-main">Endless</span><span class="b-sub">Jar after jar, for the world scores</span>`;
+      const nBeaten = h.onJourney ? (h.beaten?.() ?? 0) + (h.beatenEndless?.() ?? 0) : 0;
       show(`
         <div class="home">
           <button class="me-chip" data-go="settings">
@@ -360,9 +356,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <p class="tagline">Match 4 to pop every Jelly.</p>
           </div>
           <div class="home-actions">
-            <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">${jelly(C.red, 'patch', '', 'aw-bj')}${h.beaten()}</span>` : ''}</button>
-            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}${h.beatenEndless?.() ? `<span class="aw-badge" aria-label="${h.beatenEndless()} beaten boards">${jelly(C.red, 'patch', '', 'aw-bj')}${h.beatenEndless()}</span>` : ''}</button>` : ''}
-            ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
+            <button class="btn primary big" id="go">${go}${nBeaten ? `<span class="aw-badge" aria-label="${nBeaten} beaten scores">${jelly(C.red, 'patch', '', 'aw-bj')}${nBeaten}</span>` : ''}</button>
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Versus</span><span class="b-sub">Race up to 3 friends</span></button>' : ''}
           </div>
           <div class="install-slot" id="install-slot" hidden></div>
@@ -379,12 +373,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         hideOverlay();
         h.onContinue();
       };
-      panel.querySelector('#go')!.addEventListener('click', () => {
-        if (!h.onJourney) return endlessGo();
-        saveSettings(s);
-        h.onJourney();
-      });
-      panel.querySelector('#endless')?.addEventListener('click', endlessGo);
+      panel.querySelector('#go')!.addEventListener('click', () => (h.onJourney ? render('modes') : endlessGo()));
       mountInstall(panel.querySelector<HTMLElement>('#install-slot')!);
       // the title is a toy: tap a letter and it boings; the first time, the letters drop in
       const logo = panel.querySelector<HTMLElement>('.jj2')!;
@@ -402,6 +391,49 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       panel.querySelector('#versus')?.addEventListener('click', () => {
         saveSettings(s);
         h.onVersus?.();
+      });
+    } else if (view === 'modes') {
+      // 3.17: Play asks which way to play, and says what each one is (Endless used to look like a side button)
+      const jp = loadJourney();
+      const started = Object.keys(jp).length > 0;
+      const js = JOURNEY[nextStage(jp)];
+      const jStars = journeyStars(jp);
+      const best = bestScore();
+      const badge = (n: number, what: string) =>
+        n ? `<span class="aw-badge" aria-label="${n} ${what}">${jelly(C.red, 'patch', '', 'aw-bj')}${n}</span>` : '';
+      const jSub = `${started ? `Next up: stage ${js.id}` : 'Start at stage 1-1'}${jStars ? ` · ${icon('star', 'b-star')}${jStars}/${JOURNEY.length * 3}` : ''}`;
+      const eSub = run
+        ? `Carry on: Level ${run.level + 1}, ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()}` : ''}`
+        : best
+          ? `Your best: ${best.toLocaleString()}`
+          : 'Pick your speed and music';
+      show(`
+        ${sheetHead('Pick a mode')}
+        <div class="mode-pick">
+          <button class="mode-big mb-j" id="mb-j">
+            ${!started && !run && !best ? '<span class="mb-tag">Start here</span>' : ''}
+            <span class="mb-top"><span class="mb-ico">${icon('map')}</span><span><b>Journey${badge(h.beaten?.() ?? 0, 'beaten stages')}</b><small>${jSub}</small></span></span>
+            <span class="mb-what">${JOURNEY.length} hand-made stages. Each one has a goal and a Drop par. Clear it to earn up to 3 stars and unlock the next.</span>
+            <span class="mb-chips"><i>Puzzles</i><i>Stars</i><i>Play at your pace</i></span>
+          </button>
+          <button class="mode-big mb-e" id="mb-e">
+            <span class="mb-top"><span class="mb-ico">${icon('flame')}</span><span><b>Endless${badge(h.beatenEndless?.() ?? 0, 'beaten boards')}</b><small>${eSub}</small></span></span>
+            <span class="mb-what">One long run, jar after jar. It keeps getting faster until your jar fills up. Score big for the world leaderboard.</span>
+            <span class="mb-chips"><i>High score</i><i>World ranks</i><i>Save &amp; resume</i></span>
+          </button>
+          ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
+        </div>
+        <button class="btn" data-go="home">Back</button>
+      `);
+      panel.querySelector('#mb-j')!.addEventListener('click', () => {
+        saveSettings(s);
+        h.onJourney?.();
+      });
+      panel.querySelector('#mb-e')!.addEventListener('click', () => {
+        if (!(run && h.onContinue)) return render('new'); // a new run always starts by picking speed and music
+        saveSettings(s);
+        hideOverlay();
+        h.onContinue();
       });
     } else if (view === 'new') {
       // what's chosen here: the current speed, and the music (Original, Fever or Off)
@@ -436,7 +468,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         ${run ? `<p class="note" id="replace-note">This replaces your saved run (Level ${run.level + 1}).</p>` : ''}
         <button class="btn primary big" id="start"><span class="b-main">Let's go!</span><span class="b-sub" id="start-sub">${startSub()}</span></button>
-        <button class="btn" data-go="home">Back</button>
+        <button class="btn" data-go="${h.onJourney ? 'modes' : 'home'}">Back</button>
       `);
       panel.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) =>
         b.addEventListener('click', () => {
