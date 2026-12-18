@@ -2,7 +2,10 @@ import { SPAWN_Y, W, type ActiveDrop, type Cmd } from '@jelly/core';
 
 const TAP_MAX_MOVE = 12; // px of finger wobble still counted as a tap
 const TAP_MAX_MS = 320;
-/** "Hold to drop faster" (a setting): a finger held this still for this long speeds the Drop down. */
+/**
+ * "Hold to drop" (a setting): a finger held this still for this long guides the Drop down to it (3.16+: to just above
+ * the finger, where it waits a moment; before 3.16 it soft-dropped all the way down).
+ */
 const HOLD_MS = 380;
 /** The Drop moves a column once the finger is this far (in columns) past halfway: no flicker at edges (0.2 before 3.6). */
 const HYSTERESIS = 0.1;
@@ -65,8 +68,11 @@ interface Track {
 /** When the finger really was there: the event's own time, so a busy frame can't make a flick look slower or faster. */
 const stamp = (e: PointerEvent) => (e.timeStamp > 0 ? e.timeStamp : performance.now());
 
-/** Where the jar's columns are on screen: left edge of column 0 and one column's width, in CSS px. */
-export type ColumnGeometry = () => { left: number; width: number };
+/**
+ * Where the jar's columns are on screen: left edge of column 0 and one column's width, in CSS px. With `floor` (the
+ * bottom edge of row 0) and `rowH` (one row's height), a held finger guides the Drop to its row (hold to guide).
+ */
+export type ColumnGeometry = () => { left: number; width: number; floor?: number; rowH?: number };
 
 /**
  * Grab-and-drag touch controls ("finger-follow").
@@ -77,9 +83,10 @@ export type ColumnGeometry = () => { left: number; width: number };
  * sideways by accident, except while a Dizzy-Tick Drop is frozen in time: then the grip is free and the
  * Drop follows the finger up and down as well (through empty space only).
  *  - quick tap (no slide): rotate clockwise
- *  - fast drop: the ⤓ button (`drop()`); a quick flick straight down, as its own stroke (see FLICK_*);
- *    with the "hold to drop faster" setting on, also a finger held still on the screen (soft drop until
- *    it lifts or moves)
+ *  - fast drop: the ⤓ button (`drop()`); a quick flick straight down, as its own stroke (see FLICK_*)
+ *  - hold to guide (the "hold to drop" setting, 3.16+): a finger held still sends the Drop quickly down to the row
+ *    just above the finger, where it waits a moment (the game's GUIDE_WAIT_FRAMES) to be slid and turned. Holding
+ *    below the jar takes it to the bottom; holding above the Drop does nothing.
  * At a wall the grip slides along with the finger, so coming back moves the piece straight away.
  * A new Drop that spawns while the finger is still down is gripped where it appears.
  */
@@ -102,9 +109,28 @@ export class Touch {
   private lastActive = false;
   private lastFrozen = false;
 
-  /** Soft drop this frame: only from a still, held finger with the setting on. */
+  /** Soft drop this frame: a still, held finger with the setting on, when the jar's rows aren't known (no guide). */
   get soft(): boolean {
+    return this.held && this.guideRow() === null;
+  }
+
+  /**
+   * Hold to guide: the row the Drop's bottom should go to this frame (just above the held finger, 0 below the jar),
+   * or null when no finger is holding.
+   */
+  get guide(): number | null {
+    return this.held ? this.guideRow() : null;
+  }
+
+  private get held(): boolean {
     return !!this.t && this.t.lifted === null && this.enabled && this.t.holding;
+  }
+
+  private guideRow(): number | null {
+    const { floor, rowH } = this.columns();
+    if (floor === undefined || !rowH || !this.t) return null;
+    // the row under the fingertip, plus one: the Drop stops just above the finger, where it can be seen
+    return Math.max(0, Math.floor((floor - this.t.y) / rowH) + 1);
   }
 
   constructor(

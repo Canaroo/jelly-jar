@@ -38,6 +38,9 @@ import {
   PAR_PER_JELLY,
   PAR_POINTS,
   endlessPar,
+  guideWaitFrames,
+  GUIDE_WAIT_FRAMES,
+  OVERTIME_GUIDE_WAIT_FRAMES,
 } from '../src';
 
 const R = 0 as Color;
@@ -87,6 +90,97 @@ describe('spawn', () => {
     const ev = g.step();
     expect(g.phase).toBe('lost');
     expect(ev.some((e) => e.type === 'lost')).toBe(true);
+  });
+});
+
+/** Step with a held guide (hold to guide) for up to `max` frames, or until `stop` says so. */
+function guideRun(g: Game, guide: number | null, max: number, stop: (g: Game) => boolean = () => false): GameEvent[] {
+  const all: GameEvent[] = [];
+  for (let i = 0; i < max && g.active; i++) {
+    all.push(...g.step({ cmds: [], soft: false, guide }));
+    if (stop(g)) break;
+  }
+  return all;
+}
+
+describe('hold to guide', () => {
+  it('ends the hover and sends the Drop fast to the guided row, then waits there', () => {
+    const g = newGame();
+    const ev = guideRun(g, 6, 40, (g) => g.guideWait > 0);
+    expect(g.active!.y).toBe(6);
+    expect(g.guideWait).toBe(GUIDE_WAIT_FRAMES);
+    expect(ev.some((e) => e.type === 'guideWait')).toBe(true);
+    // 9 rows at Low speed: far quicker than normal gravity (1.65 rows/s, over 5 s) or soft drop (16.5 rows/s)
+    expect(g.frame).toBeLessThan(20);
+  });
+
+  it('the wait holds the Drop still even with the finger still down, and moves and turns still work', () => {
+    const g = newGame();
+    guideRun(g, 6, 40, (g) => g.guideWait > 0);
+    g.step({ cmds: ['left'], soft: false, guide: 6 });
+    g.step({ cmds: ['cw'], soft: false, guide: null });
+    guideRun(g, null, GUIDE_WAIT_FRAMES - 3);
+    expect(g.active).toMatchObject({ y: 6, x: SPAWN_X - 1, rot: 1 });
+    expect(g.guideWait).toBe(1);
+    run(g, 60); // then normal gravity takes over
+    expect(g.active!.y).toBeLessThan(6);
+  });
+
+  it('waits only once per Drop; a second guide sends it down without another wait', () => {
+    const g = newGame();
+    guideRun(g, 8, 40, (g) => g.guideWait > 0);
+    guideRun(g, null, GUIDE_WAIT_FRAMES);
+    expect(g.guideWait).toBe(0);
+    const ev = guideRun(g, 3, 30, (g) => g.active!.y <= 3);
+    expect(g.active!.y).toBe(3);
+    expect(g.guideWait).toBe(0);
+    expect(ev.some((e) => e.type === 'guideWait')).toBe(false);
+  });
+
+  it('a guide at or above the Drop does nothing (no speed-up, the hover still runs)', () => {
+    const g = newGame();
+    guideRun(g, SPAWN_Y, 10);
+    expect(g.hoverTimer).toBe(SPAWN_HOVER_FRAMES.low - 10);
+    expect(g.active!.y).toBe(SPAWN_Y);
+  });
+
+  it('a guide into the stack just lands it (no wait), with the usual landing grace', () => {
+    const g = newGame(boardWith(['....RR..', '....BB..', '....YY..'].concat(Array(9).fill('........')).reverse()));
+    // columns 3–4 are filled up to row 2 at column 4, so the Drop rests at row 3
+    guideRun(g, 0, 40, (g) => g.grounded);
+    expect(g.active!.y).toBe(3);
+    expect(g.guideWait).toBe(0);
+  });
+
+  it('a hard drop during the wait ends it', () => {
+    const g = newGame();
+    guideRun(g, 6, 40, (g) => g.guideWait > 0);
+    g.step({ cmds: ['hard'], soft: false });
+    expect(g.guideWait).toBe(0);
+    expect(g.active!.y).toBe(0);
+  });
+
+  it('the wait shrinks to 60% by Level 20, and to 0.2 s in versus overtime', () => {
+    expect(guideWaitFrames(0)).toBe(36);
+    expect(guideWaitFrames(19)).toBe(22);
+    const g = newGame();
+    g.overtime = true;
+    guideRun(g, 6, 40, (g) => g.guideWait > 0);
+    expect(g.guideWait).toBe(OVERTIME_GUIDE_WAIT_FRAMES);
+  });
+
+  it('the next Drop gets its own wait', () => {
+    const g = newGame(boardWith(), [
+      { a: R, b: B },
+      { a: Y, b: B },
+    ]);
+    guideRun(g, 6, 40, (g) => g.guideWait > 0);
+    g.step({ cmds: ['hard'], soft: false });
+    g.step({ cmds: ['hard'], soft: false }); // lock it
+    untilFalling(g);
+    guideRun(g, 8, 40, (g) => g.guideWait > 0);
+    expect(g.active!.y).toBe(8);
+    expect(g.guideWait).toBe(GUIDE_WAIT_FRAMES);
   });
 });
 

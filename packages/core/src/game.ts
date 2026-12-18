@@ -20,6 +20,9 @@ import {
   LATE_LEVEL,
   HARD_DROP_GRACE_FRAMES,
   MAX_GRAVITY,
+  GUIDE_GRAVITY,
+  GUIDE_WAIT_FRAMES,
+  OVERTIME_GUIDE_WAIT_FRAMES,
   MAX_LOCK_RESETS,
   PIECES_PER_SPEEDUP,
   QUICK_TURN_FRAMES,
@@ -95,6 +98,8 @@ export type GameEvent =
   | { type: 'clear'; cells: Pos[]; lines: number; chain: number; jellies: number; points: number; finale?: boolean }
   | { type: 'pop'; cells: PoppedCell[] }
   | { type: 'fall' }
+  /** Hold to guide: the Drop reached the finger and is waiting there (3.16+). */
+  | { type: 'guideWait' }
   | { type: 'settled' }
   | { type: 'attack'; attack: Attack }
   | { type: 'garbageIn'; cells: Pos[] }
@@ -222,6 +227,11 @@ export function lockDelayFrames(level: number): number {
   return LOCK_DELAY_FRAMES - Math.round((LOCK_DELAY_FRAMES - LOCK_DELAY_MIN_FRAMES) * lateness(level));
 }
 
+/** Frames a guided Drop waits at the finger (hold to guide, 3.16+): 0.6 s on Level 1, evenly down to 60% by Level 20. */
+export function guideWaitFrames(level: number): number {
+  return GUIDE_WAIT_FRAMES - Math.round(GUIDE_WAIT_FRAMES * (1 - HOVER_MIN_SHARE) * lateness(level));
+}
+
 export function levelSpeedFactor(level: number): number {
   return Math.min(LEVEL_SPEED_MAX, 1 + LEVEL_SPEED_STEP * Math.max(0, level));
 }
@@ -317,6 +327,10 @@ export class Game {
   paceHover = 0;
   /** Frames the current Drop still hovers at the top before gravity starts. */
   hoverTimer = 0;
+  /** Hold to guide (3.16+): frames the guided Drop still waits at the finger's row (no gravity, no landing timer). */
+  guideWait = 0;
+  /** This Drop has had its one guided wait. */
+  private guideUsed = false;
   private lockTimer = 0;
   private lockResets = 0;
   private cycleJellies = 0;
@@ -525,7 +539,7 @@ export class Game {
         if (this.toonDropping) {
           this.steerToon(input);
           // soft drop speeds the fall (not the arrival hold: its line gets said); hard drop skips both
-          if ((input.soft && this.timer <= TOON_FALL_FRAMES) || this.toonFast) this.timer = Math.min(this.timer, 1);
+          if (((input.soft || input.guide != null) && this.timer <= TOON_FALL_FRAMES) || this.toonFast) this.timer = Math.min(this.timer, 1);
         } else this.bufferCmds(input.cmds);
         if (--this.timer <= 0) this.stepSettle();
         break;
@@ -550,9 +564,13 @@ export class Game {
       return;
     }
 
-    // spawn hover: the Drop waits at the top (it can still be moved and turned); soft drop ends it early
+    // hold to guide: a finger held below the Drop sends it down to just above the finger, fast
+    const guide = input.guide ?? null;
+    const guiding = guide !== null && guide < this.active!.y;
+
+    // spawn hover: the Drop waits at the top (it can still be moved and turned); soft drop (or a guide) ends it early
     if (this.hoverTimer > 0) {
-      if (input.soft) this.hoverTimer = 0;
+      if (input.soft || guiding) this.hoverTimer = 0;
       else {
         this.hoverTimer--;
         this.lockTimer = 0;
@@ -560,7 +578,16 @@ export class Game {
       }
     }
 
-    const rate = Math.min(MAX_GRAVITY, this.rowsPerSec * (input.soft ? SOFT_DROP_MULT : 1));
+    // a guided Drop that reached the finger waits there once, to be slid and turned (moves above still apply)
+    if (this.guideWait > 0) {
+      this.guideWait--;
+      this.lockTimer = 0;
+      this.gravityAcc = 0;
+      return;
+    }
+
+    const soft = this.rowsPerSec * (input.soft || guiding ? SOFT_DROP_MULT : 1);
+    const rate = Math.min(MAX_GRAVITY, guiding ? Math.max(GUIDE_GRAVITY, soft) : soft);
     this.gravityAcc += rate / FPS;
     while (this.gravityAcc >= 1) {
       this.gravityAcc -= 1;
@@ -572,6 +599,16 @@ export class Game {
       this.active = n;
       this.lockTimer = 0;
       this.version++;
+      if (guiding && n.y <= guide) {
+        // arrived: stop here; the first arrival of each Drop waits (not if it's already resting on something)
+        this.gravityAcc = 0;
+        if (!this.guideUsed && tryShift(this.board, n, 0, -1)) {
+          this.guideUsed = true;
+          this.guideWait = this.overtime ? OVERTIME_GUIDE_WAIT_FRAMES : guideWaitFrames(this.level);
+          this.emit({ type: 'guideWait' });
+        }
+        break;
+      }
     }
 
     if (this.grounded) {
@@ -644,6 +681,7 @@ export class Game {
         this.version++;
         // slam down, then a short grace to turn it before it sets
         this.hoverTimer = 0;
+        this.guideWait = 0;
         this.gravityAcc = 0;
         this.lockTimer = Math.max(1, lockDelayFrames(this.level) - HARD_DROP_GRACE_FRAMES);
         return false;
@@ -1003,6 +1041,8 @@ export class Game {
     this.lockTimer = 0;
     this.lockResets = 0;
     this.gravityAcc = 0;
+    this.guideWait = 0;
+    this.guideUsed = false;
     this.hoverTimer = this.overtime ? OVERTIME_HOVER_FRAMES : this.paceHover || spawnHoverFrames(this.speed, this.level);
     // Dizzy-Tick: this Drop waits at the top until you drop it (soft or hard), up to a safety cap
     this.tickDrop = this.tickHover > 0;

@@ -75,7 +75,7 @@ const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean; ic: I
   { key: 'haptics', label: 'Vibration', hint: 'Phones only', pause: true, ic: 'buzz', c: C.blue },
   { key: 'ghost', label: 'Landing preview', hint: 'See where it lands', pause: true, ic: 'ghost', c: C.red },
   { key: 'flickDrop', label: 'Flick to drop', hint: 'Lift, then flick straight down', pause: true, ic: 'flick', c: C.red },
-  { key: 'holdDrop', label: 'Hold to drop', hint: 'Keep still to speed it down', pause: true, ic: 'hold', c: C.blue77 },
+  { key: 'holdDrop', label: 'Hold to drop', hint: 'Hold still: it drops to your finger', pause: true, ic: 'hold', c: C.blue77 },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true, ic: 'pad', c: C.plum80 },
   { key: 'lefty', label: 'Left-handed', hint: 'RUSH! button on the left', pause: false, ic: 'hand', c: C.gold },
   { key: 'worldScores', label: 'World scores', hint: 'Put your runs on the world boards', pause: false, ic: 'globe', c: C.blue },
