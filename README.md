@@ -25,7 +25,7 @@ packages/
     src/randomizer.ts  seeded Drop queue, max 3 identical in a row
     src/garbage.ts     lines → attack, placement in hidden rows
     src/game.ts        state machine: falling → settling ⇄ clearing → garbage → spawn
-    test/              56 tests
+    test/              150 tests
   client/   Pixi renderer + input + DOM menus
     src/render/jar.ts  jar, Jellies, Drops, Next preview, danger rim, warning droplets
     src/input/         keyboard (DAS 150 ms / ARR 33 ms) and touch gestures
@@ -33,9 +33,10 @@ packages/
     src/ui/lobby.ts    versus: find a room, room lobby (code + QR), round and match cards
     src/net/net.ts     relay connection: auto-reconnect, rejoin with the saved seat
     src/render/opp.ts  opponent mini-jar
+    test/              45 tests (touch gestures, audio mix, design tokens, saves)
   protocol/ Wire messages shared by client and server, board snapshot codes
   server/   Room referee (rooms.ts) + WebSocket relay (relay.ts) + standalone server (main.ts)
-    test/              21 tests (fake clock, plus one real-socket test)
+    test/              25 tests (fake clock, plus one real-socket test)
 ```
 
 ## Controls
