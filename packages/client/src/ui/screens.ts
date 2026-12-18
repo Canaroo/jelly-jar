@@ -4,6 +4,7 @@ import { boingLetter, hideHomeHint, homeHint, menuBackdrop } from './menubg';
 import { JOURNEY, SHAKE_MIN_POPS, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
+import { reducedMotion } from '../tuning';
 import {
   NAME_MAX,
   addScore,
@@ -98,8 +99,28 @@ export function saveSettings(s: Settings): void {
   }
 }
 
+/** The overlay's exit (3.9+): it fades and shrinks away for this long before it's gone, instead of vanishing. */
+export const OVERLAY_CLOSE_MS = 160;
+let closing: number | null = null;
+
 export function hideOverlay(): void {
-  overlay.classList.add('hidden');
+  if (overlay.classList.contains('hidden') || closing !== null) return;
+  if (reducedMotion?.matches) {
+    overlay.classList.add('hidden');
+    return;
+  }
+  // taps go straight through while it fades (style.css: .closing), so the game is live from the first frame
+  overlay.classList.add('closing');
+  closing = window.setTimeout(() => {
+    closing = null;
+    overlay.classList.remove('closing');
+    overlay.classList.add('hidden');
+  }, OVERLAY_CLOSE_MS);
+}
+
+/** A menu or card is up (one that is fading out doesn't count). */
+export function overlayUp(): boolean {
+  return !overlay.classList.contains('hidden') && closing === null;
 }
 
 /** A card that slides up from the bottom on phones (3.0): menus and pause. */
@@ -109,7 +130,12 @@ export function showSheet(html: string): void {
 }
 
 export function show(html: string): void {
-  overlay.classList.remove('soft', 'menu', 'sheet');
+  if (closing !== null) {
+    // a new card while the last one is still fading out: it takes over at once
+    clearTimeout(closing);
+    closing = null;
+  }
+  overlay.classList.remove('soft', 'menu', 'sheet', 'closing');
   panel.classList.remove('home-panel');
   panel.innerHTML = html;
   overlay.classList.remove('hidden');

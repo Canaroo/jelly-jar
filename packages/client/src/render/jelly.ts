@@ -81,11 +81,24 @@ export function pip(g: Graphics, color: Color, cx: number, cy: number, r: number
   g.fill({ color: fill, alpha });
 }
 
+/**
+ * How a half sits in the jar's depth (3.9+): the falling Drop is lifted to the front (a brighter shine), landed
+ * halves step back a little toward the glass (a softer shine, a firmer shape mark), so the eye finds the Drop first
+ * and the Jellies next. The Next box and anything see-through stay as they were.
+ */
+export type HalfTier = 'plain' | 'lift' | 'rest';
+/** Landed halves are mixed this far toward the glass. */
+export const REST_RECEDE = 0.11;
+const REST_TOWARD = 0x161e2e;
+
 /** Drop half in unit space (0..c). */
-export function drawHalf(g: Graphics, color: Color, link: Link, c: number, alpha = 1, flash = 0, garbage = false): void {
+export function drawHalf(g: Graphics, color: Color, link: Link, c: number, alpha = 1, flash = 0, garbage = false, tier: HalfTier = 'plain'): void {
   const inset = c * 0.08;
   const s = c - inset * 2;
-  const base = flash > 0 ? mix(PALETTE[color], 0xffffff, flash) : PALETTE[color];
+  const rest = tier === 'rest' && flash <= 0; // a matched half comes forward again as it flashes
+  const own = rest ? mix(PALETTE[color], REST_TOWARD, REST_RECEDE) : PALETTE[color];
+  const base = flash > 0 ? mix(own, 0xffffff, flash) : own;
+  const shine = tier === 'lift' ? 0.7 : rest ? 0.35 : 0.5;
   const o = c * OUTLINE_W;
   // see-through halves (the next-but-one, fading ones) get a drawn edge instead, or the ink would show through
   if (alpha >= 1) {
@@ -101,11 +114,26 @@ export function drawHalf(g: Graphics, color: Color, link: Link, c: number, alpha
   if (link === 'U') g.rect(inset, 0, s, c / 2).fill({ color: base, alpha });
   if (link === 'D') g.rect(inset, c / 2, s, c / 2).fill({ color: base, alpha });
   g.roundRect(inset + s * 0.08, inset + s * 0.62, s * 0.84, s * 0.3, s * 0.15).fill({ color: 0x000000, alpha: 0.12 * alpha });
-  g.roundRect(c * 0.22, c * 0.16, c * 0.28, c * 0.12, c * 0.06).fill({ color: 0xffffff, alpha: 0.5 * alpha });
-  g.circle(c * 0.62, c * 0.22, c * 0.035).fill({ color: 0xffffff, alpha: 0.5 * alpha });
+  g.roundRect(c * 0.22, c * 0.16, c * 0.28, c * 0.12, c * 0.06).fill({ color: 0xffffff, alpha: shine * alpha });
+  g.circle(c * 0.62, c * 0.22, c * 0.035).fill({ color: 0xffffff, alpha: shine * alpha });
   if (alpha < 1) g.roundRect(inset - o / 2, inset - o / 2, s + o, s + o, s * 0.42 + o / 2).stroke({ width: o, color: OUTLINE, alpha });
   if (garbage) g.roundRect(inset + 2, inset + 2, s - 4, s - 4, s * 0.38).stroke({ width: 1.5, color: 0xffffff, alpha: 0.35 * alpha });
-  pip(g, color, c / 2, c / 2 + c * 0.04, c * 0.13, 0x000000, 0.32 * alpha);
+  pip(g, color, c / 2, c / 2 + c * 0.04, c * 0.13, 0x000000, (rest ? 0.4 : 0.32) * alpha);
+}
+
+/**
+ * A whole Drop's outline in the unit space of half `a` (its partner lies the way `link` points): used for the
+ * lifted Drop's shadow and its light edge, so neither shows a line across the seam.
+ */
+export function pillShape(g: Graphics, link: Link, c: number, grow: number): Graphics {
+  const inset = c * 0.08 - grow;
+  const s = c - inset * 2;
+  const r = (c - c * 0.16) * 0.42 + grow;
+  if (link === 'R') return g.roundRect(inset, inset, s + c, s, r);
+  if (link === 'L') return g.roundRect(inset - c, inset, s + c, s, r);
+  if (link === 'U') return g.roundRect(inset, inset - c, s, s + c, r);
+  if (link === 'D') return g.roundRect(inset, inset, s, s + c, r);
+  return g.roundRect(inset, inset, s, s, r);
 }
 
 function eyeWhite(g: Graphics, ex: number, ey: number, rx: number, ry: number, look: Look, pupil: number, c: number): void {
@@ -159,6 +187,14 @@ export function drawJelly(
   if (alpha < 1) g.roundRect(inset - o / 2, bodyY - o / 2, bodyW + o, bodyH + o, c * 0.36 + o / 2).stroke({ width: o, color: OUTLINE, alpha });
   bodyDetail(g, c, inset, mood, alpha);
   if (alpha < 1) return; // faded silhouettes skip the face
+  // 3.9+: a thin light along the top-left of the body, so the Jellies glow a little against the glass and read
+  // ahead of the landed Drops around them
+  const r = c * 0.36;
+  const lw = c * 0.035;
+  g.moveTo(inset + lw / 2, bodyY + r + c * 0.12)
+    .arc(inset + r, bodyY + r, r - lw / 2, Math.PI, Math.PI * 1.5)
+    .lineTo(inset + r + c * 0.14, bodyY + lw / 2)
+    .stroke({ width: lw, color: 0xffffff, alpha: 0.25, cap: 'round' });
   face(g, color, c, t, mood, seed, look);
 }
 
@@ -366,7 +402,7 @@ function face(g: Graphics, color: Color, c: number, t: number, mood: Mood, seed:
       .quadraticCurveTo(c * 0.77, sy, c * 0.86, sy - c * 0.1)
       .fill({ color: SWEAT, alpha: 0.9 });
   }
-  pip(g, color, c / 2, c * 0.3, c * 0.06, 0xffffff, 0.6);
+  pip(g, color, c / 2, c * 0.3, c * 0.085, 0xffffff, 0.6); // 0.06 before 3.9: about 3 px on a phone
 }
 
 /** Little 4-point sparkle star, centered. */

@@ -18,7 +18,7 @@ import { Keyboard } from './input/keyboard';
 import { Touch } from './input/touch';
 import { Buttons } from './input/buttons';
 import { audio } from './audio/audio';
-import { haptic, setHaptics } from './haptics';
+import { haptic, hapticChain, setHaptics } from './haptics';
 import { installTunePanel } from './dev/tunePanel';
 import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
@@ -29,7 +29,7 @@ import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests,
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
 import { hexNum, stageInfo } from './ui/stages';
-import { hideOverlay, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
+import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
 import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
@@ -1312,7 +1312,8 @@ function onGameEvents(events: GameEvent[]): void {
         audio.clear(e.chain, e.jellies);
         if (e.chain >= 2) audio.jellyOoh(e.chain);
         if (e.chain >= 2) audio.boing(0.02 + e.chain * 0.012);
-        haptic(e.chain >= 2 ? 'chain' : 'clear');
+        if (e.chain >= 2) hapticChain(e.chain);
+        else haptic('clear');
         break;
       case 'pop':
         audio.pop(e.cells.length);
@@ -1814,14 +1815,14 @@ function homeActions() {
 // Android back button: pause (or the leave menu in versus) instead of quitting mid-round
 if (NATIVE) {
   void NativeApp.addListener('backButton', () => {
-    const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
+    const overlayIsUp = overlayUp();
     if (journeyShown()) {
       hideJourney();
       audio.mapMode(false);
       return toMenu();
     }
-    if (game && !overlayUp && (mode === 'versus' || !paused)) togglePause();
-    else if (overlayUp && mode === 'solo' && game && paused && game.phase !== 'won' && game.phase !== 'lost') togglePause();
+    if (game && !overlayIsUp && (mode === 'versus' || !paused)) togglePause();
+    else if (overlayIsUp && mode === 'solo' && game && paused && game.phase !== 'won' && game.phase !== 'lost') togglePause();
     else void NativeApp.minimizeApp();
   });
 }
@@ -1845,9 +1846,9 @@ if (!NATIVE) {
     if (!guardArmed) return; // not ours (e.g. leaving from the menu): let it go
     guardArmed = false;
     if (!inGame()) return;
-    const overlayUp = !document.getElementById('overlay')!.classList.contains('hidden');
+    const overlayIsUp = overlayUp();
     if (mode === 'versus') {
-      if (!overlayUp) versusMenu();
+      if (!overlayIsUp) versusMenu();
     } else if (!paused && !seen('jellyjar.hint.edgeback')) tip('Swiping from the very edge is your phone\u2019s Back. Start a little in: you can grab the Drop from anywhere.', 7);
     armBackGuard(); // may be skipped by Chrome until the next tap, which re-arms it
   });
