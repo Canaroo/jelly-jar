@@ -218,9 +218,11 @@ export interface MenuHandlers {
   beatenEndless?: () => number;
   /** Open a Journey stage's sheet on the map (3.1+: from the Scores hub). */
   onStage?: (index: number) => void;
+  /** Open the Practice Jar (3.17+), from Settings or How to play (leaving it comes back there). */
+  onPractice?: (from: 'settings' | 'help') => void;
 }
 
-type View = 'home' | 'new' | 'settings' | 'scores' | 'help';
+type View = 'home' | 'modes' | 'new' | 'settings' | 'scores' | 'help';
 type Track = 'original' | 'fever' | 'off';
 
 const SPEED_NAME = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
@@ -236,6 +238,11 @@ const ICON = {
 
 
 /** A sheet's title: a sticker tab on its top edge (3.0). Closing is the big button at the bottom. */
+/** The way into the Practice Jar (3.17+): a card in Settings (under the controls) and on How to play. */
+function practiceCard(title: string, sub: string): string {
+  return `<button class="practice-card" id="go-practice">${icon('hand')}<span class="sw-text"><b>${title}</b><small>${sub}</small></span><span class="pc-go" aria-hidden="true">›</span></button>`;
+}
+
 function sheetHead(title: string): string {
   return `<h1 class="tab">${title}</h1>`;
 }
@@ -337,17 +344,13 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     if (view === 'home') {
       const name = loadName();
       const best = bestScore();
-      const jp = loadJourney();
-      const js = JOURNEY[nextStage(jp)];
-      const jStars = journeyStars(jp);
+      // 3.17+: Play opens the mode picker, so its badge counts both modes' beaten boards
       const go = h.onJourney
-        ? `<span class="b-main">Play</span><span class="b-sub">${Object.keys(jp).length ? `Journey, stage ${js.id}` : 'Start your Journey'}${jStars ? `<span class="b-stars">${icon('star', 'b-star')}${jStars}</span>` : ''}</span>`
+        ? `<span class="b-main">Play</span><span class="b-sub">Journey or Endless</span>`
         : run
           ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}</span>`
           : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
-      const endless = run
-        ? `<span class="b-main">Endless: carry on</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}${runPoints(run) ? `<span class="b-stars">${runPoints(run).toLocaleString()}</span>` : ''}</span>`
-        : `<span class="b-main">Endless</span><span class="b-sub">Jar after jar, for the world scores</span>`;
+      const nBeaten = h.onJourney ? (h.beaten?.() ?? 0) + (h.beatenEndless?.() ?? 0) : 0;
       show(`
         <div class="home">
           <button class="me-chip" data-go="settings">
@@ -360,9 +363,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             <p class="tagline">Match 4 to pop every Jelly.</p>
           </div>
           <div class="home-actions">
-            <button class="btn primary big" id="go">${go}${h.onJourney && h.beaten?.() ? `<span class="aw-badge" aria-label="${h.beaten()} beaten stages">${jelly(C.red, 'patch', '', 'aw-bj')}${h.beaten()}</span>` : ''}</button>
-            ${h.onJourney ? `<button class="btn endless big2" id="endless">${endless}${h.beatenEndless?.() ? `<span class="aw-badge" aria-label="${h.beatenEndless()} beaten boards">${jelly(C.red, 'patch', '', 'aw-bj')}${h.beatenEndless()}</span>` : ''}</button>` : ''}
-            ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
+            <button class="btn primary big" id="go">${go}${nBeaten ? `<span class="aw-badge" aria-label="${nBeaten} beaten scores">${jelly(C.red, 'patch', '', 'aw-bj')}${nBeaten}</span>` : ''}</button>
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Versus</span><span class="b-sub">Race up to 3 friends</span></button>' : ''}
           </div>
           <div class="install-slot" id="install-slot" hidden></div>
@@ -379,12 +380,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         hideOverlay();
         h.onContinue();
       };
-      panel.querySelector('#go')!.addEventListener('click', () => {
-        if (!h.onJourney) return endlessGo();
-        saveSettings(s);
-        h.onJourney();
-      });
-      panel.querySelector('#endless')?.addEventListener('click', endlessGo);
+      panel.querySelector('#go')!.addEventListener('click', () => (h.onJourney ? render('modes') : endlessGo()));
       mountInstall(panel.querySelector<HTMLElement>('#install-slot')!);
       // the title is a toy: tap a letter and it boings; the first time, the letters drop in
       const logo = panel.querySelector<HTMLElement>('.jj2')!;
@@ -402,6 +398,49 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       panel.querySelector('#versus')?.addEventListener('click', () => {
         saveSettings(s);
         h.onVersus?.();
+      });
+    } else if (view === 'modes') {
+      // 3.17: Play asks which way to play, and says what each one is (Endless used to look like a side button)
+      const jp = loadJourney();
+      const started = Object.keys(jp).length > 0;
+      const js = JOURNEY[nextStage(jp)];
+      const jStars = journeyStars(jp);
+      const best = bestScore();
+      const badge = (n: number, what: string) =>
+        n ? `<span class="aw-badge" aria-label="${n} ${what}">${jelly(C.red, 'patch', '', 'aw-bj')}${n}</span>` : '';
+      const jSub = `${started ? `Next up: stage ${js.id}` : 'Start at stage 1-1'}${jStars ? ` · ${icon('star', 'b-star')}${jStars}/${JOURNEY.length * 3}` : ''}`;
+      const eSub = run
+        ? `Carry on: Level ${run.level + 1}, ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()}` : ''}`
+        : best
+          ? `Your best: ${best.toLocaleString()}`
+          : 'Pick your speed and music';
+      show(`
+        ${sheetHead('Pick a mode')}
+        <div class="mode-pick">
+          <button class="mode-big mb-j" id="mb-j">
+            ${!started && !run && !best ? '<span class="mb-tag">Start here</span>' : ''}
+            <span class="mb-top"><span class="mb-ico">${icon('map')}</span><span><b>Journey${badge(h.beaten?.() ?? 0, 'beaten stages')}</b><small>${jSub}</small></span></span>
+            <span class="mb-what">${JOURNEY.length} hand-made stages. Each one has a goal and a Drop par. Clear it to earn up to 3 stars and unlock the next.</span>
+            <span class="mb-chips"><i>Puzzles</i><i>Stars</i><i>Play at your pace</i></span>
+          </button>
+          <button class="mode-big mb-e" id="mb-e">
+            <span class="mb-top"><span class="mb-ico">${icon('flame')}</span><span><b>Endless${badge(h.beatenEndless?.() ?? 0, 'beaten boards')}</b><small>${eSub}</small></span></span>
+            <span class="mb-what">One long run, jar after jar. It keeps getting faster until your jar fills up. Score big for the world leaderboard.</span>
+            <span class="mb-chips"><i>High score</i><i>World ranks</i><i>Save &amp; resume</i></span>
+          </button>
+          ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
+        </div>
+        <button class="btn" data-go="home">Back</button>
+      `);
+      panel.querySelector('#mb-j')!.addEventListener('click', () => {
+        saveSettings(s);
+        h.onJourney?.();
+      });
+      panel.querySelector('#mb-e')!.addEventListener('click', () => {
+        if (!(run && h.onContinue)) return render('new'); // a new run always starts by picking speed and music
+        saveSettings(s);
+        hideOverlay();
+        h.onContinue();
       });
     } else if (view === 'new') {
       // what's chosen here: the current speed, and the music (Original, Fever or Off)
@@ -436,7 +475,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         ${run ? `<p class="note" id="replace-note">This replaces your saved run (Level ${run.level + 1}).</p>` : ''}
         <button class="btn primary big" id="start"><span class="b-main">Let's go!</span><span class="b-sub" id="start-sub">${startSub()}</span></button>
-        <button class="btn" data-go="home">Back</button>
+        <button class="btn" data-go="${h.onJourney ? 'modes' : 'home'}">Back</button>
       `);
       panel.querySelectorAll<HTMLButtonElement>('.pick').forEach((b) =>
         b.addEventListener('click', () => {
@@ -478,12 +517,20 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         </div>
         <div class="switches">
           ${SWITCHES().map(
-            (t) => `<button class="switch-row ${s[t.key] ? 'on' : ''}" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}">${icon(t.ic)}<span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span>${jellySwitch(t.c)}</button>`,
+            (t) =>
+              `<button class="switch-row ${s[t.key] ? 'on' : ''}" data-t="${t.key}" role="switch" aria-checked="${s[t.key]}">${icon(t.ic)}<span class="sw-text"><b>${t.label}</b>${t.hint ? `<small>${t.hint}</small>` : ''}</span>${jellySwitch(t.c)}</button>` +
+              // 3.17+: right under the controls, a way to feel them before a real game
+              (t.key === 'buttons' && h.onPractice ? practiceCard('Try these in the Practice Jar', 'No score, no game over. Flip them and feel the difference.') : ''),
           ).join('')}
         </div>
         <button class="btn primary" data-go="home">Done</button>
         <div class="version">Jelly Jar version ${APP_VERSION}</div>
       `);
+      panel.querySelector('#go-practice')?.addEventListener('click', () => {
+        saveSettings(s);
+        hideOverlay();
+        h.onPractice?.('settings');
+      });
       const input = panel.querySelector<HTMLInputElement>('#pname')!;
       input.addEventListener('input', () => saveName(input.value));
       input.addEventListener('change', () => (input.value = cleanName(input.value)));
@@ -565,9 +612,15 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         ${sheetHead('How to play')}
         ${howToHtml(matchMedia('(pointer: coarse)').matches)}
         <button class="btn" id="cx-done">Back</button>
+        ${h.onPractice ? practiceCard('Practice Jar', 'Try sliding, turning and every way to drop. No score, no game over.') : ''}
         <h2 class="pt-head">How points work</h2>
         ${pointsHtml({ mult: null, par: null, toons: true })}
       `);
+      panel.querySelector('#go-practice')?.addEventListener('click', () => {
+        saveSettings(s);
+        hideOverlay();
+        h.onPractice?.('help');
+      });
       // Skip goes back home; on the last panel the button is "Let's play!" and starts the game like Play does
       bindHowTo(panel, panel.querySelector<HTMLButtonElement>('#cx-done')!, () => render('home'), () => {
         saveSettings(s);
@@ -1125,6 +1178,31 @@ export function rankHtml(score: number, rows: StageRow[]): string {
 }
 
 /** Pause, in a Journey stage: resume, start the stage over, or go back to the map. */
+/** Paused in the Practice Jar (3.17+): the controls, a fresh jar, or leave. Nothing to lose here. */
+export function showPracticePause(settings: Settings, onResume: () => void, onFresh: () => void, onLeave: () => void, onChange: (s: Settings) => void): void {
+  show(`
+    <h1 class="tab">Paused</h1>
+    <p class="note">Practice Jar: nothing here counts.</p>
+    ${togglesHtml(settings)}
+    <button class="btn primary" id="resume">${icon('play')}Resume</button>
+    <div class="row2"><button class="btn" id="pfresh">${icon('retry')}Fresh jar</button><button class="btn" id="pleave">${icon('stop')}Leave</button></div>
+  `);
+  overlay.classList.add('sheet');
+  bindToggles(settings, onChange);
+  panel.querySelector('#resume')!.addEventListener('click', () => {
+    hideOverlay();
+    onResume();
+  });
+  panel.querySelector('#pfresh')!.addEventListener('click', () => {
+    hideOverlay();
+    onFresh();
+  });
+  panel.querySelector('#pleave')!.addEventListener('click', () => {
+    hideOverlay();
+    onLeave();
+  });
+}
+
 export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo): void {
   const st = JOURNEY.find((x) => x.id === id);
   show(`

@@ -9,7 +9,7 @@ import { OppView } from './opp';
 import { hitstopFor, popPose } from './pop';
 import { INK, OUTLINE, OUTLINE_W, PALETTE, drawHalf, drawJelly, easeOutBack, mix, pillShape, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
-import { DISPLAY_FONT, candyCard } from './theme';
+import { CARD, DISPLAY_FONT, candyCard } from './theme';
 
 export { PALETTE };
 
@@ -2676,8 +2676,11 @@ export class JarView extends Container {
     const py = y0 + labelH + c * 0.02;
     const c2 = pc * 0.55;
     const p2 = { x: x0 + (boxW - c2 * 2) / 2, y: py + pc + c * 0.1 };
-    drawHalf(s.setTransform(1, 0, 0, 1, p2.x, p2.y), n2.a, 'R', c2, 0.7);
-    drawHalf(s.setTransform(1, 0, 0, 1, p2.x + c2, p2.y), n2.b, 'L', c2, 0.7);
+    // drawn solid, then dimmed with a card-coloured veil over the whole pill: see-through halves each showed their own
+    // ink ring (and the fills doubled where they overlap), so the small pill read as two touching circles
+    drawHalf(s.setTransform(1, 0, 0, 1, p2.x, p2.y), n2.a, 'R', c2);
+    drawHalf(s.setTransform(1, 0, 0, 1, p2.x + c2, p2.y), n2.b, 'L', c2);
+    pillShape(s.setTransform(1, 0, 0, 1, p2.x, p2.y), 'R', c2, c2 * OUTLINE_W + 1).fill({ color: CARD, alpha: 0.3 });
     s.resetTransform();
     const cx = x0 + boxW / 2;
     const cy = py + pc / 2;
