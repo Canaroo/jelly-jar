@@ -10,6 +10,9 @@
  * 'skipWaiting' message) just before its own update reload, between rounds; otherwise it takes over once every
  * tab is closed. The previous version's cache is kept too, so a tab still on it (or a page mid-handover) finds
  * its own files: GitHub Pages only serves the newest build's.
+ * And a cache only ever holds its own version's files. An online launch after a deploy gets the newer page from
+ * the network; it's shown, but saved only if every file it links to is in this version's cache (it never is for a
+ * newer page). Run-time asset downloads are saved only if they're on this version's file list.
  */
 // stamped at build time from app-version.json: a new version gets a fresh cache, the old one is dropped
 const VERSION = '__APP_VERSION__';
@@ -23,6 +26,16 @@ const NAV_TIMEOUT_MS = 2500;
  * needs its own copy kept: once a release changes its file names, GitHub Pages no longer has the old ones.
  */
 const SKIP = [/WebGPURenderer/, /webworkerAll/, /\.woff$/];
+/** Where this version keeps the list of every file it's made of (SKIP ones included), inside its own cache. */
+const FILES_KEY = 'sw-files.json';
+
+/** Same-origin files a page links to, as full URLs. */
+function linkedUrls(html) {
+  return [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((u) => !/^(https?:|data:|#)/.test(u))
+    .map((u) => new URL(u, self.registration.scope).href);
+}
 
 self.addEventListener('install', (e) => {
   // no skipWaiting here: a running page keeps its version until it reloads (see the top of this file)
@@ -69,13 +82,16 @@ async function precache() {
   const res = await fetch('./', { cache: 'no-cache' });
   if (!res.ok) throw new Error(`page: ${res.status}`);
   const html = await res.clone().text();
-  const linked = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !/^(https?:|data:|#)/.test(u));
+  const linked = linkedUrls(html);
   // chunks the game loads on demand (the renderer) aren't linked from the page: take them from Vite's list
   const m = await (await fetch('asset-manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r : Promise.reject(new Error(`asset list: ${r.status}`))))).json();
   const files = new Set();
+  const all = new Set(); // every file of this version, for run-time caching (SKIP ones too)
   for (const [key, entry] of Object.entries(m)) {
     for (const f of [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]) {
-      if (f && !SKIP.some((re) => re.test(key) || re.test(f))) files.add(f);
+      if (!f) continue;
+      all.add(new URL(f, self.registration.scope).href);
+      if (!SKIP.some((re) => re.test(key) || re.test(f))) files.add(f);
     }
   }
   // deduped as full URLs: the page says "./assets/x.js" where the list says "assets/x.js", and addAll refuses repeats
@@ -83,6 +99,7 @@ async function precache() {
   try {
     const cache = await caches.open(CACHE);
     await cache.addAll(urls); // all or nothing: rejects if any file fails
+    await cache.put(FILES_KEY, new Response(JSON.stringify([...all, ...urls])));
     await cache.put('./', res); // the page goes in last, so a cache with a page is always complete
   } catch (err) {
     await caches.delete(CACHE);
@@ -98,17 +115,17 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/health') || url.pathname.endsWith('/version.json')) return;
 
   if (req.mode === 'navigate') {
+    let saved = Promise.resolve();
     const net = fetch(req).then((res) => {
       // only a real copy of the page replaces the cached one (never an error page or a portal's login)
-      if (res.ok && res.type === 'basic' && !res.redirected) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put('./', copy));
-      }
+      if (res.ok && res.type === 'basic' && !res.redirected) saved = savePage(res.clone());
       return res;
     });
-    e.waitUntil(net.catch(() => {})); // a slow page still refreshes the cache after the cached copy was shown
+    // a slow page still refreshes the cache after the cached copy was shown
+    e.waitUntil(net.then(() => saved).catch(() => {}));
     e.respondWith(
-      // this version's own page: the previous version's cache (kept for its open tabs) has an older one
+      // this version's own page only: the previous version's cache (kept for its open tabs) has an older one,
+      // and another version's page may link files this worker's cache doesn't have
       caches.open(CACHE).then((c) => c.match('./')).then((cached) => {
         if (!cached) return net; // first visit: nothing to fall back on
         const late = new Promise((r) => setTimeout(() => r(cached), NAV_TIMEOUT_MS));
@@ -123,12 +140,38 @@ self.addEventListener('fetch', (e) => {
       (hit) =>
         hit ||
         fetch(req).then((res) => {
-          if (res.ok && url.pathname.includes('/assets/')) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
+          if (res.ok && url.pathname.includes('/assets/')) e.waitUntil(saveAsset(req, res.clone()).catch(() => {}));
           return res;
         }),
     ),
   );
 });
+
+/**
+ * Saves a downloaded page only if this version's cache has every file it links to. After a deploy the network
+ * sends the newer page: it links to newer files, so it isn't saved, and an offline launch keeps getting the page
+ * that matches this cache. No cache yet (install not done or failed): nothing is saved either.
+ */
+async function savePage(res) {
+  const cache = await caches.open(CACHE);
+  const html = await res.clone().text();
+  const have = await Promise.all(linkedUrls(html).map((u) => cache.match(u, { ignoreSearch: true })));
+  if (have.every(Boolean)) await cache.put('./', res);
+}
+
+let fileList; // this version's files, read once per worker start
+async function ownFiles(cache) {
+  if (!fileList) {
+    const res = await cache.match(FILES_KEY);
+    fileList = res ? new Set(await res.json()) : null;
+  }
+  return fileList;
+}
+
+/** Saves a file downloaded at run time (the other renderers, the .woff fonts) only if it belongs to this version. */
+async function saveAsset(req, res) {
+  const cache = await caches.open(CACHE);
+  const own = await ownFiles(cache);
+  const u = new URL(req.url);
+  if (own?.has(u.origin + u.pathname)) await cache.put(req, res);
+}
