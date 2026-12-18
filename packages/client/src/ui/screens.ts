@@ -33,6 +33,7 @@ import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageB
 import { C } from '../tokens';
 import { icon, jelly, jellySwitch, speedJelly, WEAR, type IconName } from './icons';
 import { stageLabel } from './awayCard';
+import { mountInstall } from './install';
 
 
 const overlay = document.getElementById('overlay')!;
@@ -364,6 +365,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
             ${run ? '<button class="linkbtn" data-go="new">Start a new Endless run</button>' : ''}
             ${h.onVersus ? '<button class="btn versus big2" id="versus"><span class="b-main">Versus</span><span class="b-sub">Race up to 3 friends</span></button>' : ''}
           </div>
+          <div class="install-slot" id="install-slot" hidden></div>
           <nav class="iconbar">
             <button data-go="scores">${ICON.trophy}<span>Scores</span></button>
             <button data-go="settings">${ICON.gear}<span>Settings</span></button>
@@ -383,6 +385,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         h.onJourney();
       });
       panel.querySelector('#endless')?.addEventListener('click', endlessGo);
+      mountInstall(panel.querySelector<HTMLElement>('#install-slot')!);
       // the title is a toy: tap a letter and it boings; the first time, the letters drop in
       const logo = panel.querySelector<HTMLElement>('.jj2')!;
       if (!logoIntroDone) {

@@ -8,7 +8,7 @@ import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
-import { reloading, startUpdateChecks } from './update';
+import { reloadIfStale, reloading, startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
 import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
@@ -849,6 +849,7 @@ const poppedOf = (g: Game) => ({ n: Math.max(0, g.startJellies - g.jellies), of:
 const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => audio.plip(3 + i * 2, 8) };
 
 function toMenu(view: 'home' | 'new' = 'home'): void {
+  reloadIfStale(); // a file failed to load because the site moved on to a newer build: back on the menu is a safe moment
   hideTip();
   roundOnScreen = false;
   clearBeaten();
