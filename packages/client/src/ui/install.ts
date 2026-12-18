@@ -1,5 +1,5 @@
 /**
- * "Install app" on the home menu (3.10). Chrome and Edge fire `beforeinstallprompt` once the game can be
+ * "Install app" on the home menu (3.14). Chrome and Edge fire `beforeinstallprompt` once the game can be
  * installed: we keep the event and show a button that opens the browser's own install dialog. iPhone and iPad
  * never fire it, so there the button shows how to add the game from the Share menu instead. The button hides
  * once the game is installed, when it's opened from the home screen, and in the Android app.

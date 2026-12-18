@@ -1,4 +1,4 @@
-/** Who gets the Install app button (3.10). Pure, so the tests can run without a browser. */
+/** Who gets the Install app button (3.14). Pure, so the tests can run without a browser. */
 export type InstallKind = 'prompt' | 'ios' | null;
 
 export interface InstallEnv {

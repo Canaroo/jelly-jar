@@ -1694,7 +1694,7 @@ body.beaten #arena canvas {
 .home-panel .iconbar button:nth-child(2) { border-color: color-mix(in srgb, var(--blue-69) 55%, transparent); }
 .home-panel .iconbar button:nth-child(3) { border-color: color-mix(in srgb, var(--red-65) 55%, transparent); }
 @media (hover: hover) { .home-panel .iconbar button:hover { background: color-mix(in srgb, var(--line) 95%, transparent); } }
-/* Install app (3.10): a small pill under the Play buttons, only where the game can be installed */
+/* Install app (3.14): a small pill under the Play buttons, only where the game can be installed */
 .install-slot { display: flex; justify-content: center; margin: -2px 0 -4px; }
 .install-slot[hidden] { display: none; }
 .install-btn {
