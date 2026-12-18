@@ -6,6 +6,10 @@
  * - Built assets (/assets/*, hashed names): cache first; they never change under the same name.
  * 3.8+: a version installs only once every file it needs to start is cached (all or nothing). Before, a failed
  * download still counted as installed, and the old, working cache was deleted: the next offline launch broke.
+ * 3.14+: a new version waits instead of taking over a page that's already running. The page hands over (the
+ * 'skipWaiting' message) just before its own update reload, between rounds; otherwise it takes over once every
+ * tab is closed. The previous version's cache is kept too, so a tab still on it (or a page mid-handover) finds
+ * its own files: GitHub Pages only serves the newest build's.
  */
 // stamped at build time from app-version.json: a new version gets a fresh cache, the old one is dropped
 const VERSION = '__APP_VERSION__';
@@ -13,22 +17,46 @@ const CACHE = `jellyjar-${VERSION}`;
 const NAV_TIMEOUT_MS = 2500;
 /**
  * Files in Vite's list that don't need to be on the phone before the game can start offline. They're
- * cached at run time if they ever load: the WebGPU and web-worker renderers (the game draws with WebGL),
- * Firebase (world scores need the network anyway), and the old .woff fonts (every browser that installs
- * web apps takes the .woff2).
+ * cached at run time if they ever load: the WebGPU and web-worker renderers (the game draws with WebGL)
+ * and the old .woff fonts (every browser that installs web apps takes the .woff2).
+ * 3.14+: Firebase is precached. It only loads at the end of a run, so a page still on an older version
+ * needs its own copy kept: once a release changes its file names, GitHub Pages no longer has the old ones.
  */
-const SKIP = [/WebGPURenderer/, /webworkerAll/, /node_modules\/firebase\//, /\.woff$/];
+const SKIP = [/WebGPURenderer/, /webworkerAll/, /\.woff$/];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(precache().then(() => self.skipWaiting()));
+  // no skipWaiting here: a running page keeps its version until it reloads (see the top of this file)
+  e.waitUntil(precache());
 });
 
+// the page's go-ahead, sent just before its update reload
+self.addEventListener('message', (e) => {
+  if (e.data === 'skipWaiting') self.skipWaiting();
+});
+
+/** "3.14" > "3.9", compared number by number (as update.ts does). */
+function newer(a, b) {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d > 0;
+  }
+  return false;
+}
+
 self.addEventListener('activate', (e) => {
-  // only reached once this version's cache is complete, so the older ones can go
+  // only reached once this version's cache is complete. Older caches go, except the newest of them: a tab
+  // that's still open on that version (now served by this worker) loads its remaining files from there.
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => {
+        const older = keys
+          .filter((k) => k.startsWith('jellyjar-') && k !== CACHE)
+          .sort((a, b) => (newer(a.slice(9), b.slice(9)) ? -1 : 1));
+        return Promise.all(keys.filter((k) => k !== CACHE && k !== older[0]).map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim()),
   );
 });
@@ -80,7 +108,8 @@ self.addEventListener('fetch', (e) => {
     });
     e.waitUntil(net.catch(() => {})); // a slow page still refreshes the cache after the cached copy was shown
     e.respondWith(
-      caches.match('./').then((cached) => {
+      // this version's own page: the previous version's cache (kept for its open tabs) has an older one
+      caches.open(CACHE).then((c) => c.match('./')).then((cached) => {
         if (!cached) return net; // first visit: nothing to fall back on
         const late = new Promise((r) => setTimeout(() => r(cached), NAV_TIMEOUT_MS));
         return Promise.race([net.then((res) => (res.ok ? res : cached), () => cached), late]);
