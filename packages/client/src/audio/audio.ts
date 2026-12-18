@@ -827,6 +827,20 @@ export class AudioEngine {
     this.osc('square', mtof(78), t + 0.16, 0.06, 0.16, this.sfxBus);
   }
 
+  /**
+   * Incoming garbage just armed (3.11+): it falls once this Drop locks. A soft wooden creak and two rising notes, in
+   * key, quiet: a heads-up, not an alarm (the chime when it arrived was that).
+   */
+  garbageArm(): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    const k = this.baseKey;
+    // about -26 dB peak, under the arrival chime (-23) and the landing (-20)
+    this.noise(t, 0.09, 0.02, 'bandpass', 450, this.sfxBus, 900);
+    this.osc('triangle', mtof(57 + k), t, 0.038, 0.12, this.sfxBus, { freqEnd: mtof(57 + k) * 1.03 });
+    this.osc('triangle', mtof(62 + k), t + 0.11, 0.045, 0.15, this.sfxBus, { freqEnd: mtof(62 + k) * 1.03 });
+  }
+
   /** Squish-O's slam lands: everything that dropped hits bottom with a deep, heavy thud and a wobble. */
   squishLand(rows: number): void {
     if (!this.ok()) return;

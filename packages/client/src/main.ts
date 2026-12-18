@@ -1254,6 +1254,7 @@ jar.onBored = (act, color) => {
 };
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
 jar.onOof = (color) => audio.hmph(color);
+jar.onGarbageArmed = () => audio.garbageArm();
 let bumpSoundAt = -9;
 /** The efficiency bonus of the level just cleared (for the result card's breakdown). */
 let lastBonus: (Extract<GameEvent, { type: 'levelBonus' }> & { game: Game }) | null = null;
