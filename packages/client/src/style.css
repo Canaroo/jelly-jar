@@ -958,6 +958,35 @@ input.text:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3
   font-weight: 800;
 }
 
+/* 3.22+ a cleared Journey stage short of 3 stars: both score targets with how far this run got and how many more
+   points each needs; the reached one is gold with "Got it!" */
+.rgoals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 2px; }
+.rg {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'k b' 'bar bar' 'more more';
+  align-items: center;
+  gap: 4px 6px;
+  padding: 6px 10px 5px;
+  border-radius: var(--r-12);
+  border: 2.5px solid var(--ink);
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.1;
+  animation: rg-in 0.3s ease-out var(--d, 0s) both;
+}
+.rg.got { background: color-mix(in srgb, var(--gold) 45%, var(--white)); }
+.rg .rg-k { grid-area: k; display: inline-flex; }
+.rg b { grid-area: b; justify-self: end; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rg .rg-bar { grid-area: bar; height: 7px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.rg .rg-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--gold); }
+.rg small { grid-area: more; justify-self: start; font-size: 13px; font-weight: 800; color: var(--pink-49); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rg.got small { color: var(--ink); }
+@keyframes rg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rg { animation: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   #stagecard, #stagecard.out { animation-duration: 0.01s; }
 }

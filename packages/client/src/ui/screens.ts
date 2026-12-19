@@ -1091,6 +1091,23 @@ export interface StageResult {
 }
 
 /**
+ * Under a cleared stage's score, when it didn't earn all 3 stars (3.22+): both score targets, ★★ and ★★★, each with
+ * how far this run's score got (a bar) and how many more points it needed, so the gap to each star is plain.
+ * Before, only the next star's gap was shown, in one line.
+ */
+export function starGoalsHtml(score: number, targets: readonly [number, number], delay: number): string {
+  const row = (stars: number, target: number, i: number) => {
+    const got = score >= target;
+    const pct = Math.min(100, Math.round((score / target) * 100));
+    return `<div class="rg${got ? ' got' : ''}" style="--d:${(delay + i * 0.12).toFixed(2)}s">
+      <span class="rg-k">${starIcons(stars)}</span><b>${target.toLocaleString()}</b>
+      <span class="rg-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+      <small>${got ? 'Got it!' : `${(target - score).toLocaleString()} more`}</small></div>`;
+  };
+  return `<div class="rgoals" aria-label="Score targets: ${targets[0].toLocaleString()} for 2 stars, ${targets[1].toLocaleString()} for 3 stars">${row(2, targets[0], 0)}${row(3, targets[1], 1)}</div>`;
+}
+
+/**
  * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
  * on a clear the next stage is, with Retry beside it for more stars.
  */
@@ -1101,13 +1118,13 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
   const tallyLen = reduceMotion() ? 0 : rows.length ? 0.25 + rows.length * 0.62 : 0.7;
   const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
   const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">${STAR}</span>`).join('');
-  const nextT = r.won && r.stars < 3 ? r.targets[r.stars - 1] : null;
   show(`
     <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Overflow!'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
-    <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : lossLine(r.popped)}${nextT ? `<br><span class="next-up">${(nextT - r.score).toLocaleString()} more for ${starIcons(r.stars + 1)}</span>` : ''}</p>
+    ${r.won && r.stars < 3 ? starGoalsHtml(r.score, r.targets, starAt(r.stars) + 0.2) : ''}
+    <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${r.id}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
