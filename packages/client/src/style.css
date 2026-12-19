@@ -474,7 +474,6 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   height: 0.62em;
   margin-right: 5px;
   border-inline: 3px solid var(--ink);
-  border-radius: 1px;
   vertical-align: 0.02em;
 }
 #rushbtn.active.held .lolli, #rushbtn.active.held .spin, #rushbtn.active.held .sparks i { animation-play-state: paused; }
