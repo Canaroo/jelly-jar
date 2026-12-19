@@ -1662,6 +1662,7 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'rushEnd':
         audio.rushEnd();
+        rechargeTip();
         break;
       case 'sugarCrash':
         if (e.pops > 0) {
@@ -1816,6 +1817,26 @@ function rushFirstFill(g: Game): void {
   }
 }
 let rushHinted = false;
+
+/**
+ * The first time a Rush ends and its recharge starts (3.23+), say what the grey, dozing lollipop means: players saw
+ * "Rush recharged" pop up later with no idea what had been recharging. Once per device. It's about what's happening
+ * right then, so (like the first-time Sugar Rush card) it doesn't wait for the session's one tip. It waits for
+ * "Rush over" and the Sugar Crash payout, and skips (to come next time) when the Rush ended by clearing the level.
+ */
+const RECHARGE_TIP_KEY = 'jellyjar.hint.recharge';
+const RECHARGE_TIP_MS = 1800;
+function rechargeTip(): void {
+  const g = game;
+  if (!g || g.rushCooldown <= 0) return;
+  setTimeout(() => {
+    if (game !== g || paused || g.phase === 'won' || g.phase === 'lost' || g.rushing || g.rushCooldown <= 0) return;
+    if (seen(RECHARGE_TIP_KEY)) return;
+    // the live count, so it matches the number on the lollipop (a Drop or two may land while it waits)
+    const n = g.rushCooldown;
+    tip(`Sugar Rush is recharging: ${n} ${n === 1 ? 'Drop' : 'Drops'} until it can fill again`, 7);
+  }, RECHARGE_TIP_MS);
+}
 
 /** What the finger grips: the Drop, or the parachuting Toon Blob as a one-wide piece (it can be steered too, 2.0+). */
 function steerable(g: Game): ActiveDrop | null {
