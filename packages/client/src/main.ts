@@ -1824,6 +1824,9 @@ function steerable(g: Game): ActiveDrop | null {
 }
 
 let rushShown = '';
+/** When the Rush clock last stopped (0: running), and how long it must stay stopped before the badge says so. */
+let rushHeldSince = 0;
+const RUSH_HELD_SHOW_MS = 300;
 /** The Rush second last shown (the final countdown ticks once per second). */
 let rushSecs = -1;
 function updateRushButton(inIntro: boolean): void {
@@ -1860,6 +1863,12 @@ function updateRushButton(inIntro: boolean): void {
       rushTag.classList.add('bump');
     }
   }
+  // 3.21+ the Rush clock stops while nothing can be moved; after a moment (so single pops don't flicker it) the badge
+  // shows it's paused
+  if (g!.rushing && !g!.rushClockRunning) {
+    if (!rushHeldSince) rushHeldSince = performance.now();
+  } else rushHeldSince = 0;
+  rushBtn.classList.toggle('held', !!rushHeldSince && performance.now() - rushHeldSince > RUSH_HELD_SHOW_MS);
   if (g!.rushing) {
     // a big badge under Lolli; the last 5 s pulse with a tick, the last 3 go red and shake
     const secs = Math.ceil(g!.rushFrames / FPS);
