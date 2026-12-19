@@ -455,6 +455,28 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 }
 #rushbtn.active.final3 .rush-time.beat { animation: rushbeat 0.45s ease-out, rushshake 0.3s linear 0.45s infinite; }
 #rushbtn.active.final3 .rush-time:not(.beat) { animation: rushshake 0.3s linear infinite; }
+/* 3.21+: the clock is paused (pops, cascades, a Toon Blob blast: nothing to steer): the badge goes cream with a
+   pause mark, stops shaking, and Lolli holds still, until there's a Drop to move again */
+#rushbtn.active.held .rush-time,
+#rushbtn.active.final3.held .rush-time {
+  background: var(--cream);
+  color: var(--ink);
+  text-shadow: none;
+  font-size: 19px;
+  padding: 2px 10px 2px 8px;
+  box-shadow: 0 3px 0 var(--ink);
+  animation: none;
+}
+#rushbtn.active.held .rush-time::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 0.62em;
+  margin-right: 5px;
+  border-inline: 3px solid var(--ink);
+  vertical-align: 0.02em;
+}
+#rushbtn.active.held .lolli, #rushbtn.active.held .spin, #rushbtn.active.held .sparks i { animation-play-state: paused; }
 @keyframes rushbeat { 0% { transform: translateX(-50%) scale(1.45); } 60% { transform: translateX(-50%) scale(0.95); } 100% { transform: translateX(-50%) scale(1); } }
 @keyframes rushshake { 0%, 100% { transform: translateX(-50%) rotate(0); } 25% { transform: translateX(calc(-50% - 2px)) rotate(-4deg); } 75% { transform: translateX(calc(-50% + 2px)) rotate(4deg); } }
 /* after a Rush: grey and dozing while the colour creeps back */

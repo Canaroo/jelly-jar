@@ -419,11 +419,20 @@ export class Game {
     return this.rushFrames > 0;
   }
 
+  /**
+   * The Sugar Rush clock is running (3.21+): only while the player can move something, a Drop or a parachuting Toon
+   * Blob. Pops, cascades and Toon Blob blasts used to eat about a third of a Rush with nothing to steer; now its
+   * 30 seconds are all playing time.
+   */
+  get rushClockRunning(): boolean {
+    return this.rushing && (this.phase === 'falling' || (this.phase === 'settling' && this.toonDropping));
+  }
+
   get rushReady(): boolean {
     return this.rushEnabled && this.rushMeter >= 1 && !this.rushing;
   }
 
-  /** Spend a full meter: for RUSH_FRAMES, 3 in a row pops, gravity eases off and pops score double. */
+  /** Spend a full meter: for RUSH_FRAMES of playing time (see rushClockRunning), 3 in a row pops, gravity eases off and pops score double. */
   private startRush(): void {
     if (!this.rushReady || this.phase === 'won' || this.phase === 'lost') return;
     this.rushMeter = 0;
@@ -520,7 +529,7 @@ export class Game {
       this.startRush();
       input = { ...input, cmds: input.cmds.filter((c) => c !== 'rush') };
     }
-    if (this.rushFrames > 0 && this.phase !== 'won' && this.phase !== 'lost' && --this.rushFrames === 0) {
+    if (this.rushClockRunning && --this.rushFrames === 0) {
       this.rushCooldown = RUSH_COOLDOWN_DROPS;
       this.version++;
       this.emit({ type: 'rushEnd' });

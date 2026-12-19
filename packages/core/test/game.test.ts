@@ -637,6 +637,34 @@ describe('Sugar Rush', () => {
     expect(g.rushing).toBe(false);
   });
 
+  it('the clock stands still while nothing can be moved (pops, cascades), and runs again with the next Drop', () => {
+    const g = rushGame(['RR......'], 1);
+    run(g, 1, ['rush']);
+    expect(g.rushClockRunning).toBe(true);
+    run(g, 1, ['left']);
+    const start = g.rushFrames;
+    // the Drop lands on the RR and pops: from the lock until the next Drop, no Rush time passes
+    run(g, 1, ['hard', 'hard']);
+    let idle = 0;
+    let ran = 0;
+    for (let i = 0; i < 400 && (g.phase !== 'falling' || idle === 0); i++) {
+      const was = g.rushFrames;
+      const running = g.rushClockRunning;
+      g.step();
+      if (!running) {
+        idle++;
+        expect(g.rushFrames).toBe(was);
+      } else ran++;
+    }
+    expect(idle).toBeGreaterThan(10); // a pop alone is 13 frames
+    expect(g.phase).toBe('falling');
+    expect(g.rushClockRunning).toBe(true);
+    expect(start - g.rushFrames).toBe(ran + 1); // the frames it ran (and the frame of the hard drop)
+    const before = g.rushFrames;
+    run(g, 10);
+    expect(g.rushFrames).toBe(before - 10);
+  });
+
   it('pops fill the meter, and it says when it is full', () => {
     const g = rushGame(['RRR.....'], 0.95);
     run(g, 1, ['hard', 'hard']);
