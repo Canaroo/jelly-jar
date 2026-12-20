@@ -1,8 +1,11 @@
 /**
  * Journey stage seeds and star targets, written by sim/journey.sim.ts (a bot plays every stage).
+ * JOURNEY_TUNING is the 30 stages of the three-a-world Journey, by their old number (0 = 1-1 … 29 = 10-3), kept as they
+ * were when 3.24 added two stages a world (John's call: their star targets stay). JOURNEY_TUNING_ADDED is those 20 added
+ * stages, world by world (each world's x-2, then its x-4); only these are re-run by default.
  * Regenerate after a change to scoring, timings or level generation:
  *   rm -f packages/core/sim/journey-results.jsonl
- *   JSTAGES=0-29 npx vitest run --config packages/core/sim/vitest.config.ts journey -t journey-play   (ranges run in parallel)
+ *   JSTAGES=0-49 npx vitest run --config packages/core/sim/vitest.config.ts journey -t journey-play   (ranges run in parallel)
  *   npx vitest run --config packages/core/sim/vitest.config.ts journey -t journey-write --silent=false
  */
 export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; three: number }[] = [
@@ -36,4 +39,28 @@ export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 4871349, par: 304, two: 20000, three: 38000 }, // 10-1: bot 40635 + bonus 4200 in 234 Drops
   { seed: 4871478, par: 397, two: 13000, three: 25000 }, // 10-2: bot 24393 + bonus 5520 in 305 Drops
   { seed: 4871544, par: 358, two: 14000, three: 26000 }, // 10-3 (Grand finale): bot 26253 + bonus 4980 in 275 Drops
+];
+
+/** The 20 stages added in 3.24: world 1's x-2 and x-4, then world 2's, and so on. */
+export const JOURNEY_TUNING_ADDED: readonly { seed: number; par: number; two: number; three: number }[] = [
+  { seed: 5921280, par: 40, two: 100, three: 200 }, // 1-2 (key 1-4): bot 60 + bonus 180 in 31 Drops
+  { seed: 5921381, par: 74, two: 190, three: 370 }, // 1-4 (key 1-5): bot 100 + bonus 340 in 57 Drops
+  { seed: 5921482, par: 74, two: 640, three: 1200 }, // 2-2 (key 2-4): bot 1095 + bonus 340 in 57 Drops
+  { seed: 5921583, par: 72, two: 920, three: 1700 }, // 2-4 (key 2-5): bot 1724 + bonus 340 in 55 Drops
+  { seed: 5921684, par: 73, two: 1700, three: 3300 }, // 3-2 (key 3-4): bot 3625 + bonus 340 in 56 Drops
+  { seed: 5921785, par: 68, two: 850, three: 1600 }, // 3-4 (key 3-5): bot 1570 + bonus 320 in 52 Drops
+  { seed: 5921886, par: 164, two: 3500, three: 6600 }, // 4-2 (key 4-4): bot 6312 + bonus 1520 in 126 Drops
+  { seed: 5921987, par: 140, two: 4300, three: 8100 }, // 4-4 (key 4-5): bot 8290 + bonus 1280 in 108 Drops
+  { seed: 5923401, par: 151, two: 4700, three: 8900 }, // 5-2 (key 5-4): bot 9112 + bonus 1400 in 116 Drops
+  { seed: 5923603, par: 73, two: 6300, three: 12000 }, // 5-4 (key 5-5): bot 13540 + bonus 680 in 56 Drops
+  { seed: 5923906, par: 161, two: 4600, three: 8700 }, // 6-2 (key 6-4): bot 8808 + bonus 1480 in 124 Drops
+  { seed: 5922391, par: 185, two: 7000, three: 13000 }, // 6-4 (key 6-5): bot 13964 + bonus 1720 in 142 Drops
+  { seed: 5922492, par: 195, two: 8000, three: 15000 }, // 7-2 (key 7-4): bot 16048 + bonus 1800 in 150 Drops
+  { seed: 5922593, par: 199, two: 6700, three: 12000 }, // 7-4 (key 7-5): bot 13132 + bonus 1840 in 153 Drops
+  { seed: 5924923, par: 185, two: 11000, three: 21000 }, // 8-2 (key 8-4): bot 22650 + bonus 2580 in 142 Drops
+  { seed: 5922795, par: 156, two: 8800, three: 16000 }, // 8-4 (key 8-5): bot 17493 + bonus 2160 in 120 Drops
+  { seed: 5922896, par: 224, two: 12000, three: 24000 }, // 9-2 (key 9-4): bot 25140 + bonus 3120 in 172 Drops
+  { seed: 5922997, par: 178, two: 16000, three: 30000 }, // 9-4 (key 9-5): bot 33405 + bonus 2460 in 137 Drops
+  { seed: 5923098, par: 146, two: 14000, three: 26000 }, // 10-2 (key 10-4): bot 29205 + bonus 2040 in 112 Drops
+  { seed: 5923199, par: 150, two: 9900, three: 18000 }, // 10-4 (key 10-5): bot 19947 + bonus 2100 in 115 Drops
 ];

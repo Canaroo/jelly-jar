@@ -1,4 +1,4 @@
-import { JOURNEY, JOURNEY_STAGES_PER_WORLD, TOON_KINDS, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, TOON_KINDS, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -227,22 +227,51 @@ export function noteStage(id: string, score: number, stars: number): { newBest: 
 
 export const journeyStars = (p: JourneyProgress): number => Object.values(p).reduce((n, b) => n + (b.stars || 0), 0);
 
-/** A world opens with enough stars and once the world before it is cleared. */
+/**
+ * Worlds that were open before 3.24 (five stages a world, so bigger star gates): worked out once, the first time
+ * this version reads the progress, so a world nobody had to earn again stays open. Under the old rules a world
+ * opened with round(world × 3 × 1.6) stars and the world before it cleared (its last stage kept its key, "w-3").
+ */
+const OPEN_KEY = 'jellyjar.journey.open3';
+
+function keptOpen(p: JourneyProgress): number[] {
+  try {
+    const v = localStorage.getItem(OPEN_KEY);
+    if (v) return JSON.parse(v) as number[];
+    const stars = journeyStars(p);
+    const open: number[] = [];
+    for (let w = 1; w < JOURNEY_WORLDS; w++) if (p[`${w}-3`] && stars >= Math.round(w * 3 * 1.6)) open.push(w);
+    localStorage.setItem(OPEN_KEY, JSON.stringify(open));
+    return open;
+  } catch {
+    return [];
+  }
+}
+
+/** A world opens with enough stars and once the world before it is cleared (or it was open before 3.24). */
 export function worldOpen(world: number, p: JourneyProgress): boolean {
   if (world <= 0) return true;
   const prevLast = JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1];
-  return !!p[prevLast.id] && journeyStars(p) >= worldGate(world);
+  return (!!p[prevLast.id] && journeyStars(p) >= worldGate(world)) || keptOpen(p).includes(world);
 }
 
-/** A stage can be played once its world is open and the stage before it is cleared. */
+/**
+ * A stage can be played once its world is open and the stage before it is cleared. A stage you've cleared stays
+ * open too: since 3.24 a new stage can sit before one you cleared in the three-a-world Journey.
+ */
 export function stageOpen(index: number, p: JourneyProgress): boolean {
   const s = JOURNEY[index];
   if (!s || !worldOpen(s.world, p)) return false;
-  return index === 0 || !!p[JOURNEY[index - 1].id];
+  return index === 0 || !!p[s.id] || !!p[JOURNEY[index - 1].id];
 }
 
-/** Where Play goes: the first open stage not cleared yet; else the first one short of 3 stars; else the last. */
+/**
+ * Where Play goes: the first open stage not cleared yet past the furthest one you've cleared (so a player from before
+ * 3.24 carries on where they were, with the new stages behind them open to fill in); else the first open one not
+ * cleared; else the first one short of 3 stars; else the last.
+ */
 export function nextStage(p: JourneyProgress): number {
   const open = JOURNEY.filter((s) => stageOpen(s.index, p));
-  return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
+  const furthest = Math.max(-1, ...JOURNEY.filter((s) => p[s.id]).map((s) => s.index));
+  return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
 }

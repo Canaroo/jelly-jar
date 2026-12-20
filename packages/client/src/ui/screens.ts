@@ -1,7 +1,7 @@
 import { bindHowTo, howToHtml } from './howto';
 import { POINTS_SEEN, pointsHtml, type PointsInfo } from './points';
 import { boingLetter, hideHomeHint, homeHint, menuBackdrop } from './menubg';
-import { JOURNEY, SHAKE_MIN_POPS, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, SHAKE_MIN_POPS, stageLabelOf, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import { reducedMotion } from '../tuning';
@@ -281,7 +281,7 @@ function journeyPane(): string {
       const where = a
         ? `<small class="js-beat">${esc(a.rival)} passed you${a.crown ? ' for #1' : ''}</small>`
         : `<small>${stageLabel(st.id).name}</small>`;
-      return `<li class="${a ? 'beat' : ''}"><button data-stage="${st.index}" aria-label="Stage ${st.id}: open it on the map">${a ? jelly(C.red, 'patch', '', 'js-bj') : `<span class="js-id">${st.id}</span>`}<span class="who"><b>${a ? `Stage ${st.id}` : fmtN(b.score)}</b>${where}</span><span class="js-stars">${st3}</span><span class="js-rank">${rank ? `${icon('globe')}#${rank}` : ''}</span></button></li>`;
+      return `<li class="${a ? 'beat' : ''}"><button data-stage="${st.index}" aria-label="Stage ${st.label}: open it on the map">${a ? jelly(C.red, 'patch', '', 'js-bj') : `<span class="js-id">${st.label}</span>`}<span class="who"><b>${a ? `Stage ${st.label}` : fmtN(b.score)}</b>${where}</span><span class="js-stars">${st3}</span><span class="js-rank">${rank ? `${icon('globe')}#${rank}` : ''}</span></button></li>`;
     })
     .join('');
   return `<div class="js-sum"><span class="ic-stars">${icon('star')}</span><b>${stars}</b> of ${JOURNEY.length * 3} stars<span class="js-dot"></span><b>${played.length}</b> of ${JOURNEY.length} stages</div><ol class="scores jscores">${rows}</ol><p class="note">Tap a stage to play it. World places are from your last look at each board.</p>`;
@@ -405,7 +405,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       const best = bestScore();
       const badge = (n: number, what: string) =>
         n ? `<span class="aw-badge" aria-label="${n} ${what}">${jelly(C.red, 'patch', '', 'aw-bj')}${n}</span>` : '';
-      const jSub = `${started ? `Next up: stage ${js.id}` : 'Start at stage 1-1'}${jStars ? ` · ${icon('star', 'b-star')}${jStars}/${JOURNEY.length * 3}` : ''}`;
+      const jSub = `${started ? `Next up: stage ${js.label}` : 'Start at stage 1-1'}${jStars ? ` · ${icon('star', 'b-star')}${jStars}/${JOURNEY.length * 3}` : ''}`;
       const eSub = run
         ? `Carry on: Level ${run.level + 1}, ${stageInfo(run.level).theme.name}${runPoints(run) ? ` · ${runPoints(run).toLocaleString()}` : ''}`
         : best
@@ -1119,7 +1119,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
   const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
   const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">${STAR}</span>`).join('');
   show(`
-    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${r.id} cleared!` : r.quit ? `Stage ${r.id}` : 'Overflow!'}</h1>
+    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${stageLabelOf(r.id)} cleared!` : r.quit ? `Stage ${stageLabelOf(r.id)}` : 'Overflow!'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
@@ -1127,7 +1127,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${r.id}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
+    ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
   `);
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
   nameInput?.addEventListener('input', () => {
@@ -1222,7 +1222,7 @@ export function showStagePause(settings: Settings, id: string, onResume: () => v
   const st = JOURNEY.find((x) => x.id === id);
   show(`
     <h1 class="tab">Paused</h1>
-    <div class="stage-id"><span class="sid-no">${id}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
+    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">${icon('play')}Resume</button>
     <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>

@@ -52,7 +52,7 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
       <div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>
     </div>
     <div class="jmap">${svg}</div>
-    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.id}<small>${esc(THEMES[cur.world].name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
+    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.label}<small>${esc(THEMES[cur.world].name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
     <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
   root.classList.remove('hidden');
   const map = root.querySelector<HTMLElement>('.jmap')!;
@@ -77,7 +77,7 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
     const st = JOURNEY[Number(g.dataset.stage)];
     const lock = worldLock(st.world, loadJourney());
     if (lock) return toast(`World ${st.world + 1}: ${lock.charAt(0).toLowerCase()}${lock.slice(1)}.`);
-    if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${JOURNEY[st.index - 1].id} first.`);
+    if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${JOURNEY[st.index - 1].label} first.`);
     h.onUi();
     openCard(st, h);
   });
@@ -109,7 +109,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
     ${st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
-    <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.id}</div>
+    <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.label}</div>
       <div><h2>${esc(t.name)}</h2><div class="jsub"><span>World ${st.world + 1}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
     ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
     ${beatenBanner(st.id)}
@@ -122,7 +122,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     <div class="jbar"><i style="width:${pct}%"></i></div>
     <details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>
     ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
-    <button class="jplay" id="jgo">${best ? 'Play again' : 'Play'} ${st.id}</button>`;
+    <button class="jplay" id="jgo">${best ? 'Play again' : 'Play'} ${st.label}</button>`;
   sheet.classList.add('on');
   card.querySelector('#jgo')!.addEventListener('click', () => {
     h.onUi();

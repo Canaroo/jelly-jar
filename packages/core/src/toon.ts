@@ -1,5 +1,5 @@
 /**
- * Toon Blobs (solo, Level 5+): a colorless wild card earned once per level by the first chain of 2+.
+ * Toon Blobs (solo, Level 5+): a colorless wild card earned by a chain of 2+, as many a level as you can earn (3.24+).
  * It parachutes into a random low non-spawn column and goes off when a straight run of 3 (2 during a
  * Sugar Rush) of one color touches any side of it. Pure board helpers; Game owns the timing.
  */
@@ -11,11 +11,10 @@ import type { Color, Pos, ToonKind } from './types';
 export const TOON_KINDS: readonly ToonKind[] = ['boom', 'zap', 'slick', 'squish', 'tick', 'copy'];
 /** Levels (0-based) from which a Toon Blob can be earned: Level 5 on screen. */
 export const TOON_MIN_LEVEL = 4;
-/** Most Toon Blobs one level can earn; none is ever the same as the one before it. */
-export const TOON_PER_LEVEL = 3;
 /**
  * Blobs earned before the spacing kicks in: the first two come on the next free combo (a chain of 2+
- * with no blob on the board), but the third waits a combo more, skipping one and coming on the one after.
+ * with no blob on the board), but from the third on (no cap since 3.24; it was 3 a level) each waits a
+ * combo more, skipping one and coming on the one after.
  */
 export const TOON_SKIP_FROM = 2;
 /** Run length that sets a blob off; during a Sugar Rush runs of 3 already pop, so 2 does it. */

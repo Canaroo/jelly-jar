@@ -170,9 +170,13 @@ describe('earning a Toon Blob', () => {
     }
   });
 
-  it('deals at most three a level, and never the same one twice in a row', () => {
-    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['boom', 'zap', 'slick', 'tick'] }).toonKinds).toEqual(['boom', 'zap', 'slick']);
+  it('never deals the same one twice in a row, even when the list repeats (3.24+)', () => {
+    expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['boom', 'zap', 'slick', 'tick'] }).toonKinds).toEqual(['boom', 'zap', 'slick', 'tick']);
     expect(new Game({ level: 4, speed: 'low', seed: 1, toon: ['zap', 'zap', 'boom', 'boom', 'tick'] }).toonKinds).toEqual(['zap', 'boom', 'tick']);
+    // the list repeats, so a last that matches the first is dropped
+    const g = new Game({ level: 4, speed: 'low', seed: 1, toon: ['zap', 'boom', 'zap'] });
+    expect(g.toonKinds).toEqual(['zap', 'boom']);
+    expect([0, 1, 2, 3].map((n) => g.toonKindAt(n))).toEqual(['zap', 'boom', 'zap', 'boom']);
   });
 
   it('no second while the first is still on the board', () => {
@@ -218,11 +222,16 @@ describe('earning a Toon Blob', () => {
     expect(Game.restore(g.snapshot())!.toonSkipped).toBe(true);
   });
 
-  it('never a fourth', () => {
+  it('no cap (3.24+): a fourth comes the same way as the third, the list starting over', () => {
     const g = chainGame(4, ['boom', 'zap', 'slick']);
     g.toonsEarned = 3;
-    expect(dropAndSettle(g).some((e) => e.type === 'toonEarned')).toBe(false);
-    expect(g.toonSkipped).toBe(false);
+    expect(dropAndSettle(g).some((e) => e.type === 'toonEarned')).toBe(false); // the skipped combo
+    expect(g.toonSkipped).toBe(true);
+    const g2 = chainGame(4, ['boom', 'zap', 'slick']);
+    g2.toonsEarned = 3;
+    g2.toonSkipped = true;
+    expect(dropAndSettle(g2).find((e) => e.type === 'toonEarned')).toMatchObject({ kind: 'boom' });
+    expect(findToon(g2.board)?.kind).toBe('boom');
   });
 });
 

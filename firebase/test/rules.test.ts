@@ -211,11 +211,15 @@ describe('Journey stage boards (2.0+)', () => {
   });
 
   it('checks the stage, stars and each stage\'s ceiling', async () => {
-    for (const over of [{ stage: '11-1' }, { stage: '0-1' }, { stage: '4-4' }, { stars: 0 }, { stars: 4 }, { score: 0 }, { score: 120001 }, { extra: 1 }]) {
+    for (const over of [{ stage: '11-1' }, { stage: '0-1' }, { stage: '4-6' }, { stars: 0 }, { stars: 4 }, { score: 0 }, { score: 120001 }, { extra: 1 }]) {
       await assertFails(postBest('alice', over));
     }
     await assertFails(postBest('alice', { stage: '1-1', score: 60001 })); // slow stage
     await assertSucceeds(postBest('alice', { stage: '6-3', score: 180000 })); // 6-3 is fast
+    // 3.24: the two stages added to each world, by their keys "w-4" and "w-5"
+    await assertSucceeds(postBest('bob', { stage: '10-5', score: 180000 }));
+    await assertFails(postBest('carol', { stage: '6-4', score: 120001 })); // added to World 6: medium, not fast
+    await assertFails(postBest('dave', { stage: '2-5', score: 60001 })); // slow
   });
 
   it('anyone reads a stage board, top 50', async () => {
