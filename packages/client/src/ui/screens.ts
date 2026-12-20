@@ -28,6 +28,7 @@ import {
 let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
+import { badgeChip, championShown, type ChampKind } from './champion';
 import { beatenAlerts, endlessAlertFor, endlessKey, stageRank, takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
 import { C } from '../tokens';
@@ -352,7 +353,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         <div class="home">
           <button class="me-chip" data-go="settings">
             <span class="avatar"></span>
-            <span class="pname">${name ? `Hi, ${esc(name)}` : 'Add your name'}</span>
+            <span class="pname">${name ? `Hi, ${esc(name)}` : 'Add your name'}</span>${badgeChip()}
             ${best ? `<span class="pbest">Best ${best.toLocaleString()}</span>` : ''}
           </button>
           <div class="home-hero">
@@ -1088,6 +1089,8 @@ export interface StageResult {
   /** On an overflow: how many of the stage's Jellies were popped (3.1+). */
   popped?: Popped | null;
   points?: PointsInfo | null;
+  /** This clear finished the Journey (or made it perfect): its party is due (3.24+). */
+  champ?: ChampKind | null;
 }
 
 /**
@@ -1111,7 +1114,7 @@ export function starGoalsHtml(score: number, targets: readonly [number, number],
  * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
  * on a clear the next stage is, with Retry beside it for more stars.
  */
-export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void }): void {
+export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void; onChamp?: () => void }): void {
   const needName = r.posted && !loadName();
   const rows = r.won ? tallyRows(r.score, r.bonus) : [];
   // the stars stamp in once the score has counted up
@@ -1127,6 +1130,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
+    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${r.champ === 'gold' ? 'Perfect! Claim your gold badge' : 'You finished the Journey!'}</button>` : ''}
     ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
   `);
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
@@ -1151,6 +1155,12 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
       .catch(() => rankEl.isConnected && (rankEl.innerHTML = '<div class="rr-wait">Can’t reach the world board right now.</div>'));
   }
   if (r.won) for (let i = 0; i < r.stars; i++) setTimeout(() => panel.querySelector('.rstars') && h.onStar?.(i), starAt(i) * 1000 + 200);
+  const champBtn = panel.querySelector<HTMLElement>('#rchamp');
+  if (champBtn) {
+    champBtn.addEventListener('click', () => h.onChamp?.());
+    // the party starts by itself once the stars have stamped in (the button stays, to watch it again)
+    setTimeout(() => champBtn.isConnected && !championShown() && h.onChamp?.(), (starAt(Math.max(0, r.stars - 1)) + 1.3) * 1000);
+  }
   panel.querySelector('#rnext')?.addEventListener('click', () => {
     hideOverlay();
     h.onNext();

@@ -3158,3 +3158,107 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 .practice-card small { display: block; font-size: 12px; font-weight: 600; opacity: 0.95; margin-top: 2px; }
 .practice-card .pc-go { margin-left: auto; font-size: 26px; font-weight: 700; line-height: 1; }
 .practice-card:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+
+/* ------------------------------------------------------------------ Journey Champion (3.24+, ui/champion.ts) */
+#champ {
+  position: fixed; inset: 0; z-index: 36; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  background: radial-gradient(120% 70% at 50% 30%, var(--night-21), var(--night-8) 60%, var(--night-3));
+  color: var(--white); font-family: var(--display, Fredoka, system-ui, sans-serif);
+  animation: chin 0.35s ease-out backwards;
+}
+#champ.ch-gold { background: radial-gradient(120% 70% at 50% 30%, var(--gold-48), var(--gold-27) 55%, var(--night-3)); }
+@keyframes chin { from { opacity: 0; } }
+#champ .ch-fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+#champ .ch-body {
+  position: relative; z-index: 1; max-width: 440px; margin: 0 auto; box-sizing: border-box; text-align: center;
+  padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);
+  display: flex; flex-direction: column; align-items: center; min-height: 100%;
+}
+#champ .ch-kicker {
+  font: 700 14px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--yellow);
+  background: var(--ink); border: 2px solid var(--yellow); border-radius: var(--r-pill); padding: 6px 12px;
+  animation: celfade 0.4s 0.2s backwards;
+}
+#champ.ch-gold .ch-kicker { color: var(--gold-97); border-color: var(--gold-97); }
+#champ .ch-title {
+  margin: 10px 0 0; font: 400 50px/0.95 'Permanent Marker', cursive; rotate: -3deg; color: var(--white);
+  -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 var(--ink);
+  animation: chword 0.7s 0.35s cubic-bezier(0.3, 1.8, 0.5, 1) backwards;
+}
+#champ.ch-gold .ch-title { color: var(--gold); }
+@keyframes chword { 0% { transform: scale(0.2); opacity: 0; } 60% { opacity: 1; } }
+
+#champ .ch-stage { position: relative; width: 100%; height: 252px; margin-top: 2px; display: flex; align-items: flex-end; justify-content: center; }
+#champ .ch-rays {
+  position: absolute; left: 50%; top: 46%; width: 520px; height: 520px; translate: -50% -50%; border-radius: var(--r-round); pointer-events: none;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--gold) 26%, transparent) 0 10deg, transparent 10deg 22.5deg);
+  mask: radial-gradient(closest-side, var(--black) 30%, transparent); -webkit-mask: radial-gradient(closest-side, var(--black) 30%, transparent);
+  animation: chspin 18s linear infinite;
+}
+@keyframes chspin { to { rotate: 360deg; } }
+#champ .ch-hero { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; animation: celpop 0.8s 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+#champ .ch-jelly { width: 150px; height: auto; overflow: visible; margin-bottom: -6px; transform-origin: 50% 90%; animation: pzbob1 1s ease-in-out infinite; }
+#champ .ch-plinth {
+  width: 178px; height: 86px; box-sizing: border-box; border: 3px solid var(--ink); border-radius: var(--r-16) var(--r-16) 0 0;
+  background: linear-gradient(var(--gold-90), var(--yellow) 60%, var(--gold-70));
+  box-shadow: inset 0 -8px 0 color-mix(in srgb, var(--black) 15%, transparent), 0 0 30px color-mix(in srgb, var(--gold) 55%, transparent);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative;
+}
+#champ .ch-plinth::after { content: ''; position: absolute; left: 12%; right: 45%; top: 7px; height: 6px; border-radius: var(--r-6); background: var(--white); opacity: 0.45; }
+#champ .ch-plinth b { font-size: 34px; line-height: 1; font-weight: 900; color: var(--white); -webkit-text-stroke: 2px var(--night-8); paint-order: stroke fill; text-shadow: 0 3px 0 var(--night-8); }
+#champ .ch-pname { font-weight: 800; font-size: 17px; color: var(--ink); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#champ .ch-crowd { display: flex; align-items: flex-end; margin: 0 -16px; position: relative; z-index: 0; animation: celfade 0.5s 1s backwards; }
+#champ .ch-crowd.l { flex-direction: row; }
+#champ .ch-fan { width: 40px; height: auto; overflow: visible; transform-origin: 50% 100%; animation: chcheer 0.7s ease-in-out infinite; }
+#champ .ch-fan.f1 { width: 48px; margin: 0 -6px 10px; animation-delay: -0.25s; }
+#champ .ch-fan.f2 { animation-delay: -0.5s; }
+#champ .ch-crowd.r .ch-fan { animation-delay: -0.12s; }
+#champ .ch-crowd.r .ch-fan.f1 { animation-delay: -0.4s; }
+@media (max-width: 374px) { #champ .ch-crowd.l .f0, #champ .ch-crowd.r .f2 { display: none; } }
+@keyframes chcheer { 0%, 100% { transform: translateY(0) scale(1.05, 0.95); } 50% { transform: translateY(-14px) scale(0.95, 1.06); } }
+
+#champ .ch-badge {
+  display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin-top: 16px; padding: 10px 14px; text-align: left;
+  background: var(--cream); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-18); box-shadow: var(--press);
+  animation: chstamp 0.55s 1.3s cubic-bezier(0.3, 1.7, 0.5, 1) backwards;
+}
+@keyframes chstamp { 0% { transform: scale(1.6) rotate(-8deg); opacity: 0; } 60% { opacity: 1; } }
+#champ .ch-bdg { width: 62px; height: auto; flex: none; overflow: visible; animation: chwob 2.4s ease-in-out infinite; transform-origin: 50% 20%; }
+@keyframes chwob { 0%, 100% { rotate: -5deg; } 50% { rotate: 5deg; } }
+#champ .ch-bt { display: flex; flex-direction: column; min-width: 0; }
+#champ .ch-bt small { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pink-49); }
+#champ.ch-gold .ch-bt small { color: var(--gold-45); }
+#champ .ch-bt b { font-size: 22px; line-height: 1.1; }
+#champ .ch-bname { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#champ .ch-date { font-size: 12px; font-weight: 700; opacity: 0.7; }
+
+#champ .ch-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 12px; animation: celfade 0.4s 1.6s backwards; }
+#champ .ch-stats div { background: color-mix(in srgb, var(--ink) 70%, transparent); border: 2px solid var(--line); border-radius: var(--r-14); padding: 8px 4px; display: flex; flex-direction: column; gap: 2px; }
+#champ .ch-stats b { font-size: 18px; font-weight: 800; color: var(--yellow); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#champ .ch-stats small { font-size: 11px; font-weight: 700; color: var(--muted); }
+#champ .ch-next { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--gold-97); }
+#champ .ch-field { width: 100%; margin-top: 12px; text-align: left; }
+#champ .ch-field label { display: block; font-weight: 700; margin-bottom: 6px; font-size: 14px; }
+#champ .btn {
+  height: 54px; width: 100%; margin: 12px 0 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: var(--white); color: var(--ink); border: 3px solid var(--ink); border-radius: var(--r-14); box-shadow: var(--press);
+  font: 700 18px/1 var(--display); position: relative; z-index: 3;
+}
+#champ .btn:active { transform: translateY(5px); box-shadow: none; transition-duration: 60ms; }
+#champ .btn.primary { background: var(--red); color: var(--white); text-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 45%, transparent); margin-top: 16px; }
+#champ .btn svg.ic { width: 24px; height: 24px; }
+#champ .btn:disabled { opacity: 0.7; }
+#champ .ch-share, #champ .ch-done { animation: celfade 0.4s 1.8s backwards; }
+
+/* the result card's button for it, and the badge you wear by your name */
+.panel:not(.home-panel) .btn.next.champ { background: linear-gradient(var(--gold-90), var(--yellow) 60%, var(--gold-70)); color: var(--ink); text-shadow: none; animation: chpulse 1.2s ease-in-out infinite; }
+@keyframes chpulse { 50% { box-shadow: var(--press), 0 0 22px color-mix(in srgb, var(--gold) 70%, transparent); } }
+.me-badge { display: inline-flex; width: 28px; height: 32px; flex: none; margin-left: -4px; }
+.me-badge .mb-svg { width: 100%; height: 100%; overflow: visible; }
+#journey .jtot.jtrophy { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 4px; height: 38px; border-color: var(--pink); cursor: pointer; }
+#journey .jtot.jtrophy.gold { border-color: var(--gold); }
+#journey .jtrophy .jt-svg { width: 28px; height: 32px; margin-top: 4px; overflow: visible; animation: chwob 2.4s ease-in-out infinite; transform-origin: 50% 20%; }
+
+@media (prefers-reduced-motion: reduce) {
+  #champ, #champ *, .btn.next.champ, #journey .jtrophy .jt-svg { animation: none !important; }
+}
