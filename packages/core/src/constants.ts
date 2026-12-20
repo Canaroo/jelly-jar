@@ -35,6 +35,12 @@ export const RUSH_RUN = 3;
 export const RUSH_FRAMES = 30 * 60; // 30 s
 /** Gravity during a Rush, as a fraction of normal: a little slow-motion. */
 export const RUSH_GRAVITY = 0.6;
+/**
+ * In a Rush, a Drop resting where it would pop something sets after this short beat instead of the full landing
+ * grace (3.25+): 3 in a row should pop the moment it's lined up, not 0.8 s later. Sliding or turning it still
+ * restarts the beat (within MAX_LOCK_RESETS), so passing over a match on the way somewhere else doesn't set it.
+ */
+export const RUSH_POP_LOCK_FRAMES = 8; // ~133 ms
 export const RUSH_SCORE_MULT = 2;
 /** Meter gained per line cleared, per Jelly popped, and per chain step past the first (1.45: about 35% slower than 0.05 / 0.05 / 0.1). */
 export const RUSH_PER_LINE = 0.035;

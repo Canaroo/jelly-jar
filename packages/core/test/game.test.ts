@@ -26,6 +26,7 @@ import {
   lockDelayFrames,
   RUSH_COOLDOWN_DROPS,
   RUSH_FRAMES,
+  RUSH_POP_LOCK_FRAMES,
   SPEEDS,
   CRASH_MAX_POPS,
   CRASH_PER_POP2,
@@ -628,6 +629,57 @@ describe('Sugar Rush', () => {
     expect(pop?.cells).toHaveLength(3);
     // two Jellies pop: 10 then 20 (× the speed's multiplier), doubled by the Rush
     expect(g.score).toBe((JELLY_POINTS + JELLY_POINTS * 2) * SPEEDS.low.scoreMult * 2);
+  });
+
+  /** Soft-drop the Drop until it touches down, then count the frames until it sets (the lock event). */
+  function framesToLock(g: Game): number {
+    for (let i = 0; i < 400 && !g.grounded; i++) g.step({ cmds: [], soft: true });
+    expect(g.grounded).toBe(true);
+    for (let n = 1; n < 400; n++) if (g.step().some((e) => e.type === 'lock')) return n;
+    return -1;
+  }
+
+  it('during a Rush, a Drop resting where it lines up 3 sets after a short beat, not the full landing grace', () => {
+    const g = rushGame(['RR......'], 1);
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    const n = framesToLock(g);
+    expect(n).toBeLessThanOrEqual(RUSH_POP_LOCK_FRAMES);
+    expect(n).toBeLessThan(lockDelayFrames(0) / 2);
+    expect(untilFalling(g).find((e) => e.type === 'pop')).toBeDefined();
+  });
+
+  it('during a Rush, a Drop that would not pop keeps the full landing grace', () => {
+    const g = rushGame(['......YY'], 1);
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    expect(framesToLock(g)).toBeGreaterThanOrEqual(lockDelayFrames(0) - 1);
+  });
+
+  it('outside a Rush, lining up 3 keeps the full landing grace (and does not pop)', () => {
+    const g = rushGame(['RR......'], 0);
+    run(g, 1, ['left']);
+    expect(framesToLock(g)).toBeGreaterThanOrEqual(lockDelayFrames(0) - 1);
+  });
+
+  it('during a Rush, a hard drop that lines up 3 pops right away (no hard-drop grace)', () => {
+    const g = rushGame(['RR......'], 1);
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    const ev = [...run(g, 1, ['hard']), ...run(g, 1)];
+    expect(ev.some((e) => e.type === 'lock')).toBe(true);
+  });
+
+  it('during a Rush, sliding across a match restarts the short beat, so it only sets where it stops', () => {
+    const g = rushGame(['RR......'], 1);
+    run(g, 1, ['rush']);
+    run(g, 1, ['left']);
+    for (let i = 0; i < 400 && !g.grounded; i++) g.step({ cmds: [], soft: true });
+    run(g, RUSH_POP_LOCK_FRAMES - 3);
+    const ev = run(g, 1, ['right']);
+    expect(ev.some((e) => e.type === 'lock')).toBe(false);
+    // off the match now: back to the full grace
+    expect(run(g, RUSH_POP_LOCK_FRAMES + 2).some((e) => e.type === 'lock')).toBe(false);
   });
 
   it('ends after 30 seconds', () => {
