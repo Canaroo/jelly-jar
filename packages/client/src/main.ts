@@ -25,6 +25,7 @@ import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
+import { checkChampion, closeChampion, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
@@ -894,8 +895,10 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
   audio.mapMode(true);
   audio.menuMode(mapMusicOn() && settings.music);
   void flushStageBests();
+  const due = checkChampion(); // also crowns anyone who finished before 3.24, the first time they open the map
   showJourney(
     {
+      onChamp: () => openChampion(),
       onPlay: (i) => {
         hideJourney();
         audio.mapMode(false);
@@ -929,11 +932,13 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
     },
     opts,
   );
+  if (due) openChampion(due); // the result card was left before the party could start
 }
 
 /** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
 function startStage(index: number): void {
   const st = JOURNEY[index];
+  closeChampion();
   audio.unlock();
   hideAway();
   journeyIdx = index;
@@ -976,9 +981,11 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   }
   const after = won ? stageAfter(st.index) : null;
   const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
+  const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
   showStageResult(
-    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null },
+    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
     {
+      onChamp: () => openChampion(champ),
       onNext: () => (after ? startStage(after.index) : openJourney()),
       onRetry: () => startStage(st.index),
       onMap: () => openJourney({ focus: after?.index ?? st.index }),
@@ -998,6 +1005,24 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   );
 }
 
+/** The Journey Champion party (3.24+): fireworks, the podium and the badge, over whatever is on screen. */
+function openChampion(kind?: ChampKind | null): void {
+  showChampion(
+    {
+      onBoom: (big) => {
+        audio.firework(big);
+        if (big) haptic('lock');
+      },
+      onCheer: () => {
+        audio.prize(1);
+        haptic('chain');
+      },
+      onUi: () => audio.ui(),
+    },
+    kind ?? undefined,
+  );
+}
+
 /** The first clear ever (3.1+): How points work is offered on its result card (no longer before the first level). */
 const firstClearPoints = (): PointsInfo | null => {
   try {
@@ -1014,6 +1039,7 @@ const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => 
 
 function toMenu(view: 'home' | 'new' | 'settings' | 'help' = 'home'): void {
   closePractice();
+  closeChampion();
   reloadIfStale(); // a file failed to load because the site moved on to a newer build: back on the menu is a safe moment
   hideTip();
   roundOnScreen = false;

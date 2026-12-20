@@ -8,6 +8,7 @@ import { mapSvg, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './
 import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
 import { THEMES } from './stages';
 import { toast } from './toast';
+import { BADGE_NAME, badgeSvg, championKind } from './champion';
 
 export interface JourneyHandlers {
   onPlay: (index: number) => void;
@@ -19,6 +20,8 @@ export interface JourneyHandlers {
   onUi: () => void;
   /** A skull flag got pulled out (you took a stage back): a pop as it flies. */
   onYank?: () => void;
+  /** The trophy (Journey finished, 3.24+): the party again. */
+  onChamp?: () => void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -44,12 +47,17 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   root ??= Object.assign(document.createElement('div'), { id: 'journey' });
   if (!root.isConnected) document.getElementById('app')!.append(root);
   const cur = JOURNEY[current];
+  const champ = championKind();
   root.innerHTML = `
     <div class="jtop">
       <button class="jback" aria-label="Back">‹</button>
       <h1>Journey</h1>
       <button class="jsnd${h.musicOn() ? '' : ' off'}" aria-label="Map music">♪</button>
-      <div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>
+      ${
+        champ // the badge rides in the stars pill, which then replays the celebration
+          ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : ''}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
+          : `<div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>`
+      }
     </div>
     <div class="jmap">${svg}</div>
     <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.id}<small>${esc(THEMES[cur.world].name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
@@ -65,6 +73,10 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   root.querySelector('.jback')!.addEventListener('click', () => {
     h.onUi();
     h.onBack();
+  });
+  root.querySelector('.jtrophy')?.addEventListener('click', () => {
+    h.onUi();
+    h.onChamp?.();
   });
   root.querySelector('.jsnd')!.addEventListener('click', (e) => (e.currentTarget as HTMLElement).classList.toggle('off', !h.onMusic()));
   root.querySelector('#jplay')!.addEventListener('click', () => {
