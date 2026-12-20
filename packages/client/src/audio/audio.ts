@@ -595,6 +595,19 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * A firework bursting (Journey Champion, 3.24+): a soft low boom, a hiss, and a crackle of tiny pops after it.
+   * Kept quiet: a dozen of these go off in a few seconds over the fanfare.
+   */
+  firework(big = false): void {
+    if (!this.ok()) return;
+    const t = this.now;
+    this.osc('sine', big ? 150 : 190, t, big ? 0.22 : 0.14, 0.4, this.sfxBus, { freqEnd: 45 });
+    this.noise(t, big ? 0.7 : 0.45, big ? 0.09 : 0.06, 'lowpass', 3200, this.sfxBus, 260);
+    const n = big ? 9 : 5;
+    for (let i = 0; i < n; i++) this.noise(t + 0.18 + Math.random() * 0.55, 0.025, 0.035, 'highpass', 5200 + Math.random() * 3000, this.sfxBus);
+  }
+
   /** One frightened "eep!" (the Toon Blob build-up uses waves of them). */
   private eep(t: number, pitch: number, vel: number): void {
     this.voice(t, 0.09, pitch, pitch * 1.35, 'ih', 'ee', vel);

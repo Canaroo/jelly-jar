@@ -28,7 +28,7 @@ export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
 export function showJourneyCard(st: JourneyStage, jellies: number, holdSec: number, par = 0): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
-  showCard(st.twist ? 'SPECIAL STAGE' : 'STAGE', st.id, THEMES[st.world].name, [`${jellies} Jellies`, `${speed} speed`], holdSec, twist, par);
+  showCard(st.twist ? 'SPECIAL STAGE' : 'STAGE', st.label, THEMES[st.world].name, [`${jellies} Jellies`, `${speed} speed`], holdSec, twist, par);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */

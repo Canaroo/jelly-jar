@@ -314,9 +314,11 @@ describe('Journey pace (3.6+)', () => {
   const start = (i: number) => new Game(journeyOptions(JOURNEY[i])).rowsPerSec;
   it('climbs evenly, with no jump between worlds, and ends near the old 6-2', () => {
     for (let i = 1; i < JOURNEY.length; i++) {
-      const plain = (k: number) => start(k) / (JOURNEY[k].twist && JOURNEY[k].pace.rows > journeyPace(k, false).rows ? JOURNEY_PACE_FASTER : 1);
+      const plain = (k: number) => start(k) / (JOURNEY[k].twist && JOURNEY[k].pace.rows > journeyPace(JOURNEY[k].level, false).rows ? JOURNEY_PACE_FASTER : 1);
       expect(plain(i)).toBeGreaterThanOrEqual(plain(i - 1));
-      expect(plain(i) / plain(i - 1)).toBeLessThan(1.06);
+      // 3.24: five a world, so within a world each step is half of the three-a-world Journey's; the step into the
+      // next world's x-1 is one of the kept stages' own, as before
+      expect(plain(i) / plain(i - 1)).toBeLessThan(JOURNEY[i].stage === 0 ? 1.06 : 1.025);
     }
     expect(start(0)).toBeCloseTo(SPEEDS.low.base);
     expect(start(JOURNEY.length - 1)).toBeCloseTo(5.6, 1);
@@ -325,7 +327,7 @@ describe('Journey pace (3.6+)', () => {
 
   it('keeps each stage\u2019s score multiplier', () => {
     expect(JOURNEY.map((s) => s.speed).join(',')).toContain('hi');
-    expect(new Game(journeyOptions(JOURNEY[29])).speed).toBe('hi');
+    expect(new Game(journeyOptions(JOURNEY[JOURNEY.length - 1])).speed).toBe('hi');
   });
 });
 

@@ -17,11 +17,15 @@ const tidy = (n: number) => {
  */
 const OUT = new URL('./journey-results.jsonl', import.meta.url);
 
-/** One stage at a time, its result appended to journey-results.jsonl (JSTAGES=a-b picks a range, for parallel runs). */
+/**
+ * One stage at a time, its result appended to journey-results.jsonl (JSTAGES=a-b picks a range of play-order
+ * indices, 0–49, for parallel runs). Only the stages added in 3.24 are played: the old 30 keep their targets.
+ */
 test('journey-play', () => {
   const [from, to] = (process.env.JSTAGES ?? `0-${JOURNEY_STAGES - 1}`).split('-').map(Number);
   for (let i = from; i <= to; i++) {
-    const base = 0x4a4a00 + i * 101;
+    if (!journeyStage(i).added) continue;
+    const base = 0x5a5a00 + i * 101;
     // the stage's current seed first (so a re-tune keeps it if the bot still wins), then fresh ones
     const seeds = [journeyStage(i).seed, ...Array.from({ length: 64 }, (_, t) => base + t * 7)].filter((v, k, a) => a.indexOf(v) === k);
     let picked: { seed: number; score: number; slow: number; drops: number } | null = null;
@@ -42,7 +46,10 @@ test('journey-play', () => {
   }
 });
 
-/** Turn journey-results.jsonl into src/journeyTuning.ts: ★★★ at 85% of the human-paced bot's score, ★★ at 45%. */
+/**
+ * Turn journey-results.jsonl into src/journeyTuning.ts's JOURNEY_TUNING_ADDED (the 20 stages added in 3.24):
+ * ★★★ at 85% of the human-paced bot's score, ★★ at 45%. JOURNEY_TUNING (the old 30) is left as it is.
+ */
 test('journey-write', () => {
   if (!existsSync(OUT)) return;
   const res = new Map<number, { seed: number; score: number; slow: number; drops: number; left?: number; none?: boolean }>();
@@ -53,10 +60,11 @@ test('journey-write', () => {
   const rows: string[] = [];
   for (let i = 0; i < JOURNEY_STAGES; i++) {
     const s = journeyStage(i);
+    if (!s.added) continue;
     const r = res.get(i);
     if (!r || r.none) {
-      console.log(`${s.id} ${r ? 'NO WINNABLE SEED' : 'not run'} (${s.speed}, ${s.twist?.kind ?? '-'})`);
-      rows.push(`  { seed: ${r?.seed ?? s.seed}, par: 0, two: 0, three: 0 }, // ${s.id}: ${r ? 'no seed won' : 'not run'}`);
+      console.log(`${s.label} ${r ? 'NO WINNABLE SEED' : 'not run'} (${s.speed}, ${s.twist?.kind ?? '-'})`);
+      rows.push(`  { seed: ${r?.seed ?? s.seed}, par: 0, two: 0, three: 0 }, // ${s.label}: ${r ? 'no seed won' : 'not run'}`);
       continue;
     }
     // a floor from the stage's plain score (every Jelly popped on its own, no Rush): ★★★ always takes popping
@@ -70,19 +78,16 @@ test('journey-write', () => {
     const score = r.score + bonus;
     const three = tidy(Math.max(score * 0.85, plain * 2.2));
     const two = tidy(Math.max(score * 0.45, plain * 1.4));
-    console.log(`${s.id} ${s.speed} ${s.twist?.kind ?? '-'} seed ${r.seed} bot ${r.score}+${bonus} drops ${r.drops} par ${par} left ${r.left} → ★★ ${two} ★★★ ${three}`);
-    rows.push(`  { seed: ${r.seed}, par: ${par}, two: ${two}, three: ${three} }, // ${s.id}${s.twist ? ` (${s.twist.name})` : ''}: bot ${r.score} + bonus ${bonus} in ${r.drops} Drops`);
+    console.log(`${s.label} ${s.speed} ${s.twist?.kind ?? '-'} seed ${r.seed} bot ${r.score}+${bonus} drops ${r.drops} par ${par} left ${r.left} → ★★ ${two} ★★★ ${three}`);
+    rows.push(`  { seed: ${r.seed}, par: ${par}, two: ${two}, three: ${three} }, // ${s.label} (key ${s.id}): bot ${r.score} + bonus ${bonus} in ${r.drops} Drops`);
   }
+  const file = new URL('../src/journeyTuning.ts', import.meta.url);
+  const src = readFileSync(file, 'utf8');
+  const at = src.indexOf('/** The 20 stages added in 3.24');
   writeFileSync(
-    new URL('../src/journeyTuning.ts', import.meta.url),
-    `/**
- * Journey stage seeds and star targets, written by sim/journey.sim.ts (a bot plays every stage).
- * Regenerate after a change to scoring, timings or level generation:
- *   rm -f packages/core/sim/journey-results.jsonl
- *   JSTAGES=0-29 npx vitest run --config packages/core/sim/vitest.config.ts journey -t journey-play   (ranges run in parallel)
- *   npx vitest run --config packages/core/sim/vitest.config.ts journey -t journey-write --silent=false
- */
-export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; three: number }[] = [
+    file,
+    `${src.slice(0, at)}/** The 20 stages added in 3.24: world 1's x-2 and x-4, then world 2's, and so on. */
+export const JOURNEY_TUNING_ADDED: readonly { seed: number; par: number; two: number; three: number }[] = [
 ${rows.join('\n')}
 ];
 `,

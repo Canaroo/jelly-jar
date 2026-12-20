@@ -23,10 +23,10 @@ export function hideAway(): void {
   el?.classList.add('hidden');
 }
 
-/** Stage "2-3" → its index, its place name (or a special stage's twist name). */
-export function stageLabel(id: string): { index: number; name: string } {
+/** Stage key "2-3" → its index, its label as players see it ("2-5", 3.24+), its place name (or a special stage's twist name). */
+export function stageLabel(id: string): { index: number; label: string; name: string } {
   const st = JOURNEY.find((s) => s.id === id)!;
-  return { index: st.index, name: st.twist ? st.twist.name : THEMES[st.world].name };
+  return { index: st.index, label: st.label, name: st.twist ? st.twist.name : THEMES[st.world].name };
 }
 
 /** One row: a Journey stage (Get it back!) or an Endless board (Play Endless, 2.8+). */
@@ -36,7 +36,7 @@ function rowHtml(a: BeatenAlert, i: number): string {
   const head = a.crown ? `${icon('crown', 'aw-crown')}<b>${eb ? 'Your #1 was taken!' : 'Your crown was stolen!'}</b>` : `<b>${esc(a.rival)}</b> slipped past you`;
   const where = eb
     ? `<span class="aw-id aw-e">${SPEED[eb.speed]}</span><span class="aw-name">${eb.period === 'week' ? 'This week' : 'All time'}</span>`
-    : `<span class="aw-id">${a.stage}</span><span class="aw-name">${esc(stageLabel(a.stage).name)}</span>`;
+    : `<span class="aw-id">${stageLabel(a.stage).label}</span><span class="aw-name">${esc(stageLabel(a.stage).name)}</span>`;
   const go = eb ? `<button class="btn primary aw-go" data-speed="${eb.speed}">Play Endless</button>` : `<button class="btn primary aw-go" data-stage="${a.stage}">Get it back!</button>`;
   return `<li style="--i:${i}">
     <div class="aw-stage">${where}</div>

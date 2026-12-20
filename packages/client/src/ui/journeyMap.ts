@@ -15,15 +15,18 @@ export const SPEED_LABEL = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
 const INK = C.ink;
 const GOLD = C.gold;
 const W = 412;
-const BAND = 650;
+/** One world's band of the map: 650 for 3 jars before 3.24, taller for 5. */
+const BAND = 950;
 const H = BAND * JOURNEY_WORLDS + 170;
 const STAR = 'M0,-1 L0.29,-0.4 L0.95,-0.31 L0.47,0.15 L0.59,0.81 L0,0.5 L-0.59,0.81 L-0.47,0.15 L-0.95,-0.31 L-0.29,-0.4 Z';
 /** Each world's drifting decorations. */
 const MOTIF = ['cloud', 'bubble', 'leaf', 'fizz', 'slice', 'berry', 'puff', 'fizz', 'star', 'star'] as const;
 
 const baseOf = (w: number) => H - 110 - w * BAND;
-const yOf = (w: number, s: number) => baseOf(w) - 175 - s * 165 - (s === 2 ? 25 : 0);
-const xOf = (w: number, s: number) => (w % 2 === 0 ? [118, 296, 128] : [294, 116, 284])[s];
+const SPECIAL = JOURNEY_STAGES_PER_WORLD - 1;
+const yOf = (w: number, s: number) => baseOf(w) - 175 - s * 160 - (s === SPECIAL ? 25 : 0);
+// zigzag up the band; a world ends on the side the next one starts across from
+const xOf = (w: number, s: number) => (w % 2 === 0 ? [118, 296, 118, 296, 128] : [294, 116, 294, 116, 284])[s];
 const posOf = (st: JourneyStage): [number, number] => [xOf(st.world, st.stage), yOf(st.world, st.stage)];
 
 /** A tiny seeded random, so the decorations sit in the same places every time. */
@@ -69,7 +72,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   let body = { done: accent, current: C.white, open: C.grey87, ahead: C.blue62, locked: C.candy }[state];
   if (special && (state === 'ahead' || state === 'open')) body = C.gold85; // special jars stay golden before you reach them
   const k = special ? 1.22 : 1;
-  let out = `<g class="jjar" data-stage="${st.index}" role="button" aria-label="Stage ${st.id}${special ? ', special' : ''}">`;
+  let out = `<g class="jjar" data-stage="${st.index}" role="button" aria-label="Stage ${st.label}${special ? ', special' : ''}">`;
   out += `<circle cx="${x}" cy="${y}" r="${62 * k}" fill="transparent"/>`; // a big, forgiving tap target
   if (state === 'current') out += `<circle cx="${x}" cy="${y}" r="${48 * k}" fill="${accent}" opacity=".35" class="jpulse"/>`;
   if (special) {
@@ -88,7 +91,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
       `<rect x="${x - 9}" y="${y}" width="18" height="14" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
       `<path d="M${x - 6},${y} v-5 a6,6 0 0 1 12,0 v5" fill="none" stroke="${C.blue67}" stroke-width="3"/>`;
   } else {
-    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${st.id}</text>`;
+    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${st.label}</text>`;
   }
   if (special) {
     // a ribbon across the jar's foot: the stage reads as SPECIAL even with no colour cues
@@ -123,7 +126,7 @@ function motif(w: number, accent: string): string {
   const base = baseOf(w);
   const kind = MOTIF[w];
   let out = '';
-  for (let i = 0; i < 11; i++) {
+  for (let i = 0; i < 16; i++) {
     const x = u(16, W - 16);
     const y = u(base - BAND + 50, base - 70);
     const s = u(6, 13);
@@ -161,7 +164,7 @@ export function worldLock(world: number, p: JourneyProgress): string | null {
   if (worldOpen(world, p)) return null;
   const need = worldGate(world);
   if (journeyStars(p) < need) return `Collect ${need} ★ to open`;
-  return `Clear ${JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1].id} to open`;
+  return `Clear ${JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1].label} to open`;
 }
 
 /** A beaten stage's flag (2.7+): who passed you there, and their score. */
@@ -221,7 +224,7 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
     const base = baseOf(w);
     const t = THEMES[w];
     parts.push(`<rect x="0" y="${base - BAND}" width="${W}" height="${BAND + 2}" fill="url(#jg${w})"/>`, motif(w, t.accent));
-    parts.push(`<ellipse cx="${W / 2}" cy="${base - BAND / 2 + 10}" rx="188" ry="240" fill="${t.accent}" opacity=".13"/>`);
+    parts.push(`<ellipse cx="${W / 2}" cy="${base - BAND / 2 + 10}" rx="188" ry="350" fill="${t.accent}" opacity=".13"/>`);
   }
   // the candy road: the walked part bright, the road ahead a little paler
   for (const [d, op] of [
@@ -254,7 +257,7 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
     parts.push(
       `<g transform="rotate(${tilt} ${W / 2} ${by})"><rect x="64" y="${by - 26}" width="${W - 128}" height="52" rx="14" fill="${INK}" stroke="${t.accent}" stroke-width="4" filter="url(#jmk)"/>` +
         `<text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">WORLD ${w + 1} · ${t.name.toUpperCase()}</text>` +
-        `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${lock ? GOLD : C.text}">${lock ? `🔒 ${lock}` : `${WORLD_IDEAS[w]} · ${got}/9 ★`}</text></g>`,
+        `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${lock ? GOLD : C.text}">${lock ? `🔒 ${lock}` : `${WORLD_IDEAS[w]} · ${got}/${stages.length * 3} ★`}</text></g>`,
     );
     for (const st of stages) {
       const state = stateOf(st, p, current);

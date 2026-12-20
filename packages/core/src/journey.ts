@@ -2,19 +2,33 @@ import type { GameOptions } from './game';
 import { generateLevel, jellyCount, maxJellyRow, type LevelShape } from './levelgen';
 import type { DropColors } from './randomizer';
 import { Rng } from './rng';
-import { TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL } from './toon';
+import { TOON_KINDS, TOON_MIN_LEVEL } from './toon';
 import type { Color, SpeedSetting, ToonKind } from './types';
-import { JOURNEY_TUNING } from './journeyTuning';
+import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED } from './journeyTuning';
 
 /**
- * Journey (2.0+): 10 worlds × 3 stages, one world per theme. Every stage is the same for every player
- * (a fixed seed, speed and layout), so its scores can be compared. x-1 is easy, x-2 harder, and x-3 is a
- * special stage with a twist. Stars: ★ for clearing it, ★★ and ★★★ for clearing it with the stage's two
- * score targets (set by a bot, sim/journey.sim.ts, and kept in journeyTuning.ts).
+ * Journey (2.0+): 10 worlds × 5 stages (3 before 3.24), one world per theme. Every stage is the same for every
+ * player (a fixed seed, speed and layout), so its scores can be compared. x-1 is the easiest, each one after it a
+ * step harder, and x-5 is a special stage with a twist. Stars: ★ for clearing it, ★★ and ★★★ for clearing it with
+ * the stage's two score targets (set by a bot, sim/journey.sim.ts, and kept in journeyTuning.ts).
+ *
+ * 3.24: the 30 stages of the three-a-world Journey are kept exactly as they were (layout, seed, speed, par and star
+ * targets), and two new ones are slotted into each world between them: old x-1, new, old x-2, new, old x-3 (the
+ * special, now x-5). A new stage sits halfway between its neighbors in speed and Jelly count, so each step up is
+ * about half what it was and the top stays where it was. Each stage keeps a stable `id` ("w-1".."w-3" for the old
+ * ones, the same as before, "w-4" and "w-5" for the new ones) that saves, scoreboards and beaten flags use, so
+ * nothing anyone earned moves; `label` is what players see, in play order.
  */
 export const JOURNEY_WORLDS = 10;
-export const JOURNEY_STAGES_PER_WORLD = 3;
+export const JOURNEY_STAGES_PER_WORLD = 5;
 export const JOURNEY_STAGES = JOURNEY_WORLDS * JOURNEY_STAGES_PER_WORLD;
+
+/** The Journey before 3.24: 3 stages a world. Their numbers still drive the kept stages' pace and Toon Blobs. */
+const OLD_PER_WORLD = 3;
+const OLD_STAGES = JOURNEY_WORLDS * OLD_PER_WORLD;
+
+/** What each slot of a world is: one of the world's old stages, or a new one between two of them. */
+const SLOTS: readonly ({ old: number } | { after: number; n: number })[] = [{ old: 0 }, { after: 0, n: 0 }, { old: 1 }, { after: 1, n: 1 }, { old: 2 }];
 
 export type TwistKind = 'rushStart' | 'towers' | 'solid' | 'tall' | 'checker' | 'faster' | 'heart' | 'solidFast' | 'tallFast' | 'finale';
 
@@ -61,27 +75,37 @@ export const JOURNEY_PACE_FASTER = 1.2;
 const HOVER_FIRST = 40;
 const HOVER_LAST = 24;
 
-export function journeyPace(index: number, fast: boolean): { rows: number; hover: number } {
-  const k = index / (JOURNEY_STAGES - 1);
+/** The pace of old stage `old` (0–29, the three-a-world numbering), as it has been since 3.6. */
+export function journeyPace(old: number, fast: boolean): { rows: number; hover: number } {
+  const k = old / (OLD_STAGES - 1);
   const rows = JOURNEY_PACE_FIRST * (JOURNEY_PACE_LAST / JOURNEY_PACE_FIRST) ** k * (fast ? JOURNEY_PACE_FASTER : 1);
   return { rows: Math.round(rows * 100) / 100, hover: Math.round(HOVER_FIRST + (HOVER_LAST - HOVER_FIRST) * k) };
 }
 
 export interface JourneyStage {
-  /** 0–29. */
+  /** 0–49, in play order. */
   index: number;
-  /** "1-1" … "10-3": what players see, and the scoreboard key. */
+  /**
+   * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
+   * three-a-world Journey (the same keys as before 3.24), "w-4" and "w-5" the two added in 3.24.
+   */
   id: string;
+  /** "1-1" … "10-5": what players see, in play order. */
+  label: string;
   /** 0–9, also the theme. */
   world: number;
-  /** 0–2 in the world; 2 is the special stage. */
+  /** 0–4 in the world; 4 is the special stage. */
   stage: number;
-  /** The Endless level whose rules it uses (Jelly count, timings, Toon Blobs from Level 5). */
+  /** Added in 3.24 (one of each world's x-2 and x-4). */
+  added: boolean;
+  /** The Endless level whose rules it uses (timings, Toon Blobs from Level 5, and the Jelly count unless `jellies`). */
   level: number;
+  /** Jellies in the jar, for the added stages (halfway between their neighbors'). */
+  jellies?: number;
   speed: SpeedSetting;
   seed: number;
   twist: Twist | null;
-  /** The Toon Blobs it can earn, the same for everyone. */
+  /** The Toon Blobs it deals, the same for everyone (the list repeats: there's no cap since 3.24). */
   toon: ToonKind[] | null;
   /** Par in Drops for the efficiency bonus (the bot's Drop count plus 30%). */
   par: number;
@@ -91,44 +115,81 @@ export interface JourneyStage {
   pace: { rows: number; hover: number };
 }
 
+const isFast = (t: Twist | null) => !!t && ['faster', 'solidFast', 'tallFast', 'finale'].includes(t.kind);
+
+/** The Toon Blobs a stage deals: all six, in turn, starting at its own place (the first three as before 3.24). */
+function toonsFor(level: number, base: number): ToonKind[] | null {
+  if (level < TOON_MIN_LEVEL) return null;
+  return Array.from({ length: TOON_KINDS.length }, (_, k) => TOON_KINDS[(base * 3 + k) % TOON_KINDS.length]);
+}
+
 export function journeyStage(index: number): JourneyStage {
   const i = Math.max(0, Math.min(JOURNEY_STAGES - 1, Math.floor(index)));
   const world = Math.floor(i / JOURNEY_STAGES_PER_WORLD);
   const stage = i % JOURNEY_STAGES_PER_WORLD;
-  const level = i;
-  const twist = stage === JOURNEY_STAGES_PER_WORLD - 1 ? TWISTS[WORLD_TWIST[world]] : null;
-  const fast = twist && ['faster', 'solidFast', 'tallFast', 'finale'].includes(twist.kind);
-  const tune = JOURNEY_TUNING[i];
-  let toon: ToonKind[] | null = null;
-  if (level >= TOON_MIN_LEVEL) {
-    toon = [];
-    for (let k = 0; toon.length < TOON_PER_LEVEL; k++) {
-      const kind = TOON_KINDS[(i * TOON_PER_LEVEL + k) % TOON_KINDS.length];
-      if (kind !== toon[toon.length - 1]) toon.push(kind);
-    }
+  const slot = SLOTS[stage];
+  const label = `${world + 1}-${stage + 1}`;
+  if ('old' in slot) {
+    const old = world * OLD_PER_WORLD + slot.old;
+    const twist = slot.old === OLD_PER_WORLD - 1 ? TWISTS[WORLD_TWIST[world]] : null;
+    const fast = isFast(twist);
+    const tune = JOURNEY_TUNING[old];
+    return {
+      index: i,
+      id: `${world + 1}-${slot.old + 1}`,
+      label,
+      world,
+      stage,
+      added: false,
+      level: old,
+      speed: fast ? FASTER[WORLD_SPEED[world]] : WORLD_SPEED[world],
+      seed: tune.seed,
+      twist,
+      toon: toonsFor(old, old),
+      par: tune.par,
+      targets: [tune.two, tune.three],
+      pace: journeyPace(old, fast),
+    };
   }
+  // an added stage: halfway between the old stages either side of it (the special's twist left out)
+  const a = world * OLD_PER_WORLD + slot.after;
+  const pa = journeyPace(a, false);
+  const pb = journeyPace(a + 1, false);
+  const n = world * 2 + slot.n;
+  const tune = JOURNEY_TUNING_ADDED[n];
   return {
     index: i,
-    id: `${world + 1}-${stage + 1}`,
+    id: `${world + 1}-${OLD_PER_WORLD + 1 + slot.n}`,
+    label,
     world,
     stage,
-    level,
-    speed: fast ? FASTER[WORLD_SPEED[world]] : WORLD_SPEED[world],
+    added: true,
+    level: a,
+    jellies: Math.round((jellyCount(a) + jellyCount(a + 1)) / 2),
+    speed: WORLD_SPEED[world],
     seed: tune.seed,
-    twist,
-    toon,
+    twist: null,
+    toon: toonsFor(a, OLD_STAGES + n),
     par: tune.par,
     targets: [tune.two, tune.three],
-    pace: journeyPace(i, !!fast),
+    pace: { rows: Math.round(((pa.rows + pb.rows) / 2) * 100) / 100, hover: Math.round((pa.hover + pb.hover) / 2) },
   };
 }
 
 export const JOURNEY: readonly JourneyStage[] = Array.from({ length: JOURNEY_STAGES }, (_, i) => journeyStage(i));
 
-/** The stage for an id like "4-3" (null if there's none). */
+/** The stage for a stable key like "4-3" (null if there's none). */
 export function journeyById(id: string): JourneyStage | null {
   return JOURNEY.find((s) => s.id === id) ?? null;
 }
+
+/** The stage players know as a label like "4-5" (null if there's none). */
+export function journeyByLabel(label: string): JourneyStage | null {
+  return JOURNEY.find((s) => s.label === label) ?? null;
+}
+
+/** What players call the stage with key `id` ("4-3" → "4-5"); the key itself if there's no such stage. */
+export const stageLabelOf = (id: string): string => journeyById(id)?.label ?? id;
 
 /** Stars for a finished stage: 0 if it wasn't cleared. */
 export function starsFor(s: JourneyStage, won: boolean, score: number): 0 | 1 | 2 | 3 {
@@ -159,7 +220,7 @@ function shapeFor(s: JourneyStage): LevelShape {
       return { top: 9, mask: (x, y) => rows[y]?.[x] === '#' };
     }
     default:
-      return {};
+      return s.jellies !== undefined ? { count: s.jellies } : {};
   }
 }
 
@@ -179,7 +240,7 @@ function solidDrops(seed: number): DropColors[] {
 export function journeyOptions(s: JourneyStage): GameOptions {
   const k = s.twist?.kind;
   const shape = shapeFor(s);
-  const shaped = shape.mask || shape.top !== undefined;
+  const shaped = shape.mask || shape.top !== undefined || shape.count !== undefined;
   return {
     level: s.level,
     speed: s.speed,

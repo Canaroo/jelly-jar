@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, TOON_PER_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -25,6 +25,7 @@ import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
+import { checkChampion, closeChampion, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
@@ -569,13 +570,14 @@ function startLevel(level: number, saved: Game | null = null): void {
   // keep everything the run carries (Rush recharge, Sugar Shake, checkpoint, season…): only the level, speed and save change
   run = { ...run, banked: run?.banked ?? 0, level, speed: settings.speed, rush: run?.rush ?? 0, start: run?.start ?? 0, season: SEASON, game: undefined };
   noteReached(level);
-  // Level 5+: this level's Toon Blobs (TOON_PER_LEVEL), dealt from a shuffled bag so you meet all six in turn.
-  // None repeats the one before it: the first differs from the last blob earned, each later one from the one before.
+  // Level 5+: this level's Toon Blobs, dealt from a shuffled bag so you meet all six in turn. A level can earn as many
+  // as you combo for (3.24+): the dealt six repeat. None repeats the one before it: the first differs from the last
+  // blob earned, each later one from the one before (and the game drops a last one that matches the first).
   let toon: ToonKind[] | null = null;
   if (level >= TOON_MIN_LEVEL && !saved) {
     let bag = run.toonBag?.length ? [...run.toonBag] : [];
     toon = [];
-    for (let n = 0; n < TOON_PER_LEVEL; n++) {
+    for (let n = 0; n < TOON_KINDS.length; n++) {
       const avoid = toon[toon.length - 1] ?? run.toonLast;
       if (!bag.some((k) => k !== avoid)) bag = [...bag, ...toonBag(new Rng((Math.random() * 2 ** 32) >>> 0), avoid)];
       toon.push(bag.splice(bag.findIndex((k) => k !== avoid), 1)[0]);
@@ -894,8 +896,10 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
   audio.mapMode(true);
   audio.menuMode(mapMusicOn() && settings.music);
   void flushStageBests();
+  const due = checkChampion(); // also crowns anyone who finished before 3.24, the first time they open the map
   showJourney(
     {
+      onChamp: () => openChampion(),
       onPlay: (i) => {
         hideJourney();
         audio.mapMode(false);
@@ -929,11 +933,13 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
     },
     opts,
   );
+  if (due) openChampion(due); // the result card was left before the party could start
 }
 
 /** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
 function startStage(index: number): void {
   const st = JOURNEY[index];
+  closeChampion();
   audio.unlock();
   hideAway();
   journeyIdx = index;
@@ -976,9 +982,11 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   }
   const after = won ? stageAfter(st.index) : null;
   const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
+  const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
   showStageResult(
-    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.id ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null },
+    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
     {
+      onChamp: () => openChampion(champ),
       onNext: () => (after ? startStage(after.index) : openJourney()),
       onRetry: () => startStage(st.index),
       onMap: () => openJourney({ focus: after?.index ?? st.index }),
@@ -998,6 +1006,24 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   );
 }
 
+/** The Journey Champion party (3.24+): fireworks, the podium and the badge, over whatever is on screen. */
+function openChampion(kind?: ChampKind | null): void {
+  showChampion(
+    {
+      onBoom: (big) => {
+        audio.firework(big);
+        if (big) haptic('lock');
+      },
+      onCheer: () => {
+        audio.prize(1);
+        haptic('chain');
+      },
+      onUi: () => audio.ui(),
+    },
+    kind ?? undefined,
+  );
+}
+
 /** The first clear ever (3.1+): How points work is offered on its result card (no longer before the first level). */
 const firstClearPoints = (): PointsInfo | null => {
   try {
@@ -1014,6 +1040,7 @@ const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => 
 
 function toMenu(view: 'home' | 'new' | 'settings' | 'help' = 'home'): void {
   closePractice();
+  closeChampion();
   reloadIfStale(); // a file failed to load because the site moved on to a newer build: back on the menu is a safe moment
   hideTip();
   roundOnScreen = false;
@@ -1486,7 +1513,7 @@ function bump(el: HTMLElement): void {
 
 function updateHud(animate = true): void {
   if (!game) return;
-  hud.level.textContent = practice ? '' : journeyIdx !== null ? JOURNEY[journeyIdx].id : String(game.level + 1);
+  hud.level.textContent = practice ? '' : journeyIdx !== null ? JOURNEY[journeyIdx].label : String(game.level + 1);
   // solo: the whole run's score. It rolls up as each pop's points fly in (rollScore, every frame); a new
   // level or run (animate false) snaps straight to it
   if (!animate || mode !== 'solo') setScoreShown(runTotal());

@@ -80,9 +80,11 @@ service cloud.firestore {
     // Journey (2.0+): each player's best score on each stage, one document per player per stage, named
     // "<stage>_<uid>" (e.g. "4-3_abc…"). It can only go up. Every stage is one level at a fixed speed, so its ceiling
     // is one level's 60,000 times that speed's multiplier (worlds 1–3 slow, 4–7 medium, 8–10 fast; 6-3 is fast).
+    // 3.24: five stages a world. <stage> is the stage's stable key, not its label: "w-1".."w-3" are the old stages
+    // (6-3, the Speed up special, is still 6-3) and "w-4", "w-5" the two added to each world.
     function stageMult(stage) {
-      return stage in ['1-1', '1-2', '1-3', '2-1', '2-2', '2-3', '3-1', '3-2', '3-3'] ? 1
-        : (stage in ['4-1', '4-2', '4-3', '5-1', '5-2', '5-3', '6-1', '6-2', '7-1', '7-2', '7-3'] ? 2 : 3);
+      return stage.matches('[1-3]-[1-5]') ? 1
+        : (stage.matches('[457]-[1-5]') || stage in ['6-1', '6-2', '6-4', '6-5'] ? 2 : 3);
     }
 
     function stagePost(id, d) {
@@ -90,7 +92,7 @@ service cloud.firestore {
         && d.keys().hasOnly(['uid', 'name', 'stage', 'score', 'stars', 'at', 'v'])
         && d.keys().hasAll(['uid', 'name', 'stage', 'score', 'stars', 'at', 'v'])
         && d.uid == request.auth.uid
-        && d.stage is string && d.stage.matches('([1-9]|10)-[1-3]')
+        && d.stage is string && d.stage.matches('([1-9]|10)-[1-5]')
         && id == d.stage + '_' + request.auth.uid
         && d.name is string && d.name.matches('[^<>\\x00-\\x1f]{1,16}') && d.name.trim() == d.name
         && d.score is int && d.score > 0 && d.score <= 60000 * stageMult(d.stage)

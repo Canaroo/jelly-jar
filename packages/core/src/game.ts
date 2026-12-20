@@ -70,7 +70,6 @@ import {
   TOON_FALL_FRAMES,
   TOON_FIRE_FRAMES,
   TOON_MIN_LEVEL,
-  TOON_PER_LEVEL,
   TOON_RUN,
   TOON_RUSH_RUN,
   TOON_SKIP_FROM,
@@ -162,8 +161,9 @@ export interface GameOptions {
   /** Drops left before the meter can fill again, carried over from the previous level of the run. */
   rushCooldown?: number;
   /**
-   * Solo, Level 5+: the Toon Blobs this level can earn, in order (null/omitted: none). Up to
-   * TOON_PER_LEVEL; a repeat of the one before it is skipped, so the same blob never comes twice in a row.
+   * Solo, Level 5+: the Toon Blobs this level deals, in order (null/omitted: none). There's no cap on how many a
+   * level earns (3.24+): the list repeats from the start. A repeat of the one before it is skipped (and a last one
+   * that matches the first is dropped), so the same blob never comes twice in a row.
    */
   toon?: ToonKind | readonly ToonKind[] | null;
   /** Endless: a big Sugar Crash can earn a Sugar Shake, the run's one rescue. Off in Journey and versus. */
@@ -286,7 +286,7 @@ export class Game {
   shakeUsed = false;
   /** The Toon Blobs this level can earn, in order (empty: none here). */
   readonly toonKinds: readonly ToonKind[];
-  /** How many this level has earned so far (at most TOON_PER_LEVEL). */
+  /** How many this level has earned so far (no cap since 3.24). */
   toonsEarned = 0;
   /** A free combo has been let pass since the second blob went off; the next one earns the third (see TOON_SKIP_FROM). */
   toonSkipped = false;
@@ -367,10 +367,18 @@ export class Game {
     this.rushCooldown = this.rushEnabled ? Math.max(0, Math.min(RUSH_COOLDOWN_DROPS, Math.round(opts.rushCooldown ?? 0))) : 0;
     const kinds: ToonKind[] = [];
     for (const k of opts.level >= TOON_MIN_LEVEL ? [opts.toon ?? []].flat() : []) {
-      if (kinds.length < TOON_PER_LEVEL && k !== kinds[kinds.length - 1]) kinds.push(k);
+      if (k !== kinds[kinds.length - 1]) kinds.push(k);
     }
+    // the list repeats, so its last can't be its first either
+    if (kinds.length > 1 && kinds[kinds.length - 1] === kinds[0]) kinds.pop();
     this.toonKinds = kinds;
     this.toonRng = new Rng(mixSeed(opts.seed, 3000 + opts.level));
+  }
+
+  /** The n-th Toon Blob this level earns (0-based; the dealt list repeats), or undefined if it deals none. */
+  toonKindAt(n: number): ToonKind | undefined {
+    const k = this.toonKinds;
+    return k.length && n >= 0 ? k[n % k.length] : undefined;
   }
 
   /** Freeze the game as JSON-safe data (see GameSnapshot). Best taken between steps. */
@@ -754,7 +762,7 @@ export class Game {
     if (m.lines.length > 0) {
       this.chain++;
       // One blob at a time: the next can only be earned once the last has gone off
-      const next = this.toonKinds[this.toonsEarned];
+      const next = this.toonKindAt(this.toonsEarned);
       // From the third on, the first free combo is let pass and the one after it earns the blob
       if (next && this.chain >= 2 && !this.toonPending && !this.toonSkipChain && !findToon(this.board)) {
         if (this.toonsEarned >= TOON_SKIP_FROM && !this.toonSkipped) {
@@ -913,7 +921,7 @@ export class Game {
     }
 
     // An earned Toon Blob parachutes in after the chain that earned it, before the next Drop
-    const toonKind = this.toonKinds[this.toonsEarned - 1];
+    const toonKind = this.toonKindAt(this.toonsEarned - 1);
     if (this.toonPending && toonKind) {
       this.toonPending = false;
       const x = pickToonColumn(this.board, this.toonRng);
