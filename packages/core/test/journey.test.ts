@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOURNEY_TUNING } from '../src/journeyTuning';
-import { Game, JOURNEY, JOURNEY_STAGES, journeyById, journeyByLabel, journeyOptions, journeyPace, stageLabelOf, starsFor, worldGate } from '../src';
+import { Game, JOURNEY, journeyById, journeyByLabel, journeyOptions, journeyPace, stageLabelOf, starsFor, worldGate } from '../src';
 
 describe('Journey stages (2.0+)', () => {
   it('has 10 worlds of 5, special stage last (3.24+)', () => {
