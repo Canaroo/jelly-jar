@@ -47,6 +47,7 @@ import {
   SHAKE_MIN_POPS,
   RUSH_FRAMES,
   RUSH_GRAVITY,
+  RUSH_POP_LOCK_FRAMES,
   RUSH_PER_CHAIN,
   RUSH_PER_JELLY,
   RUSH_PER_LINE,
@@ -333,6 +334,8 @@ export class Game {
   private guideUsed = false;
   private lockTimer = 0;
   private lockResets = 0;
+  /** Sugar Rush: whether the active Drop would pop something if it set where it is (see popsIfLocked). */
+  private popCheck: { drop: ActiveDrop; pops: boolean } | null = null;
   private cycleJellies = 0;
   private garbageDroppedThisCycle = false;
   private lastRotFail = -1000;
@@ -629,7 +632,7 @@ export class Game {
     }
 
     if (this.grounded) {
-      if (++this.lockTimer >= lockDelayFrames(this.level)) this.lock();
+      if (++this.lockTimer >= this.lockDelayNow()) this.lock();
     } else {
       this.lockTimer = 0;
     }
@@ -704,6 +707,28 @@ export class Game {
         return false;
       }
     }
+  }
+
+  /** The landing grace for the resting Drop: short in a Rush when setting it here would pop something (3.25+). */
+  private lockDelayNow(): number {
+    const full = lockDelayFrames(this.level);
+    return this.rushing && this.popsIfLocked() ? Math.min(full, RUSH_POP_LOCK_FRAMES) : full;
+  }
+
+  /** Would the active Drop, set where it is, pop something (a Rush run of 3, or setting off a Toon Blob)? */
+  private popsIfLocked(): boolean {
+    // the board only changes when a Drop sets, and each move makes a new ActiveDrop: check each resting spot once
+    if (this.popCheck?.drop !== this.active) this.popCheck = { drop: this.active!, pops: this.checkPops(this.active!) };
+    return this.popCheck.pops;
+  }
+
+  private checkPops(d: ActiveDrop): boolean {
+    const b = this.board.clone();
+    lockDrop(b, d);
+    // a grounded Drop has a half resting on something, so nothing falls once it's set: the board is as it will be
+    if (findMatches(b, RUSH_RUN).lines.length > 0) return true;
+    const t = this.toonKinds.length ? findToon(b) : null;
+    return !!t && !!toonTrigger(b, t.x, t.y, TOON_RUSH_RUN);
   }
 
   /** A successful move/rotation while resting refreshes lock delay — at most MAX_LOCK_RESETS times. */
