@@ -61,3 +61,27 @@ describe('touch swipes (3.6+)', () => {
     expect(t.grabbing).toBe(false);
   });
 });
+
+describe('flick on the parachuting Toon Blob (3.26+)', () => {
+  const at = (t: Touch, kind: 'down' | 'move' | 'up', y: number) =>
+    (t as unknown as Record<string, (e: PointerEvent) => void>)[kind](ev(100, y));
+  const flick = (flickable: boolean) => {
+    const t = make();
+    const blob = { x: 3, y: 12, rot: 1, a: 0, b: 0 } as unknown as ActiveDrop;
+    t.tick(blob, false, -1, flickable);
+    at(t, 'down', 300);
+    t.tick(blob, false, -1, flickable);
+    at(t, 'move', 340);
+    at(t, 'move', 400);
+    at(t, 'up', 400);
+    return t.tick(blob, false, -1, flickable);
+  };
+
+  it('a quick drag down slams a Drop', () => {
+    expect(flick(true)).toEqual(['hard']);
+  });
+
+  it('but not the blob being steered', () => {
+    expect(flick(false)).not.toContain('hard');
+  });
+});

@@ -19,6 +19,7 @@ const LIFT_AIM_MS = 700;
  *  - steep: within FLICK_ANGLE of straight down, both at the end and over the whole stroke
  *  - quick and long enough: FLICK_MIN_SPEED px/ms at the end, and FLICK_MIN_COLS columns down overall
  *  - the same Drop it gripped, not one that spawned meanwhile, and not a frozen (free-grip) Drop
+ *  - not the parachuting Toon Blob (3.26+): a drag down while steering it sent it crashing down; ⤓ still does
  */
 const FLICK_WINDOW_MS = 110;
 const FLICK_MIN_SPEED = 0.6;
@@ -108,6 +109,7 @@ export class Touch {
   private lastDrop = -1;
   private lastActive = false;
   private lastFrozen = false;
+  private lastFlickable = true;
 
   /** Soft drop this frame: a still, held finger with the setting on, when the jar's rows aren't known (no guide). */
   get soft(): boolean {
@@ -161,15 +163,16 @@ export class Touch {
 
   /**
    * Commands for this simulation frame. Pass the current Drop so the grip can move it with the finger
-   * (moves blocked by the board are simply retried next frame).
+   * (moves blocked by the board are simply retried next frame). `flickable` false: a flick doesn't drop this one.
    */
-  tick(active: ActiveDrop | null = null, frozen = false, dropNo = 0): Cmd[] {
+  tick(active: ActiveDrop | null = null, frozen = false, dropNo = 0, flickable = true): Cmd[] {
     const out = this.pending;
     this.pending = [];
     const t = this.t;
     this.lastDrop = dropNo;
     this.lastActive = !!active;
     this.lastFrozen = frozen;
+    this.lastFlickable = flickable;
     if (!t || !this.enabled) return out;
     if (!active) {
       // a finger still down from the last Drop doesn't rush the next one
@@ -326,7 +329,7 @@ export class Touch {
 
   /** Did this stroke end in a flick down? (See FLICK_* above for every test it must pass.) */
   private isFlick(t: Track, e: PointerEvent): boolean {
-    if (!this.flickDrop() || t.slid || !this.lastActive || this.lastFrozen || t.drop !== this.lastDrop || t.anchorX === null) return false;
+    if (!this.flickDrop() || !this.lastFlickable || t.slid || !this.lastActive || this.lastFrozen || t.drop !== this.lastDrop || t.anchorX === null) return false;
     const now = stamp(e);
     const end = { x: e.clientX, y: e.clientY, t: now };
     // where the finger was one window before it lifted (between the two points around then; the lift itself

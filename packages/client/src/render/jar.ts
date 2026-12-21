@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Attack, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Attack, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -162,6 +162,8 @@ export class JarView extends Container {
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
+  /** Eased 0→1 grab brackets on the parachuting blob. */
+  private toonGrabAmt = 0;
   /** The blob being steered a column over: where from, when, and which way (for the glide and swing). */
   private toonSlide: { from: number; at: number; dir: number } | null = null;
   /** The blob's one-liner (arrival and catchphrase), and where its speaker's head is, in jar pixels. */
@@ -1126,8 +1128,47 @@ export class JarView extends Container {
     g.circle(bx, by, c * 0.95).fill({ color: 0xffffff, alpha: 0.07 * k * p });
   }
 
+  /**
+   * A finger has the parachuting blob (3.26+): the same corner brackets a gripped Drop gets, and a lane down to where
+   * it would land in its column, so it's plain the grab took and where the blob is headed.
+   */
+  private renderToonGrab(g: Graphics, game: Game, px: number, py: number, t: number, dt: number, grab: boolean): void {
+    const target = grab ? 1 : 0;
+    this.toonGrabAmt += (target - this.toonGrabAmt) * Math.min(1, dt * (target ? 22 : 12));
+    const k = this.toonGrabAmt;
+    const at = game.toonSteer;
+    if (k < 0.02 || !at) return;
+    const c = this.cell;
+    const left = px;
+    const right = px + c;
+    const top = py;
+    const bottom = py + c;
+    let floor = 0;
+    for (let y = at.y - 1; y >= 0; y--)
+      if (game.board.get(at.x, y)) {
+        floor = y + 1;
+        break;
+      }
+    const land = this.py(floor) + c;
+    if (land > bottom + 2) {
+      g.rect(left, bottom, c, land - bottom).fill({ color: 0xffffff, alpha: 0.06 * k });
+      g.rect(left, bottom, 1.5, land - bottom).fill({ color: 0xffffff, alpha: 0.16 * k });
+      g.rect(right - 1.5, bottom, 1.5, land - bottom).fill({ color: 0xffffff, alpha: 0.16 * k });
+    }
+    const pad = c * (0.1 + (1 - k) * 0.35) + Math.sin(t * 6) * c * 0.02;
+    const L = c * 0.3;
+    const bx0 = left - pad;
+    const bx1 = right + pad;
+    const by0 = top - pad;
+    const by1 = bottom + pad;
+    for (const [x, y, sx, sy] of [[bx0, by0, 1, 1], [bx1, by0, -1, 1], [bx0, by1, 1, -1], [bx1, by1, -1, -1]] as const) {
+      g.moveTo(x, y + sy * L).lineTo(x, y).lineTo(x + sx * L, y);
+    }
+    g.stroke({ width: Math.max(2, c * 0.07), color: 0xffffff, alpha: 0.85 * k, cap: 'round', join: 'round' });
+  }
+
   /** The Toon Blob: parachute in, idle, and its big moment (power beam / sparkles) before it pops. */
-  private renderToon(g: Graphics, game: Game, t: number, dt: number, dropCenter: { x: number; y: number } | null): void {
+  private renderToon(g: Graphics, game: Game, t: number, dt: number, dropCenter: { x: number; y: number } | null, grab: boolean): void {
     const c = this.cell;
     const at = findToon(game.board);
     if (!at) {
@@ -1144,7 +1185,10 @@ export class JarView extends Container {
     const v = this.toonVis;
     const target = Math.min(at.y, VISIBLE_H - 0.75);
     const wasFalling = v.y > target + 0.02;
-    v.y = Math.max(target, v.y - dt * 7.5); // a gentle parachute descent, slower than the board's own steps
+    // a gentle parachute descent at the game's own pace (3.26+; a fixed 7.5 rows/s before, slower than the game, so it
+    // was drawn up to 2 rows above where it really was and slides that looked free were blocked); a lag catches up fast
+    const lag = v.y - target;
+    v.y = Math.max(target, v.y - dt * Math.max((FPS / TOON_FALL_FRAMES) * 1.1, lag * 14));
     if (wasFalling && v.y <= target + 0.02 && !game.toonDropping) this.toonLandAt = t;
     const falling = v.y > target + 0.02 || game.toonDropping;
     // the show: a startled crouch, then the blob's own build-up, then its power reaches out just before it goes
@@ -1229,6 +1273,7 @@ export class JarView extends Container {
     drawToon(g, at.kind, c, { t, fire, look, accent: at.kind === 'copy' ? this.copyAccent(game, at.x, at.y) : undefined });
     g.resetTransform();
     this.bubbleAt = { x: px + c / 2, y: py + dy + c - c * sy * 1.1, h: c * sy };
+    this.renderToonGrab(g, game, px, py, t, dt, grab && !!game.toonSteer);
 
     // power preview of the big moment, in jar space
     const f = this.toonFire;
@@ -2112,7 +2157,7 @@ export class JarView extends Container {
     }
     const aftermath = this.toonAwe ? (this.now - this.toonAwe.at) / (TOON_AFTER_FRAMES / FPS) : 9;
     if (aftermath < 1.3 && !findToon(game.board)) this.spotlight(g, this.px(this.toonAwe!.x) + c / 2, this.py(this.toonAwe!.y) + c / 2, 1 - aftermath / 1.3, 0xffd34d, t);
-    this.renderToon(g, game, t, dt, dropCenter);
+    this.renderToon(g, game, t, dt, dropCenter, !!opts.grab);
     this.renderFinale(game, finAge, t);
     const b = this.bubbleAt;
     // while a Drop is falling, the bubble keeps out of its lane (from the top down to where it will land)
