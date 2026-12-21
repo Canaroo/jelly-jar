@@ -22,7 +22,7 @@ export const TOON_RUN = 3;
 export const TOON_RUSH_RUN = 2;
 /** Frames the jar holds while the blob appears at the mouth (long enough to read its arrival line; 30 before 1.41), then per row of its parachute fall. */
 export const TOON_ENTRY_FRAMES = 75;
-export const TOON_FALL_FRAMES = 7; // 5 before 2.0: a touch slower now that it can be steered
+export const TOON_FALL_FRAMES = 11; // 5 before 2.0, 7 before 3.26: slower still, so there's time to steer it over the stacks
 /** Frames of the blob's big moment before its cells pop (2.1 s; 1.6 s before 1.41): it says its line, then the build-up is the show. */
 export const TOON_FIRE_FRAMES = 126;
 /** Frames the board holds after the blast, holes and all, so the awed Jellies can be seen before things fall. */

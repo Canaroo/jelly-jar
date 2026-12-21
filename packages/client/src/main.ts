@@ -2067,7 +2067,7 @@ app.ticker.add((ticker) => {
       acc -= STEP_MS;
       // a frozen Dizzy-Tick Drop: ↑/↓, ▲/▼ and the finger move it up and down too (free grip)
       keyboard.frozen = buttons.frozen = game.frozen;
-      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(steerable(game), game.frozen, game.toonSteer ? -1 - game.toonsEarned : game.piecesLocked)];
+      const cmds = [...injected, ...keyboard.tick(), ...buttons.tick(), ...touch.tick(steerable(game), game.frozen, game.toonSteer ? -1 - game.toonsEarned : game.piecesLocked, !game.toonSteer)];
       if (rushPending) cmds.push('rush');
       rushPending = false;
       injected = [];
