@@ -2205,6 +2205,9 @@ function armBackGuard(): void {
 }
 if (!NATIVE) {
   addEventListener('pointerdown', armBackGuard, true);
+  // 3.29+: a finger's pointerdown doesn't count as a tap to Chrome (only lifting it does), so a guard added then could
+  // be one Chrome skips. Lifting re-arms one that a back swipe used up while the finger was still down.
+  addEventListener('pointerup', armBackGuard, true);
   addEventListener('keydown', armBackGuard, true);
   addEventListener('popstate', () => {
     if (!guardArmed) return; // not ours (e.g. leaving from the menu): let it go
@@ -2528,6 +2531,14 @@ function fullScreenApp(): void {
     },
     true,
   );
+  // 3.29+: a swipe from the screen's edge (the phone's Back, often while steering a Toon Blob near a wall) drops full
+  // screen mid-round. Play kept going without it, so the very next stroke near that edge was the phone's own swipe
+  // again and could close the app, ending the round. Now solo play pauses at once: the tap on Resume brings full
+  // screen back (the pointerup above) and re-arms the Back guard before the Drop moves again.
+  document.addEventListener('fullscreenchange', () => {
+    if (document.fullscreenElement || mode !== 'solo' || paused || !inGame()) return;
+    togglePause();
+  });
 }
 fullScreenApp();
 
