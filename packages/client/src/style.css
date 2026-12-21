@@ -131,9 +131,10 @@ body.buttons #app { grid-template-rows: 12% 68% 20%; }
 
 /* 3.29+: full screen on a phone (the installed app) hides the system bars, so the jar's floor sat right on the
    phone's own swipe strip. A finger holding a Drop (most often a Toon Blob) down there could pull the app out of
-   full screen, and the next stroke swiped it away. Keep the jar clear of that strip. */
+   full screen, and the next stroke swiped it away. Keep the jar clear of that strip, and a little further in from
+   the side edges too, where a finger catching a Toon Blob by the wall and sliding it was the phone's Back swipe. */
 @media (display-mode: fullscreen) and (pointer: coarse) {
-  #app { padding-bottom: max(env(safe-area-inset-bottom), 30px); }
+  #app { padding: env(safe-area-inset-top) 14px max(env(safe-area-inset-bottom), 30px); }
 }
 
 /* portrait phones: the HUD folds into the jar's top strip; the jar gets all the height unless the
