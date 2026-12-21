@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, toonPreview, type Attack, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -121,7 +121,36 @@ function flameIcon(g: Graphics, x: number, y: number, size: number, flick: numbe
 }
 const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
-const CHAIN_WORDS = ['', '', 'Nice!', 'Jiggly!', 'Gelicious!', 'Jam-tastic!'];
+/**
+ * Chain cheers by size (2, 3, 4, 5+), bigger words for bigger chains (3.30+: a few of each, dealt like the level
+ * cheers, so a 2-chain isn't always "Nice!"). The first of each tier is the one it said before 3.30.
+ */
+const CHAIN_WORDS: string[][] = [
+  [],
+  [],
+  ['Nice!', 'Sweet!', 'Squishy!', 'Wobbly!'],
+  ['Jiggly!', 'Wiggle-wow!', 'Splat-tastic!', 'Goo-tiful!'],
+  ['Gelicious!', 'Jam-azing!', 'Sugar-rific!', 'Goo-nomenal!'],
+  ['Jam-tastic!', 'Jelly jackpot!', 'Jam-boree!', 'Gel-ebration!'],
+];
+const chainBags: string[][] = CHAIN_WORDS.map(() => []);
+const chainLast: string[] = CHAIN_WORDS.map(() => '');
+/** The next cheer for a chain of this size: a shuffled bag per size, never the same word twice in a row. */
+function nextChainWord(big: number): string {
+  const words = CHAIN_WORDS[big];
+  if (!words?.length) return '';
+  let bag = chainBags[big];
+  if (!bag.length) {
+    bag = chainBags[big] = [...words];
+    for (let i = bag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+    if (bag[bag.length - 1] === chainLast[big]) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+  }
+  chainLast[big] = bag.pop()!;
+  return chainLast[big];
+}
 /** Level-clear cheers: dealt from a shuffled bag, never the same one twice in a row. */
 const WIN_WORDS = [
   'Jar-velous!', 'Un-jelly-ievable!', 'Wobble-tastic!', 'That was sweet!', 'Jam-packed!', 'Pure jelly genius!',
@@ -254,8 +283,16 @@ export class JarView extends Container {
   onLayout: (() => void) | null = null;
 
   private now = 0;
-  private shake = 0;
+  /** The wall clock (seconds) the shake runs on: it keeps going through a hitstop, which only stops the jar's own clock. */
+  private realNow = 0;
+  /**
+   * Camera shake (3.30+): how hard (px), when it started and how long it lasts, in seconds. It eases out and wobbles
+   * smoothly, so it feels like a thump that settles. Before 3.30 it counted frames (half as long on a 120 Hz phone)
+   * and jumped to a fresh random spot every frame at full strength until it stopped dead.
+   */
   private shakeMag = 0;
+  private shakeAt = -9;
+  private shakeDur = 0;
   private jigAmp = 0;
   private jigAt = -9;
   /** Santa hats to draw once every cell is down: x, y, sx, sy, rot, ay, key, side, squashed. */
@@ -301,6 +338,17 @@ export class JarView extends Container {
   // 1.11 reactions: goodbye wave, "oof", sigh of relief
   private farewell = new Map<number, { at: number; x: number; y: number }>();
   private oof = new Map<number, number>();
+  /**
+   * Cascades (3.30+): where each piece is drawn while it falls after a pop, by the piece itself (the game moves the
+   * same cell a whole row every 50 ms; before 3.30 that's how it was drawn, a row at a time, and it landed without
+   * a bounce). `row`: its row in the game; `y`: the row it's drawn at; `from`: where this fall began; `land`/`k`:
+   * when it landed and how big its plop is.
+   */
+  private fallVis = new WeakMap<Cell, { row: number; y: number; from: number; land: number; k: number }>();
+  /** Pieces that landed this frame: the plop sound plays once a frame for all of them. */
+  private landed = { n: 0, rows: 0, color: 0 };
+  /** Cascade pieces landed (once a frame): the colour of the one that fell furthest, how far, how many. */
+  onSettle?: (color: number, rows: number, count: number) => void;
   private wasDangerR = false;
   private reliefAt = -9;
   private rushSparkAt = 0;
@@ -564,6 +612,7 @@ export class JarView extends Container {
     this.bubble.hush();
     this.finale = null;
     this.squash.clear();
+    this.fallVis = new WeakMap();
     this.shine.clear();
     this.ripple.clear();
     this.curtainAt = -99;
@@ -571,7 +620,8 @@ export class JarView extends Container {
     this.landAt = -9;
     this.startle.clear();
     this.tintLife = 0;
-    this.shake = 0;
+    this.shakeMag = 0;
+    this.shakeDur = 0;
     this.jigAmp = 0;
     this.sideVersion = -1;
     this.vis = null;
@@ -690,11 +740,34 @@ export class JarView extends Container {
     this.scheduled.push({ at: this.now + seconds, fn });
   }
 
+  /** Shake the jar: `magnitude` px at the start, easing out over `frames` sixtieths of a second (on any screen). */
   kick(magnitude: number, frames: number): void {
     magnitude *= reducedMotion?.matches ? 0 : T.shake;
     if (magnitude <= 0) return;
-    this.shakeMag = Math.max(this.shakeMag, magnitude);
-    this.shake = Math.max(this.shake, frames);
+    // a new kick never weakens or shortens one still going: it takes over from what's left of it
+    const left = this.shakeLeft();
+    const dur = frames / 60;
+    const age = this.realNow - this.shakeAt;
+    const rest = Math.max(0, this.shakeDur - age);
+    this.shakeMag = Math.max(magnitude, left);
+    this.shakeDur = Math.max(dur, rest);
+    this.shakeAt = this.realNow;
+  }
+
+  /** How strong the shake is right now (px), after its ease-out. */
+  private shakeLeft(): number {
+    if (this.shakeDur <= 0) return 0;
+    const u = (this.realNow - this.shakeAt) / this.shakeDur;
+    if (u >= 1) return 0;
+    return this.shakeMag * (1 - u) * (1 - u);
+  }
+
+  /** Back from a pause (3.30+): "Ready…" while the Drop holds, then "Go!" as it lets go (small; see-through over the Drop). */
+  ready(go: boolean): void {
+    const c = this.cell;
+    const mid = (W * c) / 2;
+    if (go) this.fx.wordPopup('Go!', mid, VISIBLE_H * c * 0.3, c * 0.75, [0x6be08a, 0xffffff], 0.7, 'ready', 0.4);
+    else this.fx.wordPopup('Ready…', mid, VISIBLE_H * c * 0.3, c * 0.6, [0xffffff, 0xbfc8e6], 0.75, 'ready');
   }
 
   /** The whole jar wobbles like a jelly. */
@@ -867,7 +940,7 @@ export class JarView extends Container {
             this.chainGlowLevel = big;
             const color = ch >= 4 ? [0xff2a55, 0xffffff] : ch === 3 ? [0xffbe00, 0xffffff] : [0xffffff, 0x7cf0ff];
             this.fx.wordPopup(`${ch}× CHAIN${'!'.repeat(Math.min(ch - 1, 3))}`, cx, cy, c * (0.62 + big * 0.1), color, 1.0, 'chainCount', 0.9 + big * 0.25);
-            this.fx.wordPopup(CHAIN_WORDS[big], mid, callY, c * (0.85 + big * 0.12), undefined, 1.25, 'cheer', ch >= 3 ? 0.6 + big * 0.15 : 0);
+            this.fx.wordPopup(nextChainWord(big), mid, callY, c * (0.85 + big * 0.12), undefined, 1.25, 'cheer', ch >= 3 ? 0.6 + big * 0.15 : 0);
           } else if (e.lines >= 2) {
             this.fx.wordPopup('Double!', mid, callY, c * 0.85, undefined, 1.1, 'cheer');
           }
@@ -1488,6 +1561,7 @@ export class JarView extends Container {
       this.frozenFor += f;
       dt -= f;
     }
+    this.realNow = t;
     t -= this.frozenFor;
     this.now = t;
     const c = this.cell;
@@ -1502,11 +1576,15 @@ export class JarView extends Container {
     }
 
     // camera shake
-    if (this.shake > 0) {
-      this.shake--;
-      this.pivot.set((Math.random() - 0.5) * this.shakeMag * 2, (Math.random() - 0.5) * this.shakeMag * 2);
-      if (this.shake === 0) this.shakeMag = 0;
-    } else this.pivot.set(0, 0);
+    const sh = this.shakeLeft();
+    if (sh > 0) {
+      // two out-of-step wobbles per axis (about 15 and 23 Hz): a smooth rattle instead of white noise
+      const a = this.realNow - this.shakeAt;
+      this.pivot.set(sh * (0.65 * Math.sin(a * 94 + 1.3) + 0.35 * Math.sin(a * 147 + 4.1)), sh * (0.65 * Math.sin(a * 103 + 2.2) + 0.35 * Math.sin(a * 139 + 0.4)));
+    } else {
+      this.shakeDur = 0;
+      this.pivot.set(0, 0);
+    }
 
     // jar jiggle: damped squash-and-stretch of the whole jar
     const ja = t - this.jigAt;
@@ -1607,6 +1685,14 @@ export class JarView extends Container {
     } else {
       this.vis = null;
     }
+    // 3.30+: cheers and labels go see-through while they cover the piece in play (next frame's popups read this)
+    if (this.vis) {
+      const xs = this.vis.map((v) => this.px(v.x));
+      const ys = this.vis.map((v) => this.py(v.y));
+      this.fx.keepClear(Math.min(...xs), Math.min(...ys), Math.max(...xs) + c, Math.max(...ys) + c);
+    } else if (game.toonSteer && this.toonVis) {
+      this.fx.keepClear(this.px(this.toonVis.x), this.py(this.toonVis.y), this.px(this.toonVis.x) + c, this.py(this.toonVis.y) + c);
+    } else this.fx.noKeepClear();
 
     // --- who is worried about the Drop?
     const worried = new Set<number>();
@@ -1776,6 +1862,48 @@ export class JarView extends Container {
         const fxKey = pair ? pair.fxKey : key;
         const fxAlt = pair ? pair.alt : key;
         const fxX = pair ? pair.fxX : x;
+
+        // 3.30+ cascades: a piece the game moved down glides after it (a touch faster, so it's never far behind) and
+        // lands with a plop sized by how far it fell. Drawing only: the game's fall speed is the same as ever.
+        if (!isClearing && !inIntro) {
+          let fv = this.fallVis.get(cell);
+          if (!fv || y > fv.row) {
+            fv = { row: y, y, from: y, land: -9, k: 0 };
+            this.fallVis.set(cell, fv);
+          } else if (y < fv.row) {
+            if (fv.y <= fv.row) fv.from = fv.row; // was resting: a new fall starts here
+            fv.row = y;
+          }
+          if (fv.y > y) {
+            const speed = (FPS / (game.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES)) * 1.2;
+            fv.y = Math.max(y, fv.y - dt * Math.max(speed, (fv.y - y) * 16));
+            if (fv.y === y && cell.kind !== 'jelly') {
+              // touchdown (a Jelly falling with Squish-O gets its own heavy slam instead)
+              const rows = fv.from - y;
+              fv.land = t;
+              fv.k = Math.min(1, 0.45 + rows * 0.11);
+              if (rows > this.landed.rows || !this.landed.n) {
+                this.landed.rows = rows;
+                this.landed.color = cell.color;
+              }
+              this.landed.n++;
+              const below = game.board.get(x, y - 1);
+              if (below?.kind === 'jelly') this.oof.set((y - 1) * W + x, t);
+            }
+          }
+          if (fv.y > y) dy -= (fv.y - y) * c;
+          else if (fv.k > 0) {
+            const a = t - fv.land;
+            if (a > 0.4) fv.k = 0;
+            else {
+              // squashed flat on its base as it hits, then a springy wobble back to shape
+              const sq = a < 0.04 ? fv.k * 0.24 * (a / 0.04) : fv.k * 0.24 * Math.exp(-(a - 0.04) * 13) * Math.cos((a - 0.04) * 30);
+              sy *= 1 - sq;
+              sx *= 1 + sq * 0.7;
+              ay = 1;
+            }
+          }
+        }
 
         if (isClearing && finAge >= 0) {
           // a nervous gulp, then it trembles harder and swells up until it can't hold on any more
@@ -2199,6 +2327,10 @@ export class JarView extends Container {
         }
         g.resetTransform();
       }
+    }
+    if (this.landed.n) {
+      this.onSettle?.(this.landed.color, this.landed.rows, this.landed.n);
+      this.landed = { n: 0, rows: 0, color: 0 };
     }
     for (const [hx, hy, hsx, hsy, hrot, hay, hkey, hside, hsq] of this.hats.splice(0)) {
       placeUnit(g, hx, hy, c, hsx, hsy, hrot, 0.5, hay);

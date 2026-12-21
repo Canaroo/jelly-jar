@@ -34,7 +34,8 @@ import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
 import { PracticeBar, drillsFor, type Drill, type PracticeAct } from './ui/practice';
-import { SEASON, addScore, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
+import { keepAwake } from './wakeLock';
+import { SEASON, addScore, askToKeepData, checkpoints, displayName, loadName, loadRun, loadJourney, loadScores, noteReached, noteStage, saveRun, type RunSave, type ScoreEntry } from './ui/profile';
 
 const STEP_MS = 1000 / FPS;
 /** Endless: past the GDD's 20 levels the themes keep cycling and difficulty keeps (gently) rising. */
@@ -551,12 +552,11 @@ function continueRun(): void {
  * Freeze the level in play into the saved run, so Continue picks up right there after the app is closed.
  * Solo only, and only a level still being played (not one that's over, or was quit).
  */
-function saveMidLevel(): boolean {
+function saveMidLevel(): 'saved' | 'failed' | false {
   const g = game;
   if (practice || mode !== 'solo' || journeyIdx !== null || !run || !g || g === abandoned || g.phase === 'won' || g.phase === 'lost') return false;
   run.game = g.snapshot();
-  saveRun(run);
-  return true;
+  return saveRun(run) ? 'saved' : 'failed';
 }
 
 const runTotal = () => (mode === 'solo' && run && journeyIdx === null && !practice ? run.banked : 0) + (game?.score ?? 0);
@@ -608,6 +608,7 @@ function beginRound(changed: boolean, toon: boolean): void {
     jar.jiggle(0.08);
   }
   introPending = true;
+  readyUntil = 0;
   firstLanding = false;
   setMood(null);
   afterIntro = [];
@@ -983,6 +984,7 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   const after = won ? stageAfter(st.index) : null;
   const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
   const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
+  askToKeepData(); // 3.30+: once, on the first result card
   showStageResult(
     { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
     {
@@ -1242,6 +1244,7 @@ function quitLevel(): void {
   roundOnScreen = false;
   audio.stopMusic();
   const { entry, rank, total, postId } = endRun(g);
+  askToKeepData(); // 3.30+: once, on the first result card
   showResult({ won: false, quit: true, levelScore: g.score, total, next: null, entry, rank, postId }, () => newRun(settings), () => toMenu(), onPrize, tallySounds, onEndlessRevenge);
 }
 
@@ -1254,16 +1257,31 @@ function leaveStage(then: () => void): void {
 
 /** Pause → Save & exit: the level is kept exactly as it is, and the menu's Continue picks it up. */
 function saveAndExit(): void {
-  if (!saveMidLevel()) return toMenu();
+  const saved = saveMidLevel();
+  if (!saved) return toMenu();
   audio.ui();
+  // 3.30+: storage full or blocked: say so and stay on the pause card, rather than claim it saved and lose the run
+  if (saved === 'failed') return toast("Couldn't save: this browser's storage is full or blocked", 5);
   toast('Run saved. Continue picks up right here.');
   toMenu();
 }
+
+/**
+ * After a pause the Drop holds still this long (3.30+), with "Ready…" then "Go!", so the thumb can get from the
+ * Resume button back to the jar. Before 3.30 gravity started on the very frame the pause card closed.
+ */
+const READY_S = 0.6;
+/** When the after-pause hold ends (`time`); 0: none. */
+let readyUntil = 0;
 
 function resume(): void {
   paused = false;
   setInputEnabled(true);
   audio.resume();
+  if (game && game.active && !introPending && game.phase !== 'won' && game.phase !== 'lost') {
+    readyUntil = time + READY_S;
+    jar.ready(false);
+  }
 }
 
 document.getElementById('pause-btn')!.addEventListener('click', togglePause);
@@ -1548,6 +1566,7 @@ jar.onBored = (act, color) => {
   else void audio.jellyTalk(color, 'boo!', 0.35);
 };
 jar.onLand = () => audio.land(game?.active?.a ?? 0);
+jar.onSettle = (color, rows, count) => audio.settle(color, rows, count);
 jar.onOof = (color) => audio.hmph(color);
 jar.onGarbageArmed = () => audio.garbageArm();
 let bumpSoundAt = -9;
@@ -1788,6 +1807,7 @@ function onGameEvents(events: GameEvent[]): void {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1
           ({ entry, rank, total, postId } = endRun(g));
         }
+        askToKeepData(); // 3.30+: once, before the first result card
         scheduleResult(
           () =>
             showResult(
@@ -2038,6 +2058,8 @@ window.addEventListener('keydown', (e) => {
 
 /** Frame-rate cap off the play screen (see the ticker below). */
 const MENU_FPS = 64;
+/** The longest frame the clock counts (see the ticker). */
+const MAX_FRAME_MS = 100;
 app.ticker.add((ticker) => {
   // 3.8+: off the play screen (menus, pause, result cards) nothing moves fast: about 60 fps is plenty, so 120 Hz
   // phones don't draw twice as often for nothing. In play the frame rate is left to the screen. MENU_FPS is 64, not
@@ -2045,7 +2067,10 @@ app.ticker.add((ticker) => {
   // plain 60 Hz screen; 64 (15.6 ms) never does.
   const cap = game && !paused ? 0 : MENU_FPS;
   if (ticker.maxFPS !== cap) ticker.maxFPS = cap;
-  const dt = Math.min(ticker.deltaMS, 250);
+  // 3.30+: a long frame (a GC pause, the notification shade) counts as at most 100 ms, so the game catches up at most
+  // 6 steps at once: a hiccup looks like a blink of slow motion. At 250 ms (before) it could run 15 steps in one
+  // frame and the Drop jumped several rows toward the stack.
+  const dt = Math.min(ticker.deltaMS, MAX_FRAME_MS);
   time += dt / 1000;
   rollScore(dt / 1000);
   parTick();
@@ -2064,8 +2089,14 @@ app.ticker.add((ticker) => {
     audio.go();
     acc = 0;
   }
-  if (game && !paused && inIntro) {
-    // let the Jellies pop in; swallow any early input
+  // the beat after a pause: everything holds, then "Go!"
+  if (game && !paused && readyUntil > 0 && time >= readyUntil) {
+    readyUntil = 0;
+    acc = 0;
+    jar.ready(true);
+  }
+  if (game && !paused && (inIntro || readyUntil > 0)) {
+    // let the Jellies pop in (or the player get ready); swallow any early input
     keyboard.tick();
     touch.tick();
     buttons.tick();
@@ -2076,7 +2107,7 @@ app.ticker.add((ticker) => {
     if (game.active) game.hoverTimer = FIRST_PAUSE_FRAMES;
   }
 
-  if (game && !paused && !inIntro) {
+  if (game && !paused && !inIntro && readyUntil === 0) {
     acc += dt;
     while (acc >= STEP_MS && game && !paused) {
       acc -= STEP_MS;
@@ -2098,6 +2129,8 @@ app.ticker.add((ticker) => {
     wasDanger = danger;
   }
 
+  // 3.30+: the screen stays on while a round runs (solo until paused or over; Versus while the room plays)
+  keepAwake(mode === 'versus' ? room?.phase === 'playing' : !!game && !paused && game !== abandoned && game.phase !== 'won' && game.phase !== 'lost');
   if (mode === 'versus' && game && room?.phase === 'playing') sendSnapshot(game);
   updateDropButton(inIntro);
   updateRushButton(inIntro);
@@ -2300,6 +2333,7 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
   jar.reset(game, true, hold);
   introUntil = time + hold;
   introPending = true;
+  readyUntil = 0;
   firstLanding = false;
   const need = winsNeeded(r.settings.bestOf);
   const vs = others.length === 1 ? `vs ${others[0].name}` : `${others.length + 1}-player free-for-all`;
