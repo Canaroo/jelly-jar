@@ -2905,6 +2905,21 @@ svg.b-star { width: 15px; height: 15px; }
 #journey .jtgt div.got { background: color-mix(in srgb, var(--gold) 45%, var(--white)); border-color: var(--ink); }
 #journey .jbest { color: var(--ink); }
 #journey .jbar { background: var(--white); }
+/* the world Peak (3.28+): a fourth tile, and the bar runs on past ★★★ to it */
+#journey .jtgt.four { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#journey .jtgt.four div { font-size: 14px; padding: 10px 4px; }
+#journey .jtgt.four span { font-size: 17px; letter-spacing: 0; }
+#journey .jtgt .jpeak { background: linear-gradient(160deg, color-mix(in srgb, var(--gold) 25%, var(--white)), color-mix(in srgb, var(--pink-77) 22%, var(--white))); border: 3px dashed var(--ink); }
+#journey .jtgt .jpeak.got { border-style: solid; background: color-mix(in srgb, var(--gold) 45%, var(--white)); }
+#journey .jtgt .jpeak span { -webkit-text-stroke: 0; }
+#journey .jtgt .jpeak small { display: block; font: 600 10px var(--display); opacity: 0.75; margin-top: 2px; white-space: nowrap; }
+#journey .jbar.peaked { position: relative; overflow: visible; margin-bottom: 26px; }
+#journey .jbar.peaked i { border-radius: var(--r-pill); }
+#journey .jbar em { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--ink); }
+#journey .jbar small { position: absolute; top: 13px; font: 700 10px var(--display); color: var(--ink); white-space: nowrap; }
+#journey .jbar .jb3 { transform: translateX(-50%); }
+#journey .jbar .jb3.edge { transform: translateX(-3px); }
+#journey .jbar .jbp { right: 0; }
 #journey .jboard h3 { color: var(--ink); text-transform: uppercase; letter-spacing: 0.06em; font-size: 13px; }
 #journey .jrows { background: var(--white); border: 3px solid var(--ink); }
 #journey .jrows li:nth-child(odd) { background: color-mix(in srgb, var(--cream-deep) 50%, var(--white)); }

@@ -9,6 +9,7 @@ import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
 import { THEMES } from './stages';
 import { toast } from './toast';
 import { BADGE_NAME, badgeSvg, championKind } from './champion';
+import { barOf, loadPeak, peakLine, peakOf, savePeak, type Peak } from './peak';
 
 export interface JourneyHandlers {
   onPlay: (index: number) => void;
@@ -117,7 +118,11 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const have = best?.stars ?? 0;
   const nextT = have >= 1 && have < 3 ? tiers[have] : null;
   const toNext = nextT !== null && best ? Math.max(0, nextT - best.score) : 0;
-  const pct = best ? Math.min(100, Math.round((best.score / st.targets[1]) * 100)) : 0;
+  // the Peak (3.28+): world #1 on this stage, the last one seen until the board loads
+  const mine = best?.score ?? 0;
+  let peak: Peak | null = loadPeak(st.id);
+  if (peak && mine > peak.score) peak = { score: mine, name: '', mine: true };
+  const showPeak = leaderboardOn() || !!peak;
   const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
     ${st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
@@ -125,16 +130,41 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
       <div><h2>${esc(t.name)}</h2><div class="jsub"><span>World ${st.world + 1}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
     ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
     ${beatenBanner(st.id)}
-    <div class="jtgt">
+    <div class="jtgt${showPeak ? ' four' : ''}">
       <div class="${have >= 1 ? 'got' : ''}"><span>★</span>Clear it</div>
       <div class="${have >= 2 ? 'got' : ''}"><span>★★</span>${n(st.targets[0])}</div>
       <div class="${have >= 3 ? 'got' : ''}"><span>★★★</span>${n(st.targets[1])}</div>
+      ${showPeak ? '<div class="jpeak"></div>' : ''}
     </div>
-    <div class="jbest">${best ? `Your best: ${n(best.score)}. ${nextT !== null ? `${n(toNext)} more for the next star!` : 'All 3 stars!'}` : 'Not cleared yet. Everyone gets this same jar.'}</div>
-    <div class="jbar"><i style="width:${pct}%"></i></div>
+    <div class="jbest"></div>
+    <div class="jbar"><i></i></div>
     <details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>
     ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
     <button class="jplay" id="jgo">${best ? 'Play again' : 'Play'} ${st.label}</button>`;
+  /** The Peak tile, the line under the targets and the bar, for the Peak known now. */
+  const paint = (pk: Peak | null) => {
+    const tile = card.querySelector<HTMLElement>('.jpeak');
+    const top = !!pk && (pk.mine || mine >= pk.score);
+    if (tile) {
+      tile.classList.toggle('got', top);
+      tile.innerHTML = pk
+        ? `<span>👑</span>${n(pk.score)}<small>${top ? "That's you" : 'World #1'}</small>`
+        : '<span>👑</span>Peak<small>No scores yet</small>';
+      tile.title = pk ? `World Peak: ${n(pk.score)}${pk.name ? ` by ${pk.name}` : ''}` : 'World Peak';
+    }
+    card.querySelector('.jbest')!.innerHTML = !best
+      ? 'Not cleared yet. Everyone gets this same jar.'
+      : nextT !== null
+        ? `Your best: ${n(best.score)}. ${n(toNext)} more for the next star!`
+        : peakLine(best.score, pk, n);
+    const bar = barOf(mine, st.targets[1], pk?.score ?? null);
+    const el = card.querySelector<HTMLElement>('.jbar')!;
+    el.classList.toggle('peaked', bar.star !== null);
+    const mark = bar.star === null ? '' : `<em style="left:${bar.star}%"></em>`;
+    const label = bar.star !== null && bar.star <= 72 ? `<small class="jb3${bar.star < 8 ? ' edge' : ''}" style="left:${bar.star}%">★★★</small>` : '';
+    el.innerHTML = `<i style="width:${bar.fill}%"></i>${mark}${label}${bar.star !== null ? `<small class="jbp">👑 ${n(pk!.score)}</small>` : ''}`;
+  };
+  paint(peak);
   sheet.classList.add('on');
   card.querySelector('#jgo')!.addEventListener('click', () => {
     h.onUi();
@@ -146,11 +176,19 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     stageBoard(st.id)
       .then((rows) => {
         if (!ol.isConnected) return;
+        const top = peakOf(rows, mine);
+        if (top) savePeak(st.id, top);
+        paint(top);
         ol.innerHTML = rows.length
           ? rows.map((r, i) => `<li class="${r.mine ? 'mine' : ''}"><b>${i + 1}</b><span>${esc(r.name)}</span><em>${starsText(r.stars)}</em><i>${n(r.score)}</i></li>`).join('')
           : '<li class="jwait">No scores yet. Be the first!</li>';
       })
-      .catch(() => ol.isConnected && (ol.innerHTML = '<li class="jwait">Can’t reach the world scores right now.</li>'));
+      .catch(() => {
+        if (!ol.isConnected) return;
+        ol.innerHTML = '<li class="jwait">Can’t reach the world scores right now.</li>';
+        const sub = card.querySelector('.jpeak small');
+        if (sub && !peak) sub.textContent = 'Offline';
+      });
   }
 }
 
