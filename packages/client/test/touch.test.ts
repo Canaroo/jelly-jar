@@ -85,3 +85,20 @@ describe('flick on the parachuting Toon Blob (3.26+)', () => {
     expect(flick(false)).not.toContain('hard');
   });
 });
+
+describe('hold to guide rows (3.29+)', () => {
+  // floor (bottom of row 0) at y=640, rows 40 px tall
+  const guided = (y: number) => {
+    const t = new Touch(el(), () => ({ left: 0, width: COL, floor: 640, rowH: 40 }));
+    (t as unknown as Record<string, (e: PointerEvent) => void>).down(ev(100, y));
+    return (t as unknown as { guideRow: () => number | null }).guideRow();
+  };
+  it('a finger on the bottom row takes it to the floor: no need to reach the screen edge below the jar', () => {
+    expect(guided(630)).toBe(0);
+    expect(guided(660)).toBe(0); // below the jar still does too
+  });
+  it('higher up it still stops just above the finger', () => {
+    expect(guided(590)).toBe(2); // finger on row 1
+    expect(guided(470)).toBe(5); // finger on row 4
+  });
+});

@@ -129,6 +129,13 @@ body.won #mood {
 
 body.buttons #app { grid-template-rows: 12% 68% 20%; }
 
+/* 3.29+: full screen on a phone (the installed app) hides the system bars, so the jar's floor sat right on the
+   phone's own swipe strip. A finger holding a Drop (most often a Toon Blob) down there could pull the app out of
+   full screen, and the next stroke swiped it away. Keep the jar clear of that strip. */
+@media (display-mode: fullscreen) and (pointer: coarse) {
+  #app { padding-bottom: max(env(safe-area-inset-bottom), 30px); }
+}
+
 /* portrait phones: the HUD folds into the jar's top strip; the jar gets all the height unless the
    "Buttons" controller row is on */
 @media (max-aspect-ratio: 4/5) {

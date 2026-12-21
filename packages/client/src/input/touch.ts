@@ -87,7 +87,7 @@ export type ColumnGeometry = () => { left: number; width: number; floor?: number
  *  - fast drop: the ⤓ button (`drop()`); a quick flick straight down, as its own stroke (see FLICK_*)
  *  - hold to guide (the "hold to drop" setting, 3.16+): a finger held still sends the Drop quickly down to the row
  *    just above the finger, where it waits a moment (the game's GUIDE_WAIT_FRAMES) to be slid and turned. Holding
- *    below the jar takes it to the bottom; holding above the Drop does nothing.
+ *    on the jar's bottom row or below takes it to the bottom (3.29+); holding above the Drop does nothing.
  * At a wall the grip slides along with the finger, so coming back moves the piece straight away.
  * A new Drop that spawns while the finger is still down is gripped where it appears.
  */
@@ -117,7 +117,7 @@ export class Touch {
   }
 
   /**
-   * Hold to guide: the row the Drop's bottom should go to this frame (just above the held finger, 0 below the jar),
+   * Hold to guide: the row the Drop's bottom should go to this frame (just above the held finger, 0 on the bottom row or below),
    * or null when no finger is holding.
    */
   get guide(): number | null {
@@ -131,8 +131,12 @@ export class Touch {
   private guideRow(): number | null {
     const { floor, rowH } = this.columns();
     if (floor === undefined || !rowH || !this.t) return null;
-    // the row under the fingertip, plus one: the Drop stops just above the finger, where it can be seen
-    return Math.max(0, Math.floor((floor - this.t.y) / rowH) + 1);
+    // the row under the fingertip, plus one: the Drop stops just above the finger, where it can be seen.
+    // 3.29+: a finger on the bottom row goes all the way down too. Getting there used to mean holding below the jar,
+    // right on the phone's own swipe strip at the screen's bottom edge, which could pull the app out of full screen
+    // and then swipe it away (most often steering a Toon Blob to the floor).
+    const row = Math.floor((floor - this.t.y) / rowH);
+    return row <= 0 ? 0 : row + 1;
   }
 
   constructor(
