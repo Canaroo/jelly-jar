@@ -70,6 +70,7 @@ import {
   TOON_ENTRY_FRAMES,
   TOON_FALL_FRAMES,
   TOON_FIRE_FRAMES,
+  TOON_QUICK_FIRE_FRAMES,
   TOON_MIN_LEVEL,
   TOON_RUN,
   TOON_RUSH_RUN,
@@ -1006,6 +1007,29 @@ export class Game {
     if (!this.finaleNow || this.phase !== 'clearing' || this.timer <= 1) return false;
     this.timer = 1;
     return true;
+  }
+
+  /**
+   * Play this Toon Blob's show short (3.27+): call right after its toonFire event, before the next step. The blast
+   * itself is the same; only the build-up before it is cut (TOON_QUICK_FIRE_FRAMES). Presentation only, like
+   * skipToonHold.
+   */
+  quickToonFire(): boolean {
+    if (this.phase !== 'clearing' || !this.toonBlast || this.timer !== this.clearTotal || this.clearTotal <= TOON_QUICK_FIRE_FRAMES) return false;
+    this.timer = this.clearTotal = TOON_QUICK_FIRE_FRAMES;
+    return true;
+  }
+
+  /** Frames the clear in progress takes in all (a Toon Blob's show: TOON_FIRE_FRAMES, or TOON_QUICK_FIRE_FRAMES). */
+  get clearFrames(): number {
+    return this.clearTotal;
+  }
+
+  /** The Toon Blob on its way (3.27+): earned by this chain and about to parachute in, or coming down now. Null if none. */
+  get toonIncoming(): ToonKind | null {
+    if (this.toonPending) return this.toonKindAt(this.toonsEarned - 1) ?? null;
+    if (this.toonDropping && this.phase === 'settling') return findToon(this.board)?.kind ?? null;
+    return null;
   }
 
   /**

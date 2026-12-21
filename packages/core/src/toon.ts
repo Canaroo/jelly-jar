@@ -25,6 +25,8 @@ export const TOON_ENTRY_FRAMES = 75;
 export const TOON_FALL_FRAMES = 11; // 5 before 2.0, 7 before 3.26: slower still, so there's time to steer it over the stacks
 /** Frames of the blob's big moment before its cells pop (2.1 s; 1.6 s before 1.41): it says its line, then the build-up is the show. */
 export const TOON_FIRE_FRAMES = 126;
+/** The short show (3.27+): a blob the player has already watched go off this run says its line and acts at once (1.1 s). */
+export const TOON_QUICK_FIRE_FRAMES = 66;
 /** Frames the board holds after the blast, holes and all, so the awed Jellies can be seen before things fall. */
 export const TOON_AFTER_FRAMES = 60;
 /** The blob is a wildcard: it plus this many Jellies of one color in a straight line through it sets it off. */
@@ -228,6 +230,49 @@ export function unlinkAll(board: Board): number {
       }
     }
   return n;
+}
+
+/** Where the steered blob would land in one column, and whether it would go off there. */
+export interface ToonSpot {
+  x: number;
+  y: number;
+  hot: boolean;
+}
+
+/**
+ * The blast preview (3.27+): for the parachuting blob at (x, y), every column it can still be slid to (through empty
+ * cells in its row), where it would land in each, and whether landing there sets it off. `hit` is what it would pop
+ * landing straight down where it is now (the trigger run, the blob and its power), empty if it wouldn't go off.
+ * `need` is the run that sets it off (TOON_RUN, or TOON_RUSH_RUN in a Rush). The board is not changed.
+ */
+export function toonPreview(board: Board, x: number, y: number, need: number): { spots: ToonSpot[]; hit: Pos[] } {
+  const blob = board.get(x, y);
+  const spots: ToonSpot[] = [];
+  let hit: Pos[] = [];
+  if (!blob?.toon) return { spots, hit };
+  let lo = x;
+  let hi = x;
+  while (lo > 0 && !board.get(lo - 1, y)) lo--;
+  while (hi < W - 1 && !board.get(hi + 1, y)) hi++;
+  for (let cx = lo; cx <= hi; cx++) {
+    const b = board.clone();
+    b.set(x, y, null);
+    let ly = y;
+    while (ly > 0 && !b.get(cx, ly - 1)) ly--;
+    b.set(cx, ly, { ...blob });
+    const trig = toonTrigger(b, cx, ly, need);
+    spots.push({ x: cx, y: ly, hot: !!trig });
+    if (cx === x && trig) {
+      if (blob.toon === 'copy') copyCatRepaint(b, cx, ly, trig.color);
+      const seen = new Set<number>();
+      for (const p of [{ x: cx, y: ly }, ...trig.cells, ...toonPower(b, blob.toon, cx, ly, trig.color)]) {
+        if (seen.has(p.y * W + p.x)) continue;
+        seen.add(p.y * W + p.x);
+        hit.push(p);
+      }
+    }
+  }
+  return { spots, hit };
 }
 
 /**

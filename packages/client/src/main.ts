@@ -1565,7 +1565,18 @@ const bonusOf = (g: Game) =>
 /** The game whose "one Jelly left" sting has played. */
 let lastOneFor: Game | null = null;
 
+/**
+ * 3.27+: a Toon Blob plays its short show once its full show has been seen on this device and, in a run, this run
+ * has already watched that kind go off. A test stage always plays it in full.
+ */
+function quickToonShow(kind: ToonKind): boolean {
+  if (mode !== 'solo' || staged || !cineSeen(CINE_TOON + kind)) return false;
+  return !run || !!run.toonsFired?.includes(kind);
+}
+
 function onGameEvents(events: GameEvent[]): void {
+  // before the jar and the audio read the show's length
+  for (const e of events) if (e.type === 'toonFire' && quickToonShow(e.kind)) game!.quickToonFire();
   const { wiped } = jar.onEvents(events, game!);
   if (wiped.length) setTimeout(() => audio.faint(), 120);
   for (const e of events) {
@@ -1661,7 +1672,11 @@ function onGameEvents(events: GameEvent[]): void {
         // 3.8+: from the second blast of a kind on this device, a tap can cut the hold after it short
         toonHoldSkippable = cineSeen(CINE_TOON + e.kind);
         cineMark(CINE_TOON + e.kind);
-        audio.toonFire(e.kind);
+        if (mode === 'solo' && run && !run.toonsFired?.includes(e.kind)) {
+          run.toonsFired = [...(run.toonsFired ?? []), e.kind];
+          saveRun(run);
+        }
+        audio.toonFire(e.kind, game!.clearFrames / FPS);
         haptic('chain');
         break;
       case 'rushReady':
@@ -1767,7 +1782,7 @@ function onGameEvents(events: GameEvent[]): void {
         if (won) {
           // bank the level and save, so Continue picks up at the next level
           // (the Toon Blob bag and who's been met carry over too: they used to be dropped here, reshuffling the blobs)
-          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, shakeHeld: g.shakeHeld, shakeUsed: g.shakeUsed, start: run?.start, season: SEASON, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet };
+          run = { level: next, speed: g.speed, banked: total, rush: g.rushing ? 0 : g.rushMeter, rushCooldown: g.rushing ? RUSH_COOLDOWN_DROPS : g.rushCooldown, shakeHeld: g.shakeHeld, shakeUsed: g.shakeUsed, start: run?.start, season: SEASON, toonBag: run?.toonBag, toonLast: run?.toonLast, toonsMet: run?.toonsMet, toonsFired: run?.toonsFired };
           saveRun(run);
         } else {
           // overflow ends the run for good: onto the score board, and the next run starts over at Level 1

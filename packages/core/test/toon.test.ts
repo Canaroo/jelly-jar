@@ -19,10 +19,13 @@ import {
   toonBag,
   toonPower,
   toonTrigger,
+  toonPreview,
   type Color,
   type GameEvent,
   type ToonKind,
   TOON_AFTER_FRAMES,
+  TOON_FIRE_FRAMES,
+  TOON_QUICK_FIRE_FRAMES,
 } from '../src';
 
 const R = 0 as Color;
@@ -278,6 +281,35 @@ describe('setting a Toon Blob off', () => {
     expect(full.n - cut.n).toBe(full.held - cut.held);
     expect(cut.score).toBe(full.score);
     expect(cut.board).toBe(full.board);
+  });
+
+  it('a short show (3.27+) cuts only the build-up: same board and score, TOON_FIRE_FRAMES - TOON_QUICK_FIRE_FRAMES sooner', () => {
+    const run = (quick: boolean) => {
+      const g = fireGame('zap');
+      let n = 0;
+      let cut = false;
+      while (g.phase !== 'falling' && n < 3000) {
+        const ev = g.step();
+        n++;
+        if (quick && ev.some((e) => e.type === 'toonFire')) {
+          cut = g.quickToonFire();
+          expect(g.clearFrames).toBe(TOON_QUICK_FIRE_FRAMES);
+          expect(g.quickToonFire()).toBe(false); // once only
+        }
+      }
+      if (quick) expect(cut).toBe(true);
+      return { n, score: g.score, board: JSON.stringify(g.board.cells) };
+    };
+    const full = run(false);
+    const quick = run(true);
+    expect(full.n - quick.n).toBe(TOON_FIRE_FRAMES - TOON_QUICK_FIRE_FRAMES);
+    expect(quick.score).toBe(full.score);
+    expect(quick.board).toBe(full.board);
+  });
+
+  it('a normal clear cannot be shortened', () => {
+    const g = new Game({ level: 4, speed: 'low', seed: 1, board: Board.fromRows(['RRR.....']), scripted: [{ a: R, b: B }] });
+    expect(g.quickToonFire()).toBe(false);
   });
 
   it('stays put on a level without blobs (and in versus, where none are given)', () => {
@@ -548,5 +580,39 @@ describe('steering the parachuting Toon Blob (2.0+)', () => {
     g.step({ cmds: ['left'], soft: false });
     land(g);
     expect(g.active!.x).toBe(SPAWN_X);
+  });
+});
+
+describe('blast preview (3.27+)', () => {
+  it('marks the columns where landing sets the blob off, and what it would pop where it is', () => {
+    // a Red pair at the bottom of columns 1-2; the blob up in column 0 lands beside them and makes 3
+    const b = Board.fromRows(['........', '........', '.RR....Y']);
+    b.set(0, 6, { kind: 'half', color: 0, link: null, toon: 'zap' });
+    const { spots, hit } = toonPreview(b, 0, 6, 3);
+    expect(spots.map((s) => s.x)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(spots[0]).toEqual({ x: 0, y: 0, hot: true });
+    expect(spots[3]).toEqual({ x: 3, y: 0, hot: true }); // the other end of the pair
+    expect(spots[5].hot).toBe(false);
+    expect(spots[1]).toEqual({ x: 1, y: 1, hot: false }); // on top of the pair: nothing in line
+    // Zap-Zany from (0, 0): the pair, its whole row and column
+    const keys = hit.map((p) => `${p.x},${p.y}`);
+    expect(keys).toContain('0,0');
+    expect(keys).toContain('1,0');
+    expect(keys).toContain('7,0');
+    expect(b.get(0, 6)?.toon).toBe('zap'); // the board is untouched
+  });
+
+  it('stops at whatever blocks the row', () => {
+    const b = Board.fromRows(['..Y.....', '..Y.....', '..Y.....']);
+    b.set(0, 2, { kind: 'half', color: 0, link: null, toon: 'boom' });
+    expect(toonPreview(b, 0, 2, 3).spots.map((s) => s.x)).toEqual([0, 1]);
+  });
+
+  it('nothing when it would not go off', () => {
+    const b = Board.fromRows(['R.......']);
+    b.set(4, 5, { kind: 'half', color: 0, link: null, toon: 'boom' });
+    const p = toonPreview(b, 4, 5, 3);
+    expect(p.hit).toEqual([]);
+    expect(p.spots.every((s) => !s.hot)).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, type Attack, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, dropCells, findToon, toonPreview, type Attack, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -49,6 +49,8 @@ const FIRE_S = TOON_FIRE_FRAMES / FPS;
 const CROUCH_S = 0.35;
 /** The blob says its catchphrase first, standing in its spotlight, before its act starts (1.41). */
 const TALK_S = 0.5;
+/** The short show's line (3.27+): said while it springs into its act. */
+const QUICK_TALK_S = 0.25;
 /** Seconds without moving or turning the Drop before the Jellies get bored. */
 const IDLE_S = 5;
 /** Sugar Rush: each Jelly does one small happy hop about this often (staggered). */
@@ -162,6 +164,8 @@ export class JarView extends Container {
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
+  /** The blast preview for the steered blob (3.27+), worked out again only when the board or the blob moves. */
+  private toonPrev: { key: string; spots: { x: number; y: number; hot: boolean }[]; hit: Pos[] } | null = null;
   /** Eased 0→1 grab brackets on the parachuting blob. */
   private toonGrabAmt = 0;
   /** The blob being steered a column over: where from, when, and which way (for the glide and swing). */
@@ -170,7 +174,8 @@ export class JarView extends Container {
   private readonly bubble = new SpeechBubble();
   private bubbleAt = { x: 0, y: 0, h: 0 };
   private toonLandAt = -9;
-  private toonFire: { at: number; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
+  /** `dur`: seconds of its show (3.27+: shorter for a repeat); `quick`: the short show (no crouch, a quick line). */
+  private toonFire: { at: number; dur: number; quick: boolean; kind: ToonKind; x: number; y: number; color: Color; trigger: Pos[]; cells: Pos[]; repainted: (Pos & { was: Color })[] } | null = null;
   /** The blob just went off here: everyone stares in awe as the shockwave rolls through (or, per blob, its own aftermath). */
   private toonAwe: { at: number; x: number; y: number; kind: ToonKind } | null = null;
   /** The last Jelly's final bow (1.41): where it stands, when it started, and when it popped (-1: not yet). */
@@ -996,20 +1001,20 @@ export class JarView extends Container {
           }
           break;
         case 'toonFire':
-          this.toonFire = { at: this.now, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells, repainted: e.repainted };
+          this.toonFire = { at: this.now, dur: game.clearFrames / FPS, quick: game.clearFrames < TOON_FIRE_FRAMES, kind: e.kind, x: e.x, y: e.y, color: e.color, trigger: e.trigger, cells: e.cells, repainted: e.repainted };
           this.fx.flash(TOON_TINT[e.kind], 0.12, 0.3);
           // its catchphrase, in a bubble by its head: up for the build-up, gone before the bang
           const line = pickLine(e.kind);
           {
-            const said = this.onToonSay?.(e.kind, line, 1.05) || line.length * 0.045; // done talking before the Jellies start to eep
-            this.bubble.say(line, Math.min(1.8, FIRE_S - 0.3), { typeSeconds: said * 0.9 });
+            const said = this.onToonSay?.(e.kind, line, this.toonFire.quick ? 0.7 : 1.05) || line.length * 0.045; // done talking before the Jellies start to eep
+            this.bubble.say(line, Math.min(1.8, this.toonFire.dur - 0.3), { typeSeconds: said * 0.9 });
           }
           break;
         case 'tickBoost':
           // shown once the alarm goes off, so it doesn't step on the catchphrase
           if (e.meter > 0 || e.seconds > 0 || e.recharged) {
             const word = e.seconds > 0 ? `Rush +${Math.round(e.seconds)} s!` : e.recharged ? 'Rush recharged!' : 'Rush boost!';
-            this.later(FIRE_S + 0.25, () => this.fx.wordPopup(word, mid, VISIBLE_H * c * 0.22, c * 0.6, [0xff7ad9, 0xffffff, 0x9ff3e0], 1.4, 'rush'));
+            this.later((this.toonFire?.dur ?? FIRE_S) + 0.25, () => this.fx.wordPopup(word, mid, VISIBLE_H * c * 0.22, c * 0.6, [0xff7ad9, 0xffffff, 0x9ff3e0], 1.4, 'rush'));
           }
           break;
         case 'rushEnd':
@@ -1167,6 +1172,45 @@ export class JarView extends Container {
     g.stroke({ width: Math.max(2, c * 0.07), color: 0xffffff, alpha: 0.85 * k, cap: 'round', join: 'round' });
   }
 
+  /**
+   * Blast preview (3.27+): while the blob can be steered, a ring in its tint marks each landing spot that would set it
+   * off, and where it's headed now, the cells it would pop are outlined. Aiming it becomes a choice, not a surprise.
+   */
+  private renderToonPreview(g: Graphics, game: Game, kind: ToonKind, t: number): void {
+    const at = game.toonSteer;
+    if (!at) {
+      this.toonPrev = null;
+      return;
+    }
+    const key = `${game.version}:${at.x}:${at.y}:${game.rushing}`;
+    if (this.toonPrev?.key !== key) this.toonPrev = { key, ...toonPreview(game.board, at.x, at.y, game.rushing ? TOON_RUSH_RUN : TOON_RUN) };
+    const c = this.cell;
+    const tint = TOON_TINT[kind];
+    const pulse = 0.75 + 0.25 * Math.sin(t * 7);
+    for (const s of this.toonPrev.spots) {
+      if (!s.hot || s.y >= VISIBLE_H) continue;
+      const here = s.x === at.x;
+      const cx = this.px(s.x) + c / 2;
+      const cy = this.py(s.y) + c / 2;
+      const r = c * (here ? 0.46 : 0.36);
+      g.circle(cx, cy, r).fill({ color: tint, alpha: (here ? 0.22 : 0.12) * pulse });
+      g.circle(cx, cy, r).stroke({ width: Math.max(2, c * (here ? 0.08 : 0.06)), color: tint, alpha: (here ? 0.95 : 0.6) * pulse });
+      if (!here) {
+        // a small chevron over it: "drop it here"
+        const ay = cy - c * 0.62;
+        g.moveTo(cx - c * 0.14, ay - c * 0.08).lineTo(cx, ay + c * 0.06).lineTo(cx + c * 0.14, ay - c * 0.08)
+          .stroke({ width: Math.max(2, c * 0.06), color: tint, alpha: 0.7 * pulse, cap: 'round', join: 'round' });
+      }
+    }
+    for (const p of this.toonPrev.hit) {
+      if (p.y >= VISIBLE_H || (p.x === at.x && p.y === this.toonPrev.spots.find((s) => s.x === at.x)?.y)) continue;
+      const x = this.px(p.x) + c * 0.06;
+      const y = this.py(p.y) + c * 0.06;
+      g.roundRect(x, y, c * 0.88, c * 0.88, c * 0.22).fill({ color: tint, alpha: 0.14 * pulse });
+      g.roundRect(x, y, c * 0.88, c * 0.88, c * 0.22).stroke({ width: Math.max(1.5, c * 0.05), color: tint, alpha: 0.8 * pulse });
+    }
+  }
+
   /** The Toon Blob: parachute in, idle, and its big moment (power beam / sparkles) before it pops. */
   private renderToon(g: Graphics, game: Game, t: number, dt: number, dropCenter: { x: number; y: number } | null, grab: boolean): void {
     const c = this.cell;
@@ -1193,9 +1237,14 @@ export class JarView extends Container {
     const falling = v.y > target + 0.02 || game.toonDropping;
     // the show: a startled crouch, then the blob's own build-up, then its power reaches out just before it goes
     const showAge = this.toonFire && game.phase === 'clearing' ? t - this.toonFire.at : -1;
-    const actAge = showAge - TALK_S;
-    const crouch = showAge >= 0 && actAge >= 0 && actAge < CROUCH_S ? Math.sin((actAge / CROUCH_S) * Math.PI) : 0;
-    const fire = showAge >= 0 ? Math.max(0.001, Math.min(1, (actAge - CROUCH_S) / (FIRE_S - TALK_S - CROUCH_S - 0.1))) : 0;
+    // the short show (3.27+, a blob already seen go off this run): a quick line, no crouch, straight into its act
+    const quick = !!this.toonFire?.quick;
+    const talkS = quick ? QUICK_TALK_S : TALK_S;
+    const crouchS = quick ? 0 : CROUCH_S;
+    const fireS = this.toonFire?.dur ?? FIRE_S;
+    const actAge = showAge - talkS;
+    const crouch = crouchS && showAge >= 0 && actAge >= 0 && actAge < crouchS ? Math.sin((actAge / crouchS) * Math.PI) : 0;
+    const fire = showAge >= 0 ? Math.max(0.001, Math.min(1, (actAge - crouchS) / (fireS - talkS - crouchS - 0.1))) : 0;
 
     let sx = 1;
     let sy = 1;
@@ -1274,6 +1323,7 @@ export class JarView extends Container {
     g.resetTransform();
     this.bubbleAt = { x: px + c / 2, y: py + dy + c - c * sy * 1.1, h: c * sy };
     this.renderToonGrab(g, game, px, py, t, dt, grab && !!game.toonSteer);
+    this.renderToonPreview(g, game, at.kind, t);
 
     // power preview of the big moment, in jar space
     const f = this.toonFire;
@@ -1346,7 +1396,7 @@ export class JarView extends Container {
 
   /** Copy-Cat: when the paint beam reaches its i-th repainted neighbour (seconds into the show). */
   private splatAt(i: number): number {
-    return CROUCH_S + 0.15 + i * 0.11;
+    return this.toonFire?.quick ? QUICK_TALK_S + 0.05 + i * 0.05 : CROUCH_S + 0.15 + i * 0.11;
   }
 
   /** Copy-Cat's eyes and beret take on the most common color around it. */
@@ -2730,6 +2780,17 @@ export class JarView extends Container {
     const cx = x0 + boxW / 2;
     const cy = py + pc / 2;
     this.nextGeom = { px, py, pc };
+    // 3.27+: a Toon Blob on its way (earned by this chain, or coming down now) shows its face on the box's corner
+    const incoming = game.toonIncoming;
+    if (incoming) {
+      const bc = Math.min(c * 0.78, boxH * 0.42);
+      const bx = x0 + boxW - bc * 0.72;
+      const by = y0 - bc * 0.28;
+      s.circle(bx + bc / 2, by + bc / 2, bc * 0.62).fill({ color: CARD, alpha: 0.95 }).stroke({ width: 2.5, color: TOON_TINT[incoming], alpha: 0.95 });
+      s.setTransform(1, 0, 0, 1, bx, by);
+      drawToon(s, incoming, bc, { t: 0, fire: 0, look: { x: -0.6, y: 0.3 } });
+      s.resetTransform();
+    }
     for (const [i, col, link] of [[0, n.a, 'R'], [1, n.b, 'L']] as const) {
       const hx = px + i * pc;
       s.setTransform(b, 0, 0, b, cx + (hx - cx) * b, cy + (py - cy) * b);

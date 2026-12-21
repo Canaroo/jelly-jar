@@ -39,6 +39,8 @@ export interface RunSave {
   toonLast?: ToonKind;
   /** Toon Blobs already met this run (each wears a name tag the first time it shows up). */
   toonsMet?: ToonKind[];
+  /** 3.27+: the blobs this run has watched go off (a repeat plays its short show). */
+  toonsFired?: ToonKind[];
   /**
    * The level in progress, frozen exactly (Save & exit, or the app going to the background).
    * Continue picks up from it once, then it's gone: a save can't be reloaded to undo a mistake.

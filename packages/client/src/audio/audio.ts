@@ -1287,14 +1287,14 @@ export class AudioEngine {
    * arpeggio. Squish-O: an accordion wheeze that climbs, then a ten-ton thud and a boing. Dizzy-Tick: an alarm bell that
    * won't stop, a slow-motion slur, then a rubber-band snap back. Copy-Cat: splat, splat, splat, then a rising ripple of pops.
    */
-  toonFire(kind: 'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy'): void {
+  toonFire(kind: 'boom' | 'zap' | 'slick' | 'squish' | 'tick' | 'copy', secs = TOON_FIRE_FRAMES / FPS): void {
     if (!this.ok()) return;
     const t = this.now;
     const k = this.baseKey;
     const mv = this.musicOn ? T.musicVolume : 0;
     const mg = this.musicBus.gain;
     // the bang lands when the board pops; the music steps back for the whole show and the held moment after
-    const bang = t + TOON_FIRE_FRAMES / FPS;
+    const bang = t + secs; // shorter for a repeat (3.27+): no eep waves then, just the shriek and the bang
     const d = bang - (t + 0.62); // the power sounds below were timed for a 0.62 s fuse
     mg.cancelScheduledValues(t);
     mg.setTargetAtTime(mv * 0.3, t, 0.05);
@@ -1302,7 +1302,7 @@ export class AudioEngine {
     // The Jellies react out loud. The blob says its catchphrase first (toonTalk, about the first 0.8 s), so the
     // frightened "eep!"s come in after it, then they all shriek on the bang, then react to what it did.
     this.lastVoice = bang + 1.4;
-    for (let w = 0; w < 2; w++)
+    for (let w = 0; w < 2 && bang - t > 1.6; w++)
       for (let i = 0; i < 3; i++) this.eep(t + 1.2 + w * 0.32 + i * 0.07, 560 + w * 90 + i * 70 + Math.random() * 40, 0.1 + w * 0.02);
     for (let i = 0; i < 5; i++) {
       const p = 950 + i * 90 + Math.random() * 60;
