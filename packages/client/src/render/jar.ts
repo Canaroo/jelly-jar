@@ -7,6 +7,7 @@ import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
 import { hitstopFor, popPose } from './pop';
+import { renderRes } from './resolution';
 import { INK, OUTLINE, OUTLINE_W, PALETTE, drawHalf, drawJelly, easeOutBack, mix, pillShape, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
 import { T, reducedMotion } from '../tuning';
 import { CARD, DISPLAY_FONT, candyCard } from './theme';
@@ -71,12 +72,6 @@ const TOP_OPP_W = [0, 3.2, 3.5, 4.3];
 const TOP_GAP = 0.15;
 /** Portrait: cells may stretch sideways (up to this) so the jar reaches the screen edges. */
 const MAX_STRETCH = 1.35;
-/**
- * The canvas is drawn at the screen's pixel density up to this (3.8+: 2; it was 3). On a 3× phone that's 4 pixels
- * per point instead of 9 (about 56% less to fill every frame, with antialiasing): less heat and battery in long
- * runs, for a slightly softer edge side by side. Phones at 2× or less look exactly as before.
- */
-export const MAX_RESOLUTION = 2;
 /** The falling Drop (3.9+): drawn this much larger than the stack, with a shadow this far below it (in cells) and this dark, and a light edge. */
 const DROP_LIFT = 1.03;
 const DROP_SHADOW_Y = 0.08;
@@ -548,7 +543,7 @@ export class JarView extends Container {
     // the glass only changes on layout or a new world, so it's baked into one texture: a dozen jar-sized layers
     // would otherwise be filled again every frame, and slower phones run short of fill rate. Baked a little
     // sharper than the screen, since the jar is stretched sideways (and jiggles) after.
-    this.glass.cacheAsTexture({ resolution: Math.min(3, Math.min(MAX_RESOLUTION, window.devicePixelRatio || 1) * this.stretch), antialias: true });
+    this.glass.cacheAsTexture({ resolution: Math.min(3, renderRes() * this.stretch), antialias: true });
     this.glass.updateCacheTexture();
     this.drawWorldTab(viewW, c);
   }

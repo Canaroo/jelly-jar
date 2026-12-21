@@ -13,7 +13,8 @@ import { hideTip, placeTip, tip } from './ui/tip';
 import { toast } from './ui/toast';
 import { flushPosts, flushStageBests, queuePost, queueStageBest, renameStageBests } from './net/leaderboard';
 import { App as NativeApp } from '@capacitor/app';
-import { FIRST_FLY, JarView, MAX_RESOLUTION } from './render/jar';
+import { FIRST_FLY, JarView } from './render/jar';
+import { noteFrame, renderRes, resetFrames, watchResolution } from './render/resolution';
 import { Keyboard } from './input/keyboard';
 import { Touch } from './input/touch';
 import { Buttons } from './input/buttons';
@@ -70,7 +71,7 @@ await app.init({
   resizeTo: arena,
   backgroundAlpha: 0,
   antialias: true,
-  resolution: Math.min(devicePixelRatio, MAX_RESOLUTION),
+  resolution: renderRes(), // 3.31+: up to 3×, stepping back to 2× if it costs too much (render/resolution.ts)
   autoDensity: true,
 });
 arena.appendChild(app.canvas);
@@ -217,6 +218,11 @@ document.addEventListener('fullscreenchange', settle);
 addEventListener('resize', settle);
 visualViewport?.addEventListener('resize', settle);
 relayout();
+// 3.31+: when the sharpness steps down (slipping frames, low battery), redraw the canvas and the baked jar glass
+watchResolution(() => {
+  app.renderer.resize(arena.clientWidth, arena.clientHeight, renderRes());
+  relayout(true);
+});
 
 let settings: Settings = loadSettings();
 /** Input wanted on (a round is live); the touch objects exist once `inputReady`. */
@@ -2067,6 +2073,9 @@ app.ticker.add((ticker) => {
   // plain 60 Hz screen; 64 (15.6 ms) never does.
   const cap = game && !paused ? 0 : MENU_FPS;
   if (ticker.maxFPS !== cap) ticker.maxFPS = cap;
+  // 3.31+: is drawing at full sharpness keeping up? Only real play counts (no intro, pause or hidden app)
+  if (cap === 0 && !document.hidden && time >= introUntil && readyUntil === 0) noteFrame(ticker.deltaMS);
+  else resetFrames();
   // 3.30+: a long frame (a GC pause, the notification shade) counts as at most 100 ms, so the game catches up at most
   // 6 steps at once: a hiccup looks like a blink of slow motion. At 250 ms (before) it could run 15 steps in one
   // frame and the Drop jumped several rows toward the stack.
