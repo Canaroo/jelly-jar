@@ -68,12 +68,14 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown): void {
+/** False if the browser wouldn't take it (storage blocked or full). */
+function write(key: string, value: unknown): boolean {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* storage blocked or full */
+    return false; // storage blocked or full
   }
 }
 
@@ -116,8 +118,31 @@ export function loadRun(): RunSave | null {
   };
 }
 
-export function saveRun(run: RunSave | null): void {
-  write(RUN_KEY, run);
+/** False if the run couldn't be stored (3.30+: so "Save & exit" never says it saved when it didn't). */
+export function saveRun(run: RunSave | null): boolean {
+  return write(RUN_KEY, run);
+}
+
+const KEEP_ASKED = 'jellyjar.keepAsked';
+/**
+ * Ask the browser once (3.30+) to keep the game's data even when the phone is short of space, or the site hasn't
+ * been visited for a while (Safari clears a site's storage after 7 days unused unless it's on the Home Screen).
+ * Scores, Journey stars and the Champion badge live there. Asked on a result card, after a first finished run, so
+ * a browser that shows a question for it (Firefox on a computer) never does so mid-game.
+ */
+export function askToKeepData(): void {
+  try {
+    if (localStorage.getItem(KEEP_ASKED)) return;
+    localStorage.setItem(KEEP_ASKED, '1');
+  } catch {
+    return;
+  }
+  const s = navigator.storage;
+  if (!s?.persist || !s.persisted) return;
+  void s
+    .persisted()
+    .then((yes) => (yes ? true : s.persist()))
+    .catch(() => {});
 }
 
 export function loadScores(): ScoreEntry[] {

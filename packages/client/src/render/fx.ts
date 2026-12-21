@@ -40,6 +40,16 @@ interface Popup {
   life: number;
   max: number;
   y0: number;
+  /** See-through-ness over the falling Drop (1 = solid), eased. */
+  veil: number;
+}
+
+/** A popup's footprint, for keeping words off each other and off the Drop. */
+interface Box {
+  x: number;
+  y: number;
+  hw: number;
+  hh: number;
 }
 
 /**
@@ -100,7 +110,20 @@ interface Word {
   y0: number;
   /** >0: the word slams in from this much bigger and squashes into place. */
   slam: number;
+  /** Shrinks a word too wide for the jar so every letter stays on screen (3.30+; 1: fits). */
+  fit: number;
+  /** Half the word's width and height as drawn (for lanes and the Drop's keep-clear). */
+  hw: number;
+  hh: number;
+  veil: number;
 }
+
+/**
+ * Words over the falling Drop (3.30+) fade to this, so they never hide the piece being steered, yet stay readable.
+ * WORD_GAP: the space kept between two words on screen, in cells.
+ */
+const VEIL_ALPHA = 0.28;
+const WORD_GAP = 0.12;
 
 interface Ring {
   x: number;
@@ -236,6 +259,65 @@ export class Fx {
 
   /** Horizontal stretch of the jar layer; popups are drawn unstretched, so their x is mapped through it. */
   xScale = 1;
+  /** What words must not cover (3.30+): the falling Drop or the steered Toon Blob, in popup space; null: nothing. */
+  private keep: Box | null = null;
+
+  /**
+   * Tell the popups where the piece in play is (jar pixels, before the stretch): any word over it goes see-through
+   * until it moves off, so a cheer can never hide where the Drop is going.
+   */
+  keepClear(x0: number, y0: number, x1: number, y1: number): void {
+    const pad = this.cell * 0.35;
+    this.keep = { x: ((x0 + x1) / 2) * this.xScale, y: (y0 + y1) / 2, hw: ((x1 - x0) / 2) * this.xScale + pad, hh: (y1 - y0) / 2 + pad };
+  }
+
+  noKeepClear(): void {
+    this.keep = null;
+  }
+
+  /** Where every word and label on screen is now (those already hurrying off don't count). */
+  private boxes(): Box[] {
+    const out: Box[] = [];
+    for (const w of this.words) {
+      if (w.life <= 0.15) continue;
+      const sc = Math.max(1, w.box.scale.x / w.fit);
+      out.push({ x: w.box.x, y: w.box.y, hw: w.hw * sc, hh: w.hh * sc });
+    }
+    for (const p of this.texts) {
+      if (p.life <= 0.15) continue;
+      out.push({ x: p.text.x, y: p.text.y, hw: (p.text.width / 2) * 1.0, hh: (p.text.height / 2) * 0.8 });
+    }
+    return out;
+  }
+
+  /**
+   * A lane for a new word (3.30+): its own height if that's free, else the nearest free spot just below or above
+   * it, so two cheers never land on top of each other and every word can be read. Before 3.30 only words with the
+   * same tag made room (the older one hurried off); a chain total could land on "SUGAR RUSH!".
+   */
+  private lane(x: number, y: number, hw: number, hh: number): number {
+    const others = this.boxes();
+    if (!others.length) return y;
+    const gap = this.cell * WORD_GAP;
+    const hits = (yy: number) => others.some((o) => Math.abs(o.x - x) < o.hw + hw && Math.abs(o.y - yy) < o.hh + hh + gap);
+    if (!hits(y)) return y;
+    const step = Math.max(4, hh * 0.5);
+    const lo = hh + 4;
+    const hi = this.h - hh - 4;
+    // newer words go below older ones first: everything drifts up, so the stack keeps its reading order
+    for (let k = 1; k <= 16; k++) {
+      for (const yy of [y + k * step, y - k * step]) if (yy >= lo && yy <= hi && !hits(yy)) return yy;
+    }
+    return y;
+  }
+
+  /** Eases a popup's see-through-ness: down while it covers the piece in play, back up once it doesn't. */
+  private veilFor(cur: number, x: number, y: number, hw: number, hh: number, dt: number): number {
+    const k = this.keep;
+    const over = !!k && Math.abs(k.x - x) < k.hw + hw && Math.abs(k.y - y) < k.hh + hh;
+    const target = over ? VEIL_ALPHA : 1;
+    return cur + (target - cur) * (1 - Math.exp(-dt * 16));
+  }
 
   resize(w: number, h: number, cell: number): void {
     this.w = w;
@@ -370,9 +452,11 @@ export class Fx {
     const half = (t.width * 1.2) / 2 + 4;
     const W = this.w * this.xScale;
     x *= this.xScale;
-    t.position.set(W > half * 2 ? Math.min(Math.max(x, half), W - half) : W / 2, y);
+    const px = W > half * 2 ? Math.min(Math.max(x, half), W - half) : W / 2;
+    y = this.lane(px, y, (t.width * 1.2) / 2, (t.height * 1.2 * 0.8) / 2);
+    t.position.set(px, y);
     this.popups.addChild(t);
-    this.texts.push({ tag, text: t, life: 0.95, max: 0.95, y0: y });
+    this.texts.push({ tag, text: t, life: 0.95, max: 0.95, y0: y, veil: 1 });
   }
 
   /** Bouncy multicolor word: each letter pops in on a stagger and rides a wave. */
@@ -400,12 +484,20 @@ export class Fx {
       box.addChild(t);
     });
     for (const l of letters) l.x -= cx / 2;
-    const half = cx / 2 + 6;
     const W = this.w * this.xScale;
+    // 3.30+: a word wider than the jar is drawn smaller rather than run off both sides
+    const fit = W > 0 ? Math.min(1, (W - 12) / cx) : 1;
+    const half = (cx * fit) / 2 + 6;
     x *= this.xScale;
-    box.position.set(W > half * 2 ? Math.min(Math.max(x, half), W - half) : W / 2, y);
+    const bx = W > half * 2 ? Math.min(Math.max(x, half), W - half) : W / 2;
+    // the letters ride a wave of ±0.1 cell, so the word is a little taller than its type
+    const hw = (cx * fit) / 2;
+    const hh = (size * T.popupSize * 0.62 + this.cell * 0.1) * fit;
+    y = this.lane(bx, y, hw, hh);
+    box.position.set(bx, y);
+    box.scale.set(fit);
     this.popups.addChild(box);
-    this.words.push({ tag, box, letters, life, max: life, y0: y, slam });
+    this.words.push({ tag, box, letters, life, max: life, y0: y, slam, fit, hw, hh, veil: 1 });
   }
 
   private drawGhost(o: Graphics, gh: Ghost, dt: number, cell: number): void {
@@ -830,7 +922,8 @@ export class Fx {
       const s = age < 0.12 ? 0.4 + (age / 0.12) * 0.8 : 1.2 - Math.min(0.2, (age - 0.12) * 1.2);
       p.text.scale.set(s);
       p.text.y = p.y0 - age * cell * 1.4;
-      p.text.alpha = Math.min(1, p.life / 0.3);
+      p.veil = this.veilFor(p.veil, p.text.x, p.text.y, (p.text.width / 2) * s, (p.text.height / 2) * s * 0.8, dt);
+      p.text.alpha = Math.min(1, p.life / 0.3) * p.veil;
     }
     for (const w of this.words) {
       w.life -= dt;
@@ -848,9 +941,11 @@ export class Fx {
         const st = Math.min(1, age / 0.28);
         const sc = 1 + w.slam * (1 - easeOutBack(st));
         const wob = st < 1 ? 0 : Math.sin((age - 0.28) * 18) * Math.exp(-(age - 0.28) * 6) * 0.08;
-        w.box.scale.set(sc * (1 + wob), sc * (1 - wob));
+        w.box.scale.set(w.fit * sc * (1 + wob), w.fit * sc * (1 - wob));
       }
-      w.box.alpha = Math.min(1, w.life / 0.3);
+      const sc = Math.max(1, w.box.scale.x / w.fit);
+      w.veil = this.veilFor(w.veil, w.box.x, w.box.y, w.hw * sc, w.hh * sc, dt);
+      w.box.alpha = Math.min(1, w.life / 0.3) * w.veil;
     }
     if (this.words.some((q) => q.life <= 0)) {
       for (const w of this.words) if (w.life <= 0) w.box.destroy({ children: true });

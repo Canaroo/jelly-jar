@@ -865,6 +865,29 @@ export class AudioEngine {
     this.noise(t + 0.02, 0.1, 0.05, 'bandpass', 1400, this.sfxBus);
   }
 
+  private lastSettle = -1;
+  private settleStep = 0;
+
+  /**
+   * Pieces falling into place after a pop (3.30+): a soft rubbery "plap-ip", a dull thump with a little bounce back
+   * up, pitched by the colour (like the Drop's own landing) and a touch lower the further they fell. Landings close
+   * together climb a step each, so a cascade patters down like a run of drops; rate-limited so a whole jar
+   * settling is a patter, never a roar. Quieter than the Drop's own landing: the pops and cheers stay on top.
+   */
+  settle(color: number, rows: number, count: number): void {
+    if (!this.ok() || this.now - this.lastSettle < 0.05) return;
+    this.settleStep = this.now - this.lastSettle < 0.4 ? Math.min(this.settleStep + 1, 5) : 0;
+    this.lastSettle = this.now;
+    const t = this.now;
+    const vel = Math.min(1, 0.55 + Math.min(rows, 6) * 0.06 + Math.min(count, 6) * 0.04);
+    const f = mtof((VOICE[color] ?? 69) - 5 - Math.min(rows, 6) + this.settleStep * 2) * (1 + (Math.random() - 0.5) * 0.04);
+    // the plap: a short, falling body with a soft thud of air
+    this.osc('sine', f, t, 0.1 * vel, 0.09, this.trim.land, { freqEnd: f * 0.55 });
+    this.noise(t, 0.04, 0.045 * vel, 'lowpass', 650, this.trim.land);
+    // the -ip: it bounces back up a little
+    this.osc('sine', f * 0.9, t + 0.075, 0.05 * vel, 0.07, this.trim.land, { freqEnd: f * 1.5, attack: 0.008 });
+  }
+
   garbageLand(): void {
     if (!this.ok()) return;
     const t = this.now;
