@@ -122,8 +122,6 @@ const DOCK_H = 52;
 const DOCK_BTN = 46;
 /** The gap between the top strip and the jar, where the collar is (jar.ts BAR_GAP, in cells). */
 const BAR_GAP_PX = (cell: number) => cell * 0.85;
-/** What the Rush labels on the lip last measured for (state, pops and clock), so they're measured only on a change. */
-let lipRushKey = '';
 /** Space kept between the corner buttons and the screen's sides (edge swipes start there). */
 const EDGE_GAP = 40;
 const placeOverlays = () => {
@@ -226,7 +224,6 @@ const placeOverlays = () => {
     rb.style.setProperty('--collar-y', `${-6 - BAR_GAP_PX(jar.cell) / 2}px`);
     // 3.33+: the Rush labels start at the lip's left end, just inside the jar's edge
     rb.style.setProperty('--lip-x', `${ox + jar.x - left}px`);
-    lipRushKey = '';
   }
   cornerSpan = { cols: Math.ceil(Math.max(dropInset, rushInset, 62) / jar.cell), rows: Math.ceil((8 + 56) / jar.cell) };
   jarBox = { x: ox + jar.x, y: oy + jar.y, w: jar.jarSize.w, h: jar.jarSize.h };
@@ -2062,23 +2059,6 @@ function updateRushButton(inIntro: boolean): void {
     rushBtn.classList.remove('final', 'final3');
     if (state === 'recharging') rushTime.textContent = String(g!.rushCooldown);
   }
-  lipRushRoom(state);
-}
-
-/** Tell the jar how much of the lip's left end the Rush labels take (3.33+), so cheers on the lip sit beside them. */
-function lipRushRoom(state: string): void {
-  const onLip = document.body.classList.contains('topbar') && !jar.dock;
-  const key = `${onLip}|${state}|${rushTag.textContent}|${rushTime.textContent}`;
-  if (key === lipRushKey) return;
-  lipRushKey = key;
-  if (!onLip || state === 'hidden' || state === 'filling') {
-    jar.lipLeft = 0;
-    return;
-  }
-  // the label's right end, from the jar's left edge (it sits at --lip-x, which is where the jar starts)
-  const lipX = parseFloat(rushBtn.style.getPropertyValue('--lip-x')) || 0;
-  const el = state === 'recharging' ? rushTime : rushTag;
-  jar.lipLeft = Math.max(0, el.offsetLeft + el.offsetWidth - lipX + 8);
 }
 
 // ------------------------------------------------------------------ skippable cinematics (2.0+)

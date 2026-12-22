@@ -501,7 +501,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 /* 3.32+ portrait, no dock: the Rush clock and pop count sit on the jar's collar (--collar-x/y from main.ts), above
    the play area instead of hanging over the stack, so only the lollipop fades when Jellies are under it, Rush or not */
 /* 3.33+: every Rush label is on the lip's left end, over the lollipop (--lip-x from main.ts), clock first and then
-   the pops, so the middle of the lip is free for cheers and none of it is ever over the play area */
+   the pops, so none of it is ever over the play area */
 body.topbar:not(.dock) #rushbtn .rush-tag,
 body.topbar:not(.dock) #rushbtn.active .rush-time,
 body.topbar:not(.dock) #rushbtn.recharging .rush-time { left: var(--lip-x); top: var(--collar-y); transform: none; translate: 0 -50%; }
