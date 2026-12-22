@@ -512,7 +512,7 @@ body.topbar:not(.dock) #rushbtn.ready.under .rush-tag { opacity: 0.6; }
 
 /* 3.32+: the button dock under the jar (when the jar has the room: tall phones in full screen). A soft tray with
    Rush on the left and Drop on the right, in the thumb's reach and never over the stack. */
-#dock { display: none; position: absolute; z-index: 1; pointer-events: none; border-radius: 18px;
+#dock { display: none; position: absolute; z-index: 1; pointer-events: none; border-radius: var(--r-18);
   background: linear-gradient(color-mix(in srgb, var(--white) 8%, transparent), color-mix(in srgb, var(--black) 16%, transparent));
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--white) 13%, transparent); }
 body.dock #dock { display: block; }
