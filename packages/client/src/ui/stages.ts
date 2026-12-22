@@ -16,6 +16,8 @@ export interface Theme {
   motif: string;
   /** Music key offset in semitones. */
   key: number;
+  /** A full CSS background in place of the top → bottom gradient (Rainbow Ribbon). */
+  sky?: string;
 }
 
 const svg = (body: string, size = 120) =>
@@ -81,6 +83,30 @@ export const THEMES: Theme[] = [
   { name: 'Blueberry Night', top: '#3b3f9e', bottom: '#10123a', accent: '#a6b4ff', motif: MOTIFS.stars, key: 3 },
   { name: 'Sprinkle Galaxy', top: '#24184a', bottom: '#07061a', accent: '#ffbe00', motif: MOTIFS.sprinkles, key: 1 },
 ];
+
+/** Rainbow Ribbon's colors, top to bottom of the ribbon (3.33+). */
+export const RAINBOW_COLORS = ['#ff5a7a', '#ff9f43', '#ffd84d', '#5fe08a', '#4cc3ff', '#9b7bff'];
+
+// the ribbon's colors as CSS variables (--rb1 … --rb6), for the stylesheet's rainbow touches
+if (typeof document !== 'undefined') RAINBOW_COLORS.forEach((c, i) => document.documentElement.style.setProperty(`--rb${i + 1}`, c));
+
+/** Rainbow Ribbon (3.33+), the secret world after the Journey: not one of the ten, so Endless's cycle is unchanged. */
+export const RAINBOW_THEME: Theme = {
+  name: 'Rainbow Ribbon',
+  top: '#5a2f9e',
+  bottom: '#120a2e',
+  accent: '#ff9de2',
+  motif: svg(
+    `<g fill='none' stroke-width='5' stroke-linecap='round' stroke-opacity='0.28'>` +
+      RAINBOW_COLORS.map((c, i) => `<path d='M${8 + i * 2} ${60 + i * 6} q50 -46 104 0' stroke='${c}'/>`).join('') +
+      `</g><g ${a('#fff', 0.3)}><circle cx='22' cy='18' r='1.8'/><circle cx='98' cy='16' r='1.4'/><circle cx='60' cy='108' r='2'/></g>`,
+  ),
+  key: 2,
+  sky: `radial-gradient(ellipse at 50% 22%, #ff9de255 0%, transparent 55%), radial-gradient(ellipse at 50% 30%, #5a2f9e 0%, #120a2e 85%)`,
+};
+
+/** A Journey world's theme: 0–9 the ten, 10 Rainbow Ribbon. */
+export const worldTheme = (world: number): Theme => (world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
 
 export interface StageInfo {
   /** 1-based, what the player sees. */

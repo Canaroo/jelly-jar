@@ -41,6 +41,15 @@ export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 4871544, par: 358, two: 14000, three: 26000 }, // 10-3 (Grand finale): bot 26253 + bonus 4980 in 275 Drops
 ];
 
+/** Rainbow Ribbon's 5 stages, R-1 to R-5 (3.33+), written by sim/rainbow.sim.ts. */
+export const RAINBOW_TUNING: readonly { seed: number; par: number; two: number; three: number }[] = [
+  { seed: 7700001, par: 202, two: 7100, three: 13000 }, // R-1: bot 13005 + bonus 2820 in 155 Drops
+  { seed: 7700002, par: 99, two: 5300, three: 10000 }, // R-2: bot 10440 + bonus 1380 in 76 Drops
+  { seed: 7999750, par: 155, two: 6700, three: 12000 }, // R-3: bot 12903 + bonus 2160 in 119 Drops
+  { seed: 7999881, par: 59, two: 6800, three: 12000 }, // R-4: bot 12942 + bonus 2340 in 45 Drops
+  { seed: 8000026, par: 286, two: 11000, three: 22000 }, // R-5: bot 21951 + bonus 3960 in 220 Drops
+];
+
 /** The 20 stages added in 3.24: world 1's x-2 and x-4, then world 2's, and so on. */
 export const JOURNEY_TUNING_ADDED: readonly { seed: number; par: number; two: number; three: number }[] = [
   { seed: 5921280, par: 40, two: 100, three: 200 }, // 1-2 (key 1-4): bot 60 + bonus 180 in 31 Drops

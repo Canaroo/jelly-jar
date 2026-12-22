@@ -1,6 +1,6 @@
-import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, worldGate, type JourneyStage } from '@jelly/core';
-import { THEMES } from './stages';
-import { journeyStars, nextStage, stageOpen, worldOpen, type JourneyProgress } from './profile';
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
+import { RAINBOW_COLORS, RAINBOW_THEME, THEMES } from './stages';
+import { journeyStars, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
 import { C } from '../tokens';
 
 /**
@@ -9,7 +9,7 @@ import { C } from '../tokens';
  */
 
 /** What each world is about, under its banner. */
-export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale'];
+export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale', 'The ultimate challenge'];
 export const SPEED_LABEL = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
 
 const INK = C.ink;
@@ -17,10 +17,11 @@ const GOLD = C.gold;
 const W = 412;
 /** One world's band of the map: 650 for 3 jars before 3.24, taller for 5. */
 const BAND = 950;
-const H = BAND * JOURNEY_WORLDS + 170;
+/** The map's height: one band a world, plus Rainbow Ribbon's on top once it's revealed (set by mapSvg). */
+let H = BAND * JOURNEY_WORLDS + 170;
 const STAR = 'M0,-1 L0.29,-0.4 L0.95,-0.31 L0.47,0.15 L0.59,0.81 L0,0.5 L-0.59,0.81 L-0.47,0.15 L-0.95,-0.31 L-0.29,-0.4 Z';
 /** Each world's drifting decorations. */
-const MOTIF = ['cloud', 'bubble', 'leaf', 'fizz', 'slice', 'berry', 'puff', 'fizz', 'star', 'star'] as const;
+const MOTIF = ['cloud', 'bubble', 'leaf', 'fizz', 'slice', 'berry', 'puff', 'fizz', 'star', 'star', 'star'] as const;
 
 const baseOf = (w: number) => H - 110 - w * BAND;
 const SPECIAL = JOURNEY_STAGES_PER_WORLD - 1;
@@ -71,14 +72,15 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   const special = !!st.twist;
   let body = { done: accent, current: C.white, open: C.grey87, ahead: C.blue62, locked: C.candy }[state];
   if (special && (state === 'ahead' || state === 'open')) body = C.gold85; // special jars stay golden before you reach them
+  if (st.rainbow && state !== 'locked' && state !== 'current') body = state === 'done' ? 'url(#jrbw)' : C.white;
   const k = special ? 1.22 : 1;
   let out = `<g class="jjar" data-stage="${st.index}" role="button" aria-label="Stage ${st.label}${special ? ', special' : ''}">`;
   out += `<circle cx="${x}" cy="${y}" r="${62 * k}" fill="transparent"/>`; // a big, forgiving tap target
   if (state === 'current') out += `<circle cx="${x}" cy="${y}" r="${48 * k}" fill="${accent}" opacity=".35" class="jpulse"/>`;
   if (special) {
     const dim = state === 'locked' ? ' opacity=".45"' : '';
-    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, C.pink)}</g>`;
-    out += `<g${dim}>${burst(x, y + 2, 46, 10, GOLD)}</g>`;
+    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, st.rainbow ? 'url(#jrbw)' : C.pink)}</g>`;
+    out += `<g${dim}>${burst(x, y + 2, 46, 10, st.rainbow ? C.white : GOLD)}</g>`;
   }
   const w = 60 * k;
   const h = 56 * k;
@@ -86,7 +88,14 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
     `<g filter="url(#jmk)"><rect x="${x - w / 2 + 4}" y="${y - h / 2 - 12 * k}" width="${w - 8}" height="${13 * k}" rx="6" fill="${INK}"/>` +
     `<rect x="${x - w / 2}" y="${y - h / 2 + 2}" width="${w}" height="${h}" rx="${20 * k}" fill="${body}" stroke="${INK}" stroke-width="5"/></g>` +
     `<rect x="${x - w / 2 + 9}" y="${y - h / 2 + 9}" width="${14 * k}" height="${8 * k}" rx="4" fill="${C.white}" opacity=".6"/>`;
-  if (state === 'locked') {
+  if (state === 'locked' && st.rainbow) {
+    // a Rainbow stage shows the Journey stars it takes (or that the one before comes first)
+    const need = RAINBOW_GATES[st.stage];
+    out +=
+      `<path d="M${x - 6},${y - 8} v-4 a6,6 0 0 1 12,0 v4" fill="none" stroke="${C.blue67}" stroke-width="3"/>` +
+      `<rect x="${x - 9}" y="${y - 9}" width="18" height="12" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
+      `<text x="${x}" y="${y + 21}" text-anchor="middle" class="jnum" fill="${INK}" font-size="14">${need ? `${need}★` : st.label}</text>`;
+  } else if (state === 'locked') {
     out +=
       `<rect x="${x - 9}" y="${y}" width="18" height="14" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
       `<path d="M${x - 6},${y} v-5 a6,6 0 0 1 12,0 v5" fill="none" stroke="${C.blue67}" stroke-width="3"/>`;
@@ -101,7 +110,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
       `<path d="M${x - 58},${ry - 4} l-10,12 l10,12 h14 v-24 z" fill="${C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
       `<path d="M${x + 58},${ry - 4} l10,12 l-10,12 h-14 v-24 z" fill="${C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
       `<rect x="${x - 50}" y="${ry - 10}" width="100" height="26" rx="6" fill="${C.pink65}" stroke="${INK}" stroke-width="4"/></g>` +
-      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">SPECIAL!</text>`;
+      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">${st.rainbow ? 'RAINBOW!' : 'SPECIAL!'}</text>`;
   }
   return out + '</g>';
 }
@@ -153,11 +162,27 @@ function road(points: [number, number][], lead = 0): string {
 }
 
 export function stateOf(st: JourneyStage, p: JourneyProgress, current: number): JarState {
+  if (st.rainbow) {
+    if (st.index === current) return 'current';
+    if (p[st.id]) return 'done';
+    return stageOpen(st.index, p) ? 'open' : 'locked';
+  }
   if (!worldOpen(st.world, p)) return 'locked';
   if (st.index === current) return 'current';
   if (p[st.id]) return 'done';
   return stageOpen(st.index, p) ? 'open' : 'ahead';
 }
+
+/** Why a Rainbow stage is still shut, for a toast (null: it's open). */
+export function rainbowLock(st: JourneyStage, p: JourneyProgress): string | null {
+  if (stageOpen(st.index, p)) return null;
+  if (st.stage > 0 && !p[RAINBOW[st.stage - 1].id]) return `Clear ${RAINBOW[st.stage - 1].label} first`;
+  const need = RAINBOW_GATES[st.stage];
+  return `Collect ${need} Journey ★ to open ${st.label} (you have ${journeyStars(p)})`;
+}
+
+/** Rainbow Ribbon is on the map: 10-5 has been cleared. */
+export const rainbowShown = (p: JourneyProgress): boolean => rainbowRevealed((id) => !!p[id]);
 
 /** Why a world is still shut, for its banner (null: it's open). */
 export function worldLock(world: number, p: JourneyProgress): string | null {
@@ -214,28 +239,45 @@ function skullFlag(st: JourneyStage, f: MapFlag | null, yank: boolean): string {
 /** The whole map as SVG markup, and where the current stage sits on it. */
 export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, yanked: string[] = []): { svg: string; height: number; focusY: number; current: number } {
   const current = nextStage(p);
-  const pts = JOURNEY.map(posOf);
+  const rainbow = rainbowShown(p);
+  H = BAND * (JOURNEY_WORLDS + (rainbow ? 1 : 0)) + 170;
+  const shown = rainbow ? [...JOURNEY, ...RAINBOW] : [...JOURNEY];
+  const pts = shown.map(posOf);
   const parts: string[] = [
     `<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>`,
-    ...THEMES.map((t, w) => `<linearGradient id="jg${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.top}"/><stop offset="1" stop-color="${t.bottom}"/></linearGradient>`),
+    ...[...THEMES, RAINBOW_THEME].map((t, w) => `<linearGradient id="jg${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.top}"/><stop offset="1" stop-color="${t.bottom}"/></linearGradient>`),
+    `<linearGradient id="jrbw" x1="0" y1="0" x2="1" y2="1">${RAINBOW_COLORS.map((c, i) => `<stop offset="${(i / (RAINBOW_COLORS.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient>`,
     '</defs>',
   ];
+  if (rainbow) parts.push(rainbowBand());
   for (let w = 0; w < JOURNEY_WORLDS; w++) {
     const base = baseOf(w);
     const t = THEMES[w];
     parts.push(`<rect x="0" y="${base - BAND}" width="${W}" height="${BAND + 2}" fill="url(#jg${w})"/>`, motif(w, t.accent));
     parts.push(`<ellipse cx="${W / 2}" cy="${base - BAND / 2 + 10}" rx="188" ry="350" fill="${t.accent}" opacity=".13"/>`);
   }
-  // the candy road: the walked part bright, the road ahead a little paler
+  // the candy road: the walked part bright, the road ahead a little paler (Rainbow Ribbon's part is its own, below)
+  const jn = JOURNEY.length;
+  const jpts = pts.slice(0, jn);
+  const jcur = Math.min(current, jn - 1);
   for (const [d, op] of [
-    [road(pts.slice(0, current + 1), 140), 1],
-    [road(pts.slice(current)), 0.72],
+    [road(jpts.slice(0, jcur + 1), 140), 1],
+    [current < jn ? road(jpts.slice(jcur)) : '', 0.72],
   ] as const) {
     if (!d) continue;
     parts.push(
       `<g opacity="${op}"><path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linecap="round" filter="url(#jmk)"/>` +
         `<path d="${d}" fill="none" stroke="${C.grey98}" stroke-width="20" stroke-linecap="round"/>` +
         `<path d="${d}" fill="none" stroke="${C.pink}" stroke-width="20" stroke-dasharray="12 14"/></g>`,
+    );
+  }
+  // the rainbow road: from 10-5 up through R-1..R-5, a ribbon of the six colors
+  if (rainbow) {
+    const d = road(pts.slice(jn - 1));
+    parts.push(
+      `<g class="jrbroad"><path d="${d}" fill="none" stroke="${INK}" stroke-width="34" stroke-linecap="round" filter="url(#jmk)"/>` +
+        RAINBOW_COLORS.map((c, i) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${26 - i * 4}" stroke-linecap="round"/>`).join('') +
+        `</g>`,
     );
   }
   // marker arrows halfway along each stretch, pointing the way up
@@ -267,9 +309,18 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
       parts.push(starPill(sx, y + 4, p[st.id]?.stars ?? 0, !!p[st.id] && state !== 'locked'));
     }
   }
+  if (rainbow) {
+    parts.push(rainbowBanner(p));
+    for (const st of RAINBOW) {
+      const state = stateOf(st, p, current);
+      parts.push(jar(st, RAINBOW_THEME.accent, state));
+      const [x, y] = posOf(st);
+      parts.push(starPill(x + (x > W / 2 ? -118 : 118), y + 4, p[st.id]?.stars ?? 0, !!p[st.id]));
+    }
+  }
   // skull flags on stages where someone passed you (2.7+), and the ones you just took back, pulled out
-  for (const st of JOURNEY) {
-    if (flags[st.id] && worldOpen(st.world, p)) parts.push(skullFlag(st, flags[st.id], false));
+  for (const st of shown) {
+    if (flags[st.id] && (st.rainbow || worldOpen(st.world, p))) parts.push(skullFlag(st, flags[st.id], false));
     else if (yanked.includes(st.id)) parts.push(skullFlag(st, null, true));
   }
   // "Next up!": hand-lettered, with a curly marker arrow into the current jar, and your Jelly hopping on it
@@ -287,6 +338,36 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
           `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`),
   );
   return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet">${parts.join('')}</svg>`, height: H, focusY: cy, current };
+}
+
+/**
+ * Rainbow Ribbon's band at the top of the map (3.33+): a deep violet sky with big rainbow arcs and twinkles, and its
+ * banner. Drawn first, so the road and its jars sit on it.
+ */
+function rainbowBand(): string {
+  const w = RAINBOW_WORLD;
+  const base = baseOf(w);
+  const t = RAINBOW_THEME;
+  let out = `<g class="jrband"><rect x="0" y="${base - BAND}" width="${W}" height="${BAND + 2}" fill="url(#jg${w})"/>`;
+  // big soft arcs across the band, one per color
+  for (const [cy, r, op] of [[base - 140, 300, 0.22], [base - 620, 260, 0.16]] as const) {
+    out += RAINBOW_COLORS.map((c, i) => `<path class="jrarc" d="M${W / 2 - (r - i * 14)},${cy} a${r - i * 14},${r - i * 14} 0 0 1 ${2 * (r - i * 14)},0" fill="none" stroke="${c}" stroke-width="12" opacity="${op}"/>`).join('');
+  }
+  return out + motif(w, t.accent) + '</g>';
+}
+
+/** Rainbow Ribbon's banner, drawn over its road like every world's. */
+function rainbowBanner(p: JourneyProgress): string {
+  const w = RAINBOW_WORLD;
+  const t = RAINBOW_THEME;
+  const base = baseOf(w);
+  let out = '';
+  const by = base - 52;
+  out +=
+    `<g transform="rotate(1.5 ${W / 2} ${by})"><rect x="54" y="${by - 26}" width="${W - 108}" height="52" rx="14" fill="${INK}" stroke="url(#jrbw)" stroke-width="5" filter="url(#jmk)"/>` +
+    `<text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">SECRET WORLD · ${t.name.toUpperCase()}</text>` +
+    `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${C.text}">${WORLD_IDEAS[w]} · ${rainbowStars(p)}/${RAINBOW.length * 3} ★</text></g>`;
+  return out;
 }
 
 /** Where a stage's jar sits down the map (map units). */

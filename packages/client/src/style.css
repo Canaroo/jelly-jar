@@ -3315,3 +3315,34 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #champ, #champ *, .btn.next.champ, #journey .jtrophy .jt-svg { animation: none !important; }
 }
+
+/* ---------------------------------------------------------------- Rainbow Ribbon (3.33+), the secret world */
+#journey .jflag.rainbow { background: linear-gradient(90deg, var(--rb1), var(--rb2), var(--rb3), var(--rb4), var(--rb5), var(--rb6)); }
+#journey .jbadge.rainbow { background: linear-gradient(135deg, var(--rb1), var(--rb3), var(--rb5)) !important; }
+#journey .jtot.jtrophy.rainbow { border-color: var(--rb6); }
+#stagecard.rainbow { border-color: var(--rb6); box-shadow: 0 8px 0 color-mix(in srgb, var(--black) 25%, transparent), 0 0 34px color-mix(in srgb, var(--rb1) 50%, transparent); }
+#stagecard.rainbow .lv { background: linear-gradient(90deg, var(--rb1), var(--rb3), var(--rb5)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#specialcard.rainbow .sp-card { border-color: var(--rb6); box-shadow: 0 0 0 4px var(--night-8), 0 12px 40px color-mix(in srgb, var(--rb1) 50%, transparent); }
+#specialcard.rainbow .sp-rib { background: linear-gradient(90deg, var(--rb1), var(--rb2), var(--rb3), var(--rb4), var(--rb5), var(--rb6)); }
+#specialcard.rainbow .sp-burst { background: repeating-conic-gradient(var(--rb1) 0 10deg, var(--rb3) 10deg 20deg, var(--rb5) 20deg 30deg); opacity: 0.55; }
+#champ.ch-rainbow { background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--rb6) 70%, var(--night-3)), color-mix(in srgb, var(--rb6) 30%, var(--night-3)) 55%, var(--night-3)); }
+#champ.ch-rainbow .ch-kicker { color: var(--rb3); border-color: var(--rb3); }
+#champ.ch-rainbow .ch-title { color: var(--white); text-shadow: 3px 3px 0 var(--rb1), 6px 6px 0 var(--rb5); }
+#champ .ch-secret { color: var(--rb3); font-weight: 700; }
+/* the Prismatic Legend badge shimmers through the colors */
+.prism { animation: prism 4s linear infinite; }
+@keyframes prism { to { filter: hue-rotate(360deg); } }
+/* the reveal: the secret band fades up and its arcs draw in, once */
+#journey .jmap.reveal .jrband { animation: jr-in 1.6s ease-out both; }
+#journey .jmap.reveal .jrarc { stroke-dasharray: 1400; animation: jr-arc 2.4s ease-out both; }
+#journey .jmap.reveal .jrbroad { animation: jr-in 2s 0.6s ease-out both; }
+@keyframes jr-in { from { opacity: 0; } }
+@keyframes jr-arc { from { stroke-dashoffset: 1400; } }
+.jreveal { position: absolute; left: 50%; top: 22%; z-index: 30; transform: translateX(-50%); padding: 14px 22px; border-radius: var(--r-18); border: 4px solid var(--ink);
+  background: linear-gradient(90deg, var(--rb1), var(--rb2), var(--rb3), var(--rb4), var(--rb5), var(--rb6)); color: var(--white); text-align: center; pointer-events: none;
+  font: 400 26px 'Permanent Marker', cursive; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); animation: jr-pop 3.6s ease-in-out both; white-space: nowrap; }
+.jreveal small { display: block; font: 700 15px Fredoka; text-shadow: none; color: var(--ink); }
+@keyframes jr-pop { 0% { opacity: 0; transform: translateX(-50%) scale(0.6); } 12% { opacity: 1; transform: translateX(-50%) scale(1.06); } 20%, 85% { transform: translateX(-50%) scale(1); opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .prism, #journey .jmap.reveal *, .jreveal { animation: none !important; }
+}

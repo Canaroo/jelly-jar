@@ -4,7 +4,8 @@ import type { DropColors } from './randomizer';
 import { Rng } from './rng';
 import { TOON_KINDS, TOON_MIN_LEVEL } from './toon';
 import type { Color, SpeedSetting, ToonKind } from './types';
-import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED } from './journeyTuning';
+import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, RAINBOW_TUNING } from './journeyTuning';
+import type { Cell } from './types';
 
 /**
  * Journey (2.0+): 10 worlds × 5 stages (3 before 3.24), one world per theme. Every stage is the same for every
@@ -30,7 +31,15 @@ const OLD_STAGES = JOURNEY_WORLDS * OLD_PER_WORLD;
 /** What each slot of a world is: one of the world's old stages, or a new one between two of them. */
 const SLOTS: readonly ({ old: number } | { after: number; n: number })[] = [{ old: 0 }, { after: 0, n: 0 }, { old: 1 }, { after: 1, n: 1 }, { old: 2 }];
 
-export type TwistKind = 'rushStart' | 'towers' | 'solid' | 'tall' | 'checker' | 'faster' | 'heart' | 'solidFast' | 'tallFast' | 'finale';
+export type TwistKind =
+  | 'rushStart' | 'towers' | 'solid' | 'tall' | 'checker' | 'faster' | 'heart' | 'solidFast' | 'tallFast' | 'finale'
+  // Rainbow Ribbon (3.33+)
+  | 'stripes' | 'peakParade' | 'dropBudget' | 'chameleon' | 'relay';
+
+/** Chameleon Jellies shift every this many Drops. */
+export const CHAMELEON_EVERY = 8;
+/** Jars in a Ribbon Relay. */
+export const RELAY_JARS = 3;
 
 export interface Twist {
   kind: TwistKind;
@@ -51,6 +60,11 @@ export const TWISTS: Record<TwistKind, Twist> = {
   solidFast: { kind: 'solidFast', name: 'Solid and speedy', text: 'One-flavor Drops, falling a little faster.' },
   tallFast: { kind: 'tallFast', name: 'Midnight tower', text: 'A tall stack of Jellies, falling a little faster.' },
   finale: { kind: 'finale', name: 'Grand finale', text: 'A tall stack, a full Sugar Rush, and the Journey\u2019s fastest Drops.' },
+  stripes: { kind: 'stripes', name: 'Rainbow Stripes', text: 'The Jellies lie in rainbow stripes: no two of a flavor side by side.' },
+  peakParade: { kind: 'peakParade', name: 'Peak Parade', text: 'Two tall peaks, and every Drop is one flavor.' },
+  dropBudget: { kind: 'dropBudget', name: 'Drop Budget', text: 'Clear the jar within par Drops, or the stage ends.' },
+  chameleon: { kind: 'chameleon', name: 'Chameleon Jellies', text: `Every ${CHAMELEON_EVERY} Drops, each Jelly turns the next flavor: red to blue to yellow.` },
+  relay: { kind: 'relay', name: 'Ribbon Relay', text: 'Three jars, back to back, each with a full Sugar Rush. Clear all three.' },
 };
 
 /** The twist of each world's special stage, world by world. */
@@ -83,8 +97,10 @@ export function journeyPace(old: number, fast: boolean): { rows: number; hover: 
 }
 
 export interface JourneyStage {
-  /** 0–49, in play order. */
+  /** 0–49, in play order (Rainbow Ribbon's stages are 50–54, after them). */
   index: number;
+  /** A Rainbow Ribbon stage (the secret world after the Journey; see RAINBOW). */
+  rainbow?: boolean;
   /**
    * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
    * three-a-world Journey (the same keys as before 3.24), "w-4" and "w-5" the two added in 3.24.
@@ -92,7 +108,7 @@ export interface JourneyStage {
   id: string;
   /** "1-1" … "10-5": what players see, in play order. */
   label: string;
-  /** 0–9, also the theme. */
+  /** 0–9, also the theme (10: Rainbow Ribbon). */
   world: number;
   /** 0–4 in the world; 4 is the special stage. */
   stage: number;
@@ -116,6 +132,7 @@ export interface JourneyStage {
 }
 
 const isFast = (t: Twist | null) => !!t && ['faster', 'solidFast', 'tallFast', 'finale'].includes(t.kind);
+const isSolid = (k: TwistKind | undefined) => k === 'solid' || k === 'solidFast' || k === 'peakParade';
 
 /** The Toon Blobs a stage deals: all six, in turn, starting at its own place (the first three as before 3.24). */
 function toonsFor(level: number, base: number): ToonKind[] | null {
@@ -178,14 +195,68 @@ export function journeyStage(index: number): JourneyStage {
 
 export const JOURNEY: readonly JourneyStage[] = Array.from({ length: JOURNEY_STAGES }, (_, i) => journeyStage(i));
 
-/** The stage for a stable key like "4-3" (null if there's none). */
+/*
+ * Rainbow Ribbon (3.33+): the secret world after the Journey. It appears once 10-5 is cleared (Journey Champion), and
+ * Journey stars open its stages one by one: R-1 at once, R-5 only with all 150. Five twists, all at Fast speed and a
+ * notch quicker than 10-5. Its stars and scores are its own: they don't count toward the Journey's 150, the world
+ * gates or the Champion titles. Keys and labels are both "R-1".."R-5".
+ */
+export const RAINBOW_WORLD = JOURNEY_WORLDS;
+const RAINBOW_TWISTS: readonly TwistKind[] = ['stripes', 'peakParade', 'dropBudget', 'chameleon', 'relay'];
+export const RAINBOW_STAGES = RAINBOW_TWISTS.length;
+/** Journey stars needed to open each Rainbow stage (each also needs the one before it cleared). */
+export const RAINBOW_GATES: readonly number[] = [0, 110, 125, 140, 150];
+/** The Journey level whose timings it uses (10-5's) and its own starting pace (10-5 is 5.6 rows/s, hover 24). */
+const RAINBOW_LEVEL = OLD_STAGES - 1;
+const RAINBOW_PACE = { rows: 5.9, hover: 22 };
+
+export function rainbowStage(n: number): JourneyStage {
+  const k = Math.max(0, Math.min(RAINBOW_STAGES - 1, Math.floor(n)));
+  const tune = RAINBOW_TUNING[k];
+  return {
+    index: JOURNEY_STAGES + k,
+    rainbow: true,
+    id: `R-${k + 1}`,
+    label: `R-${k + 1}`,
+    world: RAINBOW_WORLD,
+    stage: k,
+    added: false,
+    level: RAINBOW_LEVEL,
+    speed: 'hi',
+    seed: tune.seed,
+    twist: TWISTS[RAINBOW_TWISTS[k]],
+    toon: toonsFor(RAINBOW_LEVEL, JOURNEY_STAGES + k),
+    par: tune.par,
+    targets: [tune.two, tune.three],
+    pace: RAINBOW_PACE,
+  };
+}
+
+export const RAINBOW: readonly JourneyStage[] = Array.from({ length: RAINBOW_STAGES }, (_, k) => rainbowStage(k));
+
+/** Every stage there is, by index: the Journey's 50, then Rainbow Ribbon's 5. */
+export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW];
+
+/** Rainbow Ribbon is there to see: the Journey's last stage has been cleared. */
+export function rainbowRevealed(cleared: (id: string) => boolean): boolean {
+  return cleared(JOURNEY[JOURNEY.length - 1].id);
+}
+
+/** Rainbow stage k (0–4) can be played: the world is revealed, the star gate is met, and the stage before it is cleared. */
+export function rainbowOpen(k: number, journeyStars: number, cleared: (id: string) => boolean): boolean {
+  if (!rainbowRevealed(cleared)) return false;
+  if (k > 0 && !cleared(RAINBOW[k - 1].id)) return false;
+  return journeyStars >= RAINBOW_GATES[k];
+}
+
+/** The stage for a stable key like "4-3" or "R-2" (null if there's none). */
 export function journeyById(id: string): JourneyStage | null {
-  return JOURNEY.find((s) => s.id === id) ?? null;
+  return ALL_STAGES.find((s) => s.id === id) ?? null;
 }
 
 /** The stage players know as a label like "4-5" (null if there's none). */
 export function journeyByLabel(label: string): JourneyStage | null {
-  return JOURNEY.find((s) => s.label === label) ?? null;
+  return ALL_STAGES.find((s) => s.label === label) ?? null;
 }
 
 /** What players call the stage with key `id` ("4-3" → "4-5"); the key itself if there's no such stage. */
@@ -212,6 +283,16 @@ function shapeFor(s: JourneyStage): LevelShape {
     case 'finale':
       // stacked higher, but never more than 56 Jellies: a full 84 up to row 14 leaves no room to play
       return { top: 13, count: Math.min(56, jellyCount(s.level)) };
+    case 'stripes':
+      // diagonal stripes of the three flavors: never two of a flavor side by side, or one on another
+      return { top: 11, count: 60, color: (x, y) => ((x + y) % 3) as Color };
+    case 'peakParade':
+      return { top: 12, mask: (x) => x === 1 || x === 2 || x === 5 || x === 6 };
+    case 'dropBudget':
+    case 'chameleon':
+      return { top: 11, count: 52 };
+    case 'relay':
+      return { top: 9, count: 30 };
     case 'checker':
       return { mask: (x, y) => (x + y) % 2 === 0, top: Math.min(13, top + 2) };
     case 'heart': {
@@ -236,6 +317,11 @@ function solidDrops(seed: number): DropColors[] {
   return out;
 }
 
+/** A Ribbon Relay's second and third jars: the same shape, each from its own seed. */
+function relayJars(s: JourneyStage, shape: LevelShape): (Cell | null)[][] {
+  return Array.from({ length: RELAY_JARS - 1 }, (_, j) => generateLevel(s.level, s.seed + 7919 * (j + 1), shape).cells.slice());
+}
+
 /** Everything to start a stage. */
 export function journeyOptions(s: JourneyStage): GameOptions {
   const k = s.twist?.kind;
@@ -246,13 +332,16 @@ export function journeyOptions(s: JourneyStage): GameOptions {
     speed: s.speed,
     seed: s.seed,
     rush: true,
-    rushMeter: k === 'rushStart' || k === 'finale' ? 1 : 0,
+    rushMeter: k === 'rushStart' || k === 'finale' || k === 'relay' ? 1 : 0,
     toon: s.toon,
     finale: true,
     mercy: true,
     par: s.par,
     pace: s.pace,
     ...(shaped ? { board: generateLevel(s.level, s.seed, shape) } : {}),
-    ...(k === 'solid' || k === 'solidFast' ? { scripted: solidDrops(s.seed) } : {}),
+    ...(isSolid(k) ? { scripted: solidDrops(s.seed) } : {}),
+    ...(k === 'dropBudget' && s.par ? { dropLimit: s.par } : {}),
+    ...(k === 'chameleon' ? { chameleon: CHAMELEON_EVERY } : {}),
+    ...(k === 'relay' ? { relay: relayJars(s, shape), relayRush: true } : {}),
   };
 }

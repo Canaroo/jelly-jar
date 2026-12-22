@@ -44,6 +44,8 @@ export interface LevelShape {
   top?: number;
   /** Only cells where this is true may hold a Jelly (Journey's special layouts). */
   mask?: (x: number, y: number) => boolean;
+  /** Each Jelly's flavor by where it sits, in place of the balanced mix (Rainbow Ribbon's stripes). */
+  color?: (x: number, y: number) => Color;
 }
 
 export function generateLevel(level: number, seed: number, shape: LevelShape = {}): Board {
@@ -66,6 +68,13 @@ export function generateLevel(level: number, seed: number, shape: LevelShape = {
       const x = rng.int(W);
       const y = rng.int(top + 1);
       if (!board.isFree(x, y) || !mask(x, y)) continue;
+      if (shape.color) {
+        const c = shape.color(x, y);
+        if (makesThree(board, x, y, c)) continue;
+        board.set(x, y, { kind: 'jelly', color: c, link: null });
+        placed++;
+        continue;
+      }
       const pref = placed % 3;
       for (let k = 0; k < 3; k++) {
         const c = ((pref + k) % 3) as Color;

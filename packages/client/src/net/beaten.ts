@@ -1,4 +1,4 @@
-import { JOURNEY, type SpeedSetting } from '@jelly/core';
+import { ALL_STAGES, type SpeedSetting } from '@jelly/core';
 import { SEASON } from '../ui/profile';
 import { leaderboardOn, onStageBoard, onWorldBoard, runPostsSince, stageBoard, stagePostsSince, topScores, weekOf, type Period } from './leaderboard';
 import { applyDiff, diffBoard, type BeatenAlert, type Store } from './beatenDiff';
@@ -159,7 +159,7 @@ export function checkBeaten(force = false): Promise<boolean> {
     const s0 = load();
     if (!force && Date.now() - s0.checked < CHECK_EVERY_MS) return unseen().length > 0;
     const mineHere = bests();
-    const played = Object.keys(mineHere).filter((k) => mineHere[k] > 0 && JOURNEY.some((st) => st.id === k));
+    const played = Object.keys(mineHere).filter((k) => mineHere[k] > 0 && ALL_STAGES.some((st) => st.id === k));
     try {
       let stages: string[];
       let newest = s0.since ?? 0;
@@ -215,7 +215,7 @@ export function stageRank(stage: string): number | null {
 export function beatenAlerts(): BeatenAlert[] {
   // a stage that's no longer in the table (renumbered by an update) is dropped, not shown
   return Object.values(load().alerts)
-    .filter((a) => JOURNEY.some((st) => st.id === a.stage))
+    .filter((a) => ALL_STAGES.some((st) => st.id === a.stage))
     .sort((a, b) => b.at - a.at);
 }
 

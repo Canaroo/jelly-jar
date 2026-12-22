@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, JOURNEY, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -25,12 +25,12 @@ import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
-import { hideJourney, journeyShown, showJourney, stageAfter } from './ui/journey';
-import { checkChampion, closeChampion, showChampion, type ChampKind } from './ui/champion';
+import { hideJourney, playReveal, journeyShown, showJourney, stageAfter } from './ui/journey';
+import { championKind, checkChampion, closeChampion, isRainbowKind, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
-import { hexNum, stageInfo } from './ui/stages';
+import { RAINBOW_THEME, THEMES, hexNum, stageInfo } from './ui/stages';
 import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showPracticePause, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
@@ -301,6 +301,8 @@ function applySettings(s: Settings): void {
   const buttonsOn = eff().buttons;
   // "Buttons under the jar": the dock (not with the controller strip, which has its own Drop button)
   jar.setDockRoom(eff().dock && !buttonsOn ? DOCK_H : 0);
+  // the Rainbow Legend's prize (3.33+): a jar whose rim shifts through the rainbow
+  jar.rainbowRim = s.rainbowJar && isRainbowKind(championKind());
   if (document.body.classList.contains('buttons') !== buttonsOn) {
     document.body.classList.toggle('buttons', buttonsOn);
     relayout(true);
@@ -378,6 +380,15 @@ function applyTheme(level: number, animate = true): boolean {
   return showTheme(info.themeIndex, animate);
 }
 applyTheme(settings.level, false);
+
+/** A Journey world's look (world n wears theme n; 10 is Rainbow Ribbon, which isn't one of Endless's ten). */
+function applyWorld(world: number): boolean {
+  if (world < THEMES.length) return applyTheme(world);
+  jar.setAccent(hexNum(RAINBOW_THEME.accent), hexNum(RAINBOW_THEME.bottom), { n: 'R', name: RAINBOW_THEME.name });
+  audio.setKey(RAINBOW_THEME.key);
+  audio.setStage(THEMES.length - 1, 2); // Sprinkle Galaxy's tune, a lap up
+  return showTheme(world, true);
+}
 
 /** Replace the current round with a hand-built board from the tuning panel. */
 /** A dev test stage is on screen (not a real run). */
@@ -649,6 +660,7 @@ function startLevel(level: number, saved: Game | null = null): void {
 
 /** The shared start of a solo level or Journey stage, once the game, theme and stage card are set up. */
 function beginRound(changed: boolean, toon: boolean): void {
+  jar.rainbowRim = settings.rainbowJar && isRainbowKind(championKind()); // a title earned since the last round
   if (changed) {
     audio.stageIn();
     jar.jiggle(0.08);
@@ -961,6 +973,11 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
         audio.yank();
         haptic('lock');
       },
+      onReveal: () => {
+        audio.toonEarned();
+        setTimeout(() => audio.shootingStar(), 500);
+        haptic('chain');
+      },
       onMusic: () => {
         const on = !mapMusicOn();
         try {
@@ -978,14 +995,14 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
         audio.ui();
       },
     },
-    opts,
+    { ...opts, holdReveal: !!due },
   );
-  if (due) openChampion(due); // the result card was left before the party could start
+  if (due) openChampion(due, playReveal); // the result card was left before the party could start (Rainbow Ribbon's reveal waits for it)
 }
 
 /** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
 function startStage(index: number): void {
-  const st = JOURNEY[index];
+  const st = ALL_STAGES[index];
   closeChampion();
   audio.unlock();
   hideAway();
@@ -998,7 +1015,7 @@ function startStage(index: number): void {
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   if (isDecember()) putOnSantaHats(game);
   hideOverlay();
-  const changed = applyTheme(st.world); // world n wears theme n
+  const changed = applyWorld(st.world); // world n wears theme n
   const g = game;
   const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 + SPECIAL_HOLD : 0));
   introUntil = time + hold;
@@ -1008,14 +1025,14 @@ function startStage(index: number): void {
     showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), g.par));
   } else showJourneyCard(st, game.jellies, hold, game.par);
   beginRound(changed, !!st.toon);
-  if (index >= 3) practiceNudge(); // stage 1-4 on
+  if (index >= 3 && !st.rainbow) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
   shown.score = -1;
   updateHud(false);
 }
 
 /** A stage is over: stars, best and its world top 50, then the result card. */
 function stageOver(g: Game, won: boolean, quit = false): void {
-  const st = JOURNEY[journeyIdx!];
+  const st = ALL_STAGES[journeyIdx!];
   const stars = starsFor(st, won, g.score);
   let oldStars = 0;
   let newBest = false;
@@ -1032,7 +1049,7 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
   askToKeepData(); // 3.30+: once, on the first result card
   showStageResult(
-    { id: st.id, won, quit, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
+    { id: st.id, won, quit, outOfDrops: !won && g.outOfDrops, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
     {
       onChamp: () => openChampion(champ),
       onNext: () => (after ? startStage(after.index) : openJourney()),
@@ -1055,9 +1072,10 @@ function stageOver(g: Game, won: boolean, quit = false): void {
 }
 
 /** The Journey Champion party (3.24+): fireworks, the podium and the badge, over whatever is on screen. */
-function openChampion(kind?: ChampKind | null): void {
+function openChampion(kind?: ChampKind | null, onClose?: () => void): void {
   showChampion(
     {
+      onClose,
       onBoom: (big) => {
         audio.firework(big);
         if (big) haptic('lock');
@@ -1251,7 +1269,7 @@ function togglePause(): void {
     hideTip();
     if (journeyIdx !== null) {
       const i = journeyIdx;
-      showStagePause(settings, JOURNEY[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
+      showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
     } else showPause(settings, resume, quitLevel, applySettings, saveAndExit, curPoints());
   }
 }
@@ -1429,6 +1447,8 @@ function parTick(): void {
   // "9 Drops to par +180"; then "Par reached: no bonus", "3 over par: no bonus"
   parLeft.textContent = left !== 0 ? Math.abs(left).toLocaleString('en-US') : '';
   parWords = left > 0 ? [left === 1 ? 'Drop to par' : 'Drops to par', 'to par'] : left === 0 ? ['Par reached:', 'Par reached'] : ['over par:', 'over par'];
+  // Rainbow Ribbon's Drop Budget: par is the limit, so the meter counts the Drops left
+  if (g.dropLimit && left > 0) parWords = [left === 1 ? 'Drop left' : 'Drops left', 'left'];
   parPts.textContent = left > 0 ? `+${bonus.toLocaleString('en-US')}` : 'no bonus';
   parEl.classList.toggle('nob', left <= 0);
   fitPar();
@@ -1496,7 +1516,7 @@ const starFill = starEl.querySelector('i')!;
 let starGot = 0;
 function starSetup(): void {
   starGot = 0;
-  const st = journeyIdx !== null ? JOURNEY[journeyIdx] : null;
+  const st = journeyIdx !== null ? ALL_STAGES[journeyIdx] : null;
   starEl.classList.toggle('hidden', !st);
   if (!st) return;
   const top = st.targets[1] * 1.08;
@@ -1507,7 +1527,7 @@ function starSetup(): void {
 }
 function starBar(v: number): void {
   if (journeyIdx === null || mode !== 'solo') return;
-  const st = JOURNEY[journeyIdx];
+  const st = ALL_STAGES[journeyIdx];
   starFill.style.width = `${Math.min(100, (v / (st.targets[1] * 1.08)) * 100)}%`;
   const got = v >= st.targets[1] ? 2 : v >= st.targets[0] ? 1 : 0;
   while (starGot < got) {
@@ -1526,7 +1546,7 @@ let bestMark = 0;
 let bestFired = true;
 function bestSetup(): void {
   if (journeyIdx !== null) {
-    bestMark = loadJourney()[JOURNEY[journeyIdx].id]?.score ?? 0;
+    bestMark = loadJourney()[ALL_STAGES[journeyIdx].id]?.score ?? 0;
     bestFired = bestMark <= 0;
     return;
   }
@@ -1577,7 +1597,7 @@ function bump(el: HTMLElement): void {
 
 function updateHud(animate = true): void {
   if (!game) return;
-  hud.level.textContent = practice ? '' : journeyIdx !== null ? JOURNEY[journeyIdx].label : String(game.level + 1);
+  hud.level.textContent = practice ? '' : journeyIdx !== null ? ALL_STAGES[journeyIdx].label : String(game.level + 1);
   // solo: the whole run's score. It rolls up as each pop's points fly in (rollScore, every frame); a new
   // level or run (animate false) snaps straight to it
   if (!animate || mode !== 'solo') setScoreShown(runTotal());
@@ -1721,6 +1741,17 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'speedUp':
         audio.speedUp();
+        break;
+      case 'chameleon':
+        // Rainbow Ribbon: the Jellies shift flavor
+        [0, 1, 2].forEach((i) => setTimeout(() => audio.plip(2 + i * 2, 7), i * 60));
+        haptic('clear');
+        break;
+      case 'relayJar':
+        audio.stageIn();
+        audio.rushReady();
+        haptic('chain');
+        updateHud(false);
         break;
       case 'toonEarned':
         audio.toonEarned();

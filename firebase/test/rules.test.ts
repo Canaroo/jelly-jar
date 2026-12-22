@@ -218,6 +218,11 @@ describe('Journey stage boards (2.0+)', () => {
     await assertSucceeds(postBest('alice', { stage: '6-3', score: 180000 })); // 6-3 is fast
     // 3.24: the two stages added to each world, by their keys "w-4" and "w-5"
     await assertSucceeds(postBest('bob', { stage: '10-5', score: 180000 }));
+    // 3.33: Rainbow Ribbon's stages, fast; R-5 is three jars
+    await assertSucceeds(postBest('erin', { stage: 'R-1', score: 180000 }));
+    await assertFails(postBest('frank', { stage: 'R-2', score: 180001 }));
+    await assertSucceeds(postBest('gina', { stage: 'R-5', score: 540000 }));
+    await assertFails(postBest('hank', { stage: 'R-6', score: 100 }));
     await assertFails(postBest('carol', { stage: '6-4', score: 120001 })); // added to World 6: medium, not fast
     await assertFails(postBest('dave', { stage: '2-5', score: 60001 })); // slow
   });

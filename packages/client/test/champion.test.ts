@@ -7,7 +7,8 @@ const store = new Map<string, string>();
   removeItem: (k: string) => void store.delete(k),
 };
 
-const { JOURNEY } = await import('@jelly/core');
+const { JOURNEY, RAINBOW } = await import('@jelly/core');
+const { journeyStars, rainbowStars } = await import('../src/ui/profile');
 const { checkChampion, championKind, journeyFinished, journeyPerfect, loadChampion, pendingChampion } = await import('../src/ui/championStore');
 
 const progress = (upTo: number, stars: (i: number) => number = () => 1) =>
@@ -48,5 +49,29 @@ describe('Journey Champion', () => {
 
   it('goes straight to gold when the first finish is already perfect', () => {
     expect(checkChampion(progress(JOURNEY.length, () => 3))).toBe('gold');
+  });
+});
+
+describe('Rainbow Ribbon titles (3.33+)', () => {
+  beforeEach(() => store.clear());
+  const perfect = () => progress(JOURNEY.length, () => 3);
+  const withRainbow = (n: number, stars: number) => ({ ...perfect(), ...Object.fromEntries(RAINBOW.slice(0, n).map((s) => [s.id, { score: 500, stars }])) });
+
+  it('keeps Rainbow stars out of the Journey count', () => {
+    const p = withRainbow(5, 3);
+    expect(journeyStars(p)).toBe(JOURNEY.length * 3);
+    expect(rainbowStars(p)).toBe(15);
+  });
+
+  it('earns Rainbow Legend for clearing R-5, then Prismatic for all 15 stars', () => {
+    expect(checkChampion(perfect(), 1)).toBe('gold');
+    expect(checkChampion(withRainbow(4, 3), 2)).toBe('gold'); // still pending from before
+    store.set('jellyjar.champion', JSON.stringify({ ...loadChampion(), pending: undefined }));
+    expect(checkChampion(withRainbow(4, 3), 2)).toBeNull();
+    expect(checkChampion(withRainbow(5, 2), 3)).toBe('legend');
+    expect(championKind()).toBe('legend');
+    expect(loadChampion()).toMatchObject({ legendAt: 3 });
+    expect(checkChampion(withRainbow(5, 3), 4)).toBe('prism');
+    expect(championKind()).toBe('prism');
   });
 });

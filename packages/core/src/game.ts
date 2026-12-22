@@ -1,6 +1,8 @@
 import { Board } from './board';
 import {
   CLEAR_FRAMES,
+  CHAMELEON_FRAMES,
+  RELAY_FRAMES,
   FINALE_FRAMES,
   DANGER_ROW,
   FALL_FRAMES,
@@ -137,8 +139,13 @@ export type GameEvent =
       /** 3.5+: this level's Rush ×2 extra, Sugar Crash total, its pops, Rushes ended, and a full meter left unused. */
       rushExtra: number; crashBonus: number; crashPops: number; crashes: number; rushLeft: boolean;
     }
+  /** Rainbow Ribbon's Chameleon Jellies: every Jelly just moved to the next flavor (`cells`, where they are). */
+  | { type: 'chameleon'; cells: Pos[] }
+  /** Rainbow Ribbon's Relay: a jar was cleared and jar `jar` (1-based) of `of` dropped in. */
+  | { type: 'relayJar'; jar: number; of: number }
   | { type: 'won' }
-  | { type: 'lost' };
+  /** `outOfDrops`: a Drop Budget stage ran out of Drops (the jar didn't overflow). */
+  | { type: 'lost'; outOfDrops?: boolean };
 
 export interface PoppedCell {
   x: number;
@@ -188,6 +195,17 @@ export interface GameOptions {
    * setting's base × the level's factor. The speed setting still sets the score multiplier and the top speed.
    */
   pace?: { rows: number; hover: number };
+  /** Rainbow Ribbon's Drop Budget: the stage is lost once this many Drops have set with Jellies left (0/omitted: no limit). */
+  dropLimit?: number;
+  /** Rainbow Ribbon's Chameleon Jellies: every this many Drops, each Jelly moves to the next flavor (0/omitted: never). */
+  chameleon?: number;
+  /**
+   * Rainbow Ribbon's Relay: the jars that follow this one, as board cells. Clearing a jar drops the next one straight
+   * in (the jar is emptied first); the stage is won when the last is cleared. Par and score run over all of them.
+   */
+  relay?: (Cell | null)[][];
+  /** Relay: each new jar starts with a full Sugar Rush meter. */
+  relayRush?: boolean;
 }
 
 /** Bumped when the saved shape changes; an older save is dropped instead of loaded wrongly. */
@@ -251,7 +269,8 @@ export class Game {
   frame = 0;
   score = 0;
   jellies: number;
-  readonly startJellies: number;
+  /** Jellies the jar started with (a Relay's current jar, once one has dropped in). */
+  startJellies: number;
   piecesLocked = 0;
   speedStep = 0;
   /** Lines (by color) cleared so far in the current Drop cycle. */
@@ -298,6 +317,18 @@ export class Game {
   tickDrop = false;
   /** Bumped on any visual change, so renderers can skip redundant redraws. */
   version = 0;
+  /** Drop Budget: Drops allowed (0 = no limit). */
+  dropLimit = 0;
+  /** Drop Budget: the stage was lost by running out of Drops. */
+  outOfDrops = false;
+  /** Chameleon Jellies: shift every this many Drops (0 = never), and the Drop count of the last shift. */
+  chameleonEvery = 0;
+  private chameleonAt = 0;
+  /** Relay: the jars still to come (cells), how many there are in all, and which one (1-based) is in play. */
+  relayJars: (Cell | null)[][] = [];
+  relayOf = 1;
+  relayJar = 1;
+  relayRush = false;
 
   private queue: DropQueue;
   private garbageRng: Rng;
@@ -377,6 +408,21 @@ export class Game {
     if (kinds.length > 1 && kinds[kinds.length - 1] === kinds[0]) kinds.pop();
     this.toonKinds = kinds;
     this.toonRng = new Rng(mixSeed(opts.seed, 3000 + opts.level));
+    this.dropLimit = Math.max(0, Math.round(opts.dropLimit ?? 0));
+    this.chameleonEvery = Math.max(0, Math.round(opts.chameleon ?? 0));
+    this.relayJars = (opts.relay ?? []).map((cells) => cells.map((c) => (c ? { ...c } : null)));
+    this.relayOf = 1 + this.relayJars.length;
+    this.relayRush = this.rushEnabled && !!opts.relayRush;
+  }
+
+  /** Drop Budget: Drops still allowed (null when there's no limit). */
+  get dropsLeft(): number | null {
+    return this.dropLimit ? Math.max(0, this.dropLimit - this.drops) : null;
+  }
+
+  /** Chameleon Jellies: Drops to set before the next shift (null when the stage has none). */
+  get chameleonIn(): number | null {
+    return this.chameleonEvery ? this.chameleonEvery - (this.drops % this.chameleonEvery) : null;
   }
 
   /** The n-th Toon Blob this level earns (0-based; the dealt list repeats), or undefined if it deals none. */
@@ -817,7 +863,7 @@ export class Game {
       this.fillRush(m.lines.length * RUSH_PER_LINE + jellies * RUSH_PER_JELLY + (this.chain - 1) * RUSH_PER_CHAIN);
       this.clearingCells = m.cells;
       this.phase = 'clearing';
-      this.finaleNow = this.finale && jellies >= this.jellies;
+      this.finaleNow = this.finale && jellies >= this.jellies && this.relayJars.length === 0;
       this.timer = this.clearTotal = this.finaleNow ? FINALE_FRAMES : CLEAR_FRAMES;
       this.version++;
       this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, points: this.score - scoreWas, ...(this.finaleNow ? { finale: true } : {}) });
@@ -909,6 +955,10 @@ export class Game {
     this.emit({ type: 'pop', cells: popped });
     this.jellies -= clearCells(this.board, this.clearingCells);
     this.clearingCells = [];
+    if (this.jellies === 0 && this.relayJars.length > 0) {
+      this.nextRelayJar();
+      return;
+    }
     if (this.jellies === 0) {
       if (this.rushing) {
         // the level is cleared mid-Rush: it ends here, and its pops are paid out before the win
@@ -934,6 +984,55 @@ export class Game {
     this.timer = this.toonBlast ? TOON_AFTER_FRAMES : FALL_FRAMES;
     this.toonHold = !!this.toonBlast;
     this.toonBlast = null;
+  }
+
+  /** Relay: the jar is cleared, so it's emptied and the next one drops in; play goes on at the same speed. */
+  private nextRelayJar(): void {
+    if (this.rushing) {
+      this.rushFrames = 0;
+      this.rushCooldown = RUSH_COOLDOWN_DROPS;
+      this.emit({ type: 'rushEnd' });
+      this.sugarCrash();
+    }
+    const cells = this.relayJars.shift()!;
+    for (let i = 0; i < this.board.cells.length; i++) this.board.cells[i] = cells[i] ? { ...cells[i]! } : null;
+    this.jellies = this.board.countJellies();
+    this.startJellies = this.jellies;
+    this.relayJar++;
+    this.toonDropping = false;
+    this.toonFast = false;
+    this.squishFall = false;
+    this.squishLand = [];
+    this.toonBlast = null;
+    if (this.relayRush) {
+      this.rushMeter = 1;
+      this.rushCooldown = 0;
+      this.emit({ type: 'rushReady' });
+    }
+    this.chain = 0;
+    this.phase = 'settling';
+    this.timer = RELAY_FRAMES;
+    this.version++;
+    this.emit({ type: 'relayJar', jar: this.relayJar, of: this.relayOf });
+  }
+
+  /** Chameleon Jellies: every Jelly moves to the next flavor (red → blue → yellow → red). Toon Blobs and halves stay. */
+  private chameleonShift(): void {
+    const cells: Pos[] = [];
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const c = this.board.get(x, y);
+        if (c?.kind === 'jelly' && !c.toon) {
+          this.board.set(x, y, { ...c, color: ((c.color + 1) % 3) as Color });
+          cells.push({ x, y });
+        }
+      }
+    }
+    this.chameleonAt = this.drops;
+    this.phase = 'settling';
+    this.timer = CHAMELEON_FRAMES;
+    this.version++;
+    this.emit({ type: 'chameleon', cells });
   }
 
   private endCycle(): void {
@@ -973,6 +1072,11 @@ export class Game {
       this.timer = FALL_FRAMES;
       this.version++;
       this.emit({ type: 'garbageIn', cells });
+      return;
+    }
+    // Chameleon Jellies shift once the board is still, before the next Drop (a match it makes pops as a chain step)
+    if (this.chameleonEvery && this.drops > 0 && this.drops % this.chameleonEvery === 0 && this.chameleonAt !== this.drops) {
+      this.chameleonShift();
       return;
     }
     this.spawn();
@@ -1092,6 +1196,13 @@ export class Game {
   }
 
   private spawn(): void {
+    if (this.dropLimit && this.drops >= this.dropLimit) {
+      this.outOfDrops = true;
+      this.phase = 'lost';
+      this.version++;
+      this.emit({ type: 'lost', outOfDrops: true });
+      return;
+    }
     if (this.board.get(SPAWN_X, SPAWN_Y) || this.board.get(SPAWN_X + 1, SPAWN_Y)) {
       if (this.shakeHeld && this.sugarShake()) return;
       this.phase = 'lost';
