@@ -122,6 +122,8 @@ const DOCK_H = 52;
 const DOCK_BTN = 46;
 /** The gap between the top strip and the jar, where the collar is (jar.ts BAR_GAP, in cells). */
 const BAR_GAP_PX = (cell: number) => cell * 0.85;
+/** What the Rush labels on the lip last measured for (state, pops and clock), so they're measured only on a change. */
+let lipRushKey = '';
 /** Space kept between the corner buttons and the screen's sides (edge swipes start there). */
 const EDGE_GAP = 40;
 const placeOverlays = () => {
@@ -182,7 +184,7 @@ const placeOverlays = () => {
     rb.style.top = `${by}px`;
     // the middle of the tray, between the two buttons (the Rush clock and pop count go there), from the lollipop's left
     rb.style.setProperty('--dock-mid', `${(parseFloat(rb.style.left) + size + parseFloat(db.style.left)) / 2 - parseFloat(rb.style.left)}px`);
-    placeTip(ox + jar.x + 10, oy + jar.y + Math.max(20, jar.cell * 0.6), w - 20);
+    placeTip(ox + jar.x + 10, oy + jar.y - 4, w - 20, true);
     jarBox = { x: ox + jar.x, y: oy + jar.y, w, h };
     placePracticeHand();
     return;
@@ -206,8 +208,10 @@ const placeOverlays = () => {
     bl.style.top = `${oy + jar.y}px`;
     bl.style.width = `${jar.jarSize.w}px`;
   }
-  // in-game tips: inside the jar, below the corner buttons, where the stack rarely reaches early on
-  placeTip(ox + jar.x + 10, oy + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
+  // in-game tips: portrait (3.33+), over the top strip, ending just above the jar, never over the play area; landscape,
+  // inside the jar below the corner buttons, where the stack rarely reaches early on
+  if (document.body.classList.contains('topbar')) placeTip(ox + jar.x + 10, oy + jar.y - 4, jar.jarSize.w - 20, true);
+  else placeTip(ox + jar.x + 10, oy + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');
   if (rb) {
@@ -220,6 +224,9 @@ const placeOverlays = () => {
     // 3.32+: the Rush clock and pop count sit on the jar's collar, above the play area, not hanging over the stack
     rb.style.setProperty('--collar-x', `${ox + jar.x + jar.jarSize.w / 2 - left}px`);
     rb.style.setProperty('--collar-y', `${-6 - BAR_GAP_PX(jar.cell) / 2}px`);
+    // 3.33+: the Rush labels start at the lip's left end, just inside the jar's edge
+    rb.style.setProperty('--lip-x', `${ox + jar.x - left}px`);
+    lipRushKey = '';
   }
   cornerSpan = { cols: Math.ceil(Math.max(dropInset, rushInset, 62) / jar.cell), rows: Math.ceil((8 + 56) / jar.cell) };
   jarBox = { x: ox + jar.x, y: oy + jar.y, w: jar.jarSize.w, h: jar.jarSize.h };
@@ -2055,6 +2062,23 @@ function updateRushButton(inIntro: boolean): void {
     rushBtn.classList.remove('final', 'final3');
     if (state === 'recharging') rushTime.textContent = String(g!.rushCooldown);
   }
+  lipRushRoom(state);
+}
+
+/** Tell the jar how much of the lip's left end the Rush labels take (3.33+), so cheers on the lip sit beside them. */
+function lipRushRoom(state: string): void {
+  const onLip = document.body.classList.contains('topbar') && !jar.dock;
+  const key = `${onLip}|${state}|${rushTag.textContent}|${rushTime.textContent}`;
+  if (key === lipRushKey) return;
+  lipRushKey = key;
+  if (!onLip || state === 'hidden' || state === 'filling') {
+    jar.lipLeft = 0;
+    return;
+  }
+  // the label's right end, from the jar's left edge (it sits at --lip-x, which is where the jar starts)
+  const lipX = parseFloat(rushBtn.style.getPropertyValue('--lip-x')) || 0;
+  const el = state === 'recharging' ? rushTime : rushTag;
+  jar.lipLeft = Math.max(0, el.offsetLeft + el.offsetWidth - lipX + 8);
 }
 
 // ------------------------------------------------------------------ skippable cinematics (2.0+)

@@ -230,6 +230,13 @@ export class JarView extends Container {
   private size = { w: 0, h: 0 };
   /** Portrait phones: Next + Jelly trio sit in a strip above the jar so the jar can use the full width. */
   private topBar = false;
+  /** The jar's top lip (3.33+, portrait only): the middle (y, jar px) and height of the strip above the jar where status and words go. */
+  private lip: { y: number; h: number } | null = null;
+  /**
+   * How much of the lip's left end the Sugar Rush labels use (px, from the jar's left edge; set by the page, which
+   * draws them), so words on the lip sit to their right.
+   */
+  lipLeft = 0;
   /** Horizontal stretch of the jar layer (1 = square cells). */
   stretch = 1;
   /** Drop pair visual: centre and angle (grid coords, y up) of the vector from half 0 to half 1. */
@@ -521,6 +528,16 @@ export class JarView extends Container {
     this.sideVersion = -1;
     this.fx.resize(jarW, jarH, c);
     this.fx.xScale = this.stretch;
+    // 3.33+: in portrait, words go on the jar's top lip (between the top strip and the jar), never over the play area
+    if (this.topBar) {
+      const e = this.dieCut().e;
+      const h = BAR_GAP * c - e + 4;
+      this.lip = { y: -(BAR_GAP * c + e) / 2 + 1, h };
+      this.fx.band = { y: this.lip.y, h, x0: 0, x1: viewW };
+    } else {
+      this.lip = null;
+      this.fx.band = null;
+    }
     if (this.topBar) {
       const y0 = -(BAR_H + BAR_GAP) * c;
       const tx = (TOP_NEXT_W + TOP_GAP) * c;
@@ -949,7 +966,7 @@ export class JarView extends Container {
             }
             this.chainSum += e.points;
             this.chainSteps++;
-            if (this.chainSteps >= 2) this.fx.popup(`Chain +${this.chainSum.toLocaleString('en-US')}`, mid, callY + c * 1.25, 0xffffff, c * 0.48, 'chainTotal');
+            if (this.chainSteps >= 2 && !this.fx.band) this.fx.popup(`Chain +${this.chainSum.toLocaleString('en-US')}`, mid, callY + c * 1.25, 0xffffff, c * 0.48, 'chainTotal');
           }
           if (ch >= 3 && !this.versus) {
             // jar party: everyone else hops to the beat, the backdrop pulses
@@ -968,8 +985,13 @@ export class JarView extends Container {
             this.trio.cheer(this.now, ch);
             this.chainGlowLevel = big;
             const color = ch >= 4 ? [0xff2a55, 0xffffff] : ch === 3 ? [0xffbe00, 0xffffff] : [0xffffff, 0x7cf0ff];
-            this.fx.wordPopup(`${ch}× CHAIN${'!'.repeat(Math.min(ch - 1, 3))}`, cx, cy, c * (0.62 + big * 0.1), color, 1.0, 'chainCount', 0.9 + big * 0.25);
-            this.fx.wordPopup(nextChainWord(big), mid, callY, c * (0.85 + big * 0.12), undefined, 1.25, 'cheer', ch >= 3 ? 0.6 + big * 0.15 : 0);
+            if (this.fx.band) {
+              // on the lip (3.33+) it's one line a step: the count and the cheer together, the newest step at once
+              this.fx.wordPopup(`${ch}× ${nextChainWord(big)}`, mid, callY, c, ch >= 3 ? color : undefined, 1.25, 'cheer', ch >= 3 ? 0.6 + big * 0.15 : 0);
+            } else {
+              this.fx.wordPopup(`${ch}× CHAIN${'!'.repeat(Math.min(ch - 1, 3))}`, cx, cy, c * (0.62 + big * 0.1), color, 1.0, 'chainCount', 0.9 + big * 0.25);
+              this.fx.wordPopup(nextChainWord(big), mid, callY, c * (0.85 + big * 0.12), undefined, 1.25, 'cheer', ch >= 3 ? 0.6 + big * 0.15 : 0);
+            }
           } else if (e.lines >= 2) {
             this.fx.wordPopup('Double!', mid, callY, c * 0.85, undefined, 1.1, 'cheer');
           }
@@ -1539,7 +1561,7 @@ export class JarView extends Container {
       return;
     }
     const c = this.cell;
-    const fs = Math.max(12, Math.round(c * 0.36));
+    const fs = this.lipFont(Math.max(12, Math.round(c * 0.36)));
     const text = cham !== null ? (cham === 1 ? 'Shift next!' : `Shift in ${cham}`) : `Jar ${game.relayJar}/${game.relayOf}`;
     const key = `${text}|${fs}`;
     const dots = cham !== null;
@@ -1559,8 +1581,30 @@ export class JarView extends Container {
     const throb = cham === 1 ? 1 + Math.max(0, Math.sin(t * 8)) * 0.07 : 1;
     this.twistPill.scale.set(throb);
     const w = this.twistPill.width / throb;
-    // under the Fast Drop button in the top-right corner, right-aligned
-    this.twistPill.position.set(W * c * this.stretch - w - c * 0.2, c * 1.95);
+    if (this.lip) {
+      // 3.33+: on the lip's right end, out of the play area
+      this.twistPill.position.set(W * c * this.stretch - w, this.lip.y);
+    } else {
+      // under the Fast Drop button in the top-right corner, right-aligned
+      this.twistPill.position.set(W * c * this.stretch - w - c * 0.2, c * 1.95);
+    }
+  }
+
+  /** A pill's type size: as asked, or smaller so the pill (1.5× its type) fits the lip's height. */
+  private lipFont(fs: number): number {
+    return this.lip ? Math.max(10, Math.min(fs, Math.floor(this.lip.h / 1.45))) : fs;
+  }
+
+  /** Keep the lip's words clear of the Rush labels on its left and the pills on its right. */
+  private updateLipRoom(): void {
+    const b = this.fx.band;
+    if (!b) return;
+    const viewW = W * this.cell * this.stretch;
+    let right = viewW;
+    if (this.twistPill.visible) right = Math.min(right, this.twistPill.x - 6);
+    if (this.tickPill.visible) right = Math.min(right, this.tickPill.x - 6);
+    b.x0 = Math.min(this.lipLeft, viewW * 0.55);
+    b.x1 = Math.max(b.x0 + viewW * 0.35, right);
   }
 
   /** Dizzy-Tick's pocket-watch pill: how many Drops are still frozen in time, and a ring with the current one's seconds left. */
@@ -1572,7 +1616,7 @@ export class JarView extends Container {
       return;
     }
     const c = this.cell;
-    const fs = Math.max(12, Math.round(c * 0.38));
+    const fs = this.lipFont(Math.max(12, Math.round(c * 0.38)));
     if (n !== this.tickPillShown || this.tickPillText.style.fontSize !== fs) {
       this.tickPillShown = n;
       this.tickPillText.style.fontSize = fs;
@@ -1606,7 +1650,11 @@ export class JarView extends Container {
     // ticks: a tiny tock every second
     const tock = Math.max(0, 1 - ((t % 1) / 0.12));
     this.tickPill.scale.set(1 + tock * 0.06);
-    this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
+    if (this.lip) {
+      // 3.33+: on the lip's right end (left of the twist pill when a Rainbow stage has one too)
+      const right = this.twistPill.visible ? this.twistPill.x - 6 : W * c * this.stretch;
+      this.tickPill.position.set(right - this.tickPill.width / this.tickPill.scale.x, this.lip.y);
+    } else this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
   }
 
   /** The final bow's spotlight: the jar dims around the last Jelly, with a soft beam from above; it fades out after the pop. */
@@ -2430,8 +2478,9 @@ export class JarView extends Container {
       lane = { x0: this.px(Math.min(...xs)) * this.stretch, x1: this.px(Math.max(...xs) + 1) * this.stretch, y1: this.py(low) + c };
     }
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c, lane);
-    this.renderTickPill(game, t);
     this.renderTwistPill(game, t);
+    this.renderTickPill(game, t);
+    this.updateLipRoom();
 
     if (inIntro && appeared > this.plipped) {
       this.plipped = appeared;

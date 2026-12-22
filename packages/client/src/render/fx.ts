@@ -116,7 +116,22 @@ interface Word {
   hw: number;
   hh: number;
   veil: number;
+  /** On the jar's top lip (3.33+): it holds still there instead of floating up. */
+  band?: boolean;
+  /** A lip word's natural width (px), to refit it when the room on the lip changes (a Rush starts). */
+  w0?: number;
 }
+
+/** One line queued for the lip while another is still being read. */
+interface BandLine {
+  word: string;
+  colors: number[];
+  life: number;
+  slam: number;
+}
+
+/** How long a line on the lip stays before the next queued one may take its place (seconds). */
+const BAND_READ_S = 0.7;
 
 /**
  * Words over the falling Drop (3.30+) fade to this, so they never hide the piece being steered, yet stay readable.
@@ -259,6 +274,14 @@ export class Fx {
 
   /** Horizontal stretch of the jar layer; popups are drawn unstretched, so their x is mapped through it. */
   xScale = 1;
+  /**
+   * The jar's top lip (3.33+, portrait): the strip of the screen between the top bar and the jar, in popup space
+   * (y is its middle, h its height; x0..x1 the part free for words). When set, every cheer and call-out is written
+   * there, one line at a time, never over the play area. null: words go in the jar as before (landscape).
+   */
+  band: { y: number; h: number; x0: number; x1: number } | null = null;
+  private bandQueue: BandLine[] = [];
+
   /** What words must not cover (3.30+): the falling Drop or the steered Toon Blob, in popup space; null: nothing. */
   private keep: Box | null = null;
 
@@ -435,6 +458,11 @@ export class Fx {
   }
 
   popup(text: string, x: number, y: number, color: number, size: number, tag?: string): void {
+    // a tagged label (the chain total) is a call-out: on the lip. Untagged ones are a Jelly's own "hi!", left by it.
+    if (this.band && tag) {
+      this.bandWord(text, [color, 0xffffff], 1.1, 0);
+      return;
+    }
     this.retire(tag);
     const t = new Text({
       text,
@@ -461,6 +489,12 @@ export class Fx {
 
   /** Bouncy multicolor word: each letter pops in on a stagger and rides a wave. */
   wordPopup(word: string, x: number, y: number, size: number, colors = [0xff2a55, 0xffbe00, 0x0088ff, 0xffffff], life = 1.1, tag?: string, slam = 0): void {
+    if (this.band) {
+      // a chain's cheer is about right now: it takes the lip at once rather than wait its turn
+      if (tag === 'cheer') this.showBand({ word, colors, life, slam });
+      else this.bandWord(word, colors, life, slam);
+      return;
+    }
     this.retire(tag);
     const box = new Container();
     const letters: Text[] = [];
@@ -498,6 +532,56 @@ export class Fx {
     box.scale.set(fit);
     this.popups.addChild(box);
     this.words.push({ tag, box, letters, life, max: life, y0: y, slam, fit, hw, hh, veil: 1 });
+  }
+
+  /**
+   * A word for the lip: shown at once if the lip is free (or its line has been up long enough to read), else
+   * queued (two at most: the oldest waiting one gives way), so "SUGAR RUSH!" and "3 in a row pops!" both get read.
+   */
+  private bandWord(word: string, colors: number[], life: number, slam: number): void {
+    const cur = this.words.find((w) => w.band && w.life > 0.15);
+    if (cur && cur.max - cur.life < BAND_READ_S) {
+      this.bandQueue.push({ word, colors, life, slam });
+      if (this.bandQueue.length > 2) this.bandQueue.shift();
+      return;
+    }
+    this.showBand({ word, colors, life, slam });
+  }
+
+  private showBand(line: BandLine): void {
+    const b = this.band;
+    if (!b) return;
+    for (const w of this.words) if (w.band) w.life = Math.min(w.life, 0.12);
+    const fs = Math.max(13, Math.min(22, b.h * 0.95));
+    const box = new Container();
+    const letters: Text[] = [];
+    let cx = 0;
+    [...line.word].forEach((ch, i) => {
+      const t = new Text({
+        text: ch,
+        style: {
+          fontFamily: DISPLAY_FONT,
+          fontWeight: '900',
+          fontSize: fs,
+          fill: line.colors[i % line.colors.length],
+          stroke: { color: 0x0b1020, width: Math.max(3, fs * 0.2), join: 'round' },
+        },
+      });
+      t.anchor.set(0, 0.5);
+      t.x = cx;
+      cx += t.width - fs * 0.06;
+      t.scale.set(0);
+      letters.push(t);
+      box.addChild(t);
+    });
+    for (const l of letters) l.x -= cx / 2;
+    const room = b.x1 - b.x0 - 8;
+    const fit = Math.min(1, room / cx);
+    box.position.set((b.x0 + b.x1) / 2, b.y);
+    box.scale.set(fit);
+    this.popups.addChild(box);
+    const life = Math.max(1.1, line.life);
+    this.words.push({ tag: 'band', box, letters, life, max: life, y0: b.y, slam: Math.min(0.35, line.slam), fit, hw: (cx * fit) / 2, hh: fs * 0.6 * fit, veil: 1, band: true, w0: cx });
   }
 
   private drawGhost(o: Graphics, gh: Ghost, dt: number, cell: number): void {
@@ -629,6 +713,7 @@ export class Fx {
 
   clear(): void {
     this.droplets = [];
+    this.bandQueue = [];
     this.stains = [];
     this.trails = [];
     this.rings = [];
@@ -932,10 +1017,17 @@ export class Fx {
         const a = age - i * 0.035;
         const pop = w.slam > 0 ? 1 : a <= 0 ? 0 : a < 0.18 ? easeOutBack(a / 0.18) : 1;
         l.scale.set(pop);
-        l.y = Math.sin(age * 9 - i * 0.7) * cell * 0.1;
-        l.rotation = Math.sin(age * 7 - i) * 0.08;
+        l.y = Math.sin(age * 9 - i * 0.7) * cell * (w.band ? 0.03 : 0.1);
+        l.rotation = Math.sin(age * 7 - i) * (w.band ? 0.04 : 0.08);
       });
-      w.box.y = w.y0 - age * cell * 0.8;
+      if (!w.band) w.box.y = w.y0 - age * cell * 0.8;
+      else if (this.band && w.w0) {
+        // the room on the lip can change under it (the Rush labels appear): stay centred in what's free, refitted
+        const b = this.band;
+        w.box.x = (b.x0 + b.x1) / 2;
+        w.fit = Math.min(1, (b.x1 - b.x0 - 8) / w.w0);
+        if (w.slam <= 0) w.box.scale.set(w.fit);
+      }
       if (w.slam > 0) {
         // slam in big, squash flat, wobble back to size
         const st = Math.min(1, age / 0.28);
@@ -944,9 +1036,14 @@ export class Fx {
         w.box.scale.set(w.fit * sc * (1 + wob), w.fit * sc * (1 - wob));
       }
       const sc = Math.max(1, w.box.scale.x / w.fit);
-      w.veil = this.veilFor(w.veil, w.box.x, w.box.y, w.hw * sc, w.hh * sc, dt);
+      if (!w.band) w.veil = this.veilFor(w.veil, w.box.x, w.box.y, w.hw * sc, w.hh * sc, dt);
       w.box.alpha = Math.min(1, w.life / 0.3) * w.veil;
     }
+    // the next queued line on the lip, once the one up there has been read
+    if (this.bandQueue.length && this.band) {
+      const cur = this.words.find((w) => w.band && w.life > 0.15);
+      if (!cur || cur.max - cur.life >= BAND_READ_S) this.showBand(this.bandQueue.shift()!);
+    } else if (!this.band) this.bandQueue.length = 0;
     if (this.words.some((q) => q.life <= 0)) {
       for (const w of this.words) if (w.life <= 0) w.box.destroy({ children: true });
       this.words = this.words.filter((w) => w.life > 0);

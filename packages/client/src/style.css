@@ -500,9 +500,18 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 
 /* 3.32+ portrait, no dock: the Rush clock and pop count sit on the jar's collar (--collar-x/y from main.ts), above
    the play area instead of hanging over the stack, so only the lollipop fades when Jellies are under it, Rush or not */
+/* 3.33+: every Rush label is on the lip's left end, over the lollipop (--lip-x from main.ts), clock first and then
+   the pops, so the middle of the lip is free for cheers and none of it is ever over the play area */
+body.topbar:not(.dock) #rushbtn .rush-tag,
 body.topbar:not(.dock) #rushbtn.active .rush-time,
-body.topbar:not(.dock) #rushbtn.recharging .rush-time { left: calc(var(--collar-x) - 44px); top: var(--collar-y); translate: 0 -50%; }
-body.topbar:not(.dock) #rushbtn.active .rush-tag { left: calc(var(--collar-x) - 10px); top: var(--collar-y); translate: 0 -50%; }
+body.topbar:not(.dock) #rushbtn.recharging .rush-time { left: var(--lip-x); top: var(--collar-y); transform: none; translate: 0 -50%; }
+body.topbar:not(.dock) #rushbtn.active .rush-time { min-width: 48px; box-sizing: border-box; text-align: center; }
+body.topbar:not(.dock) #rushbtn.active .rush-tag { left: calc(var(--lip-x) + 54px); }
+body.topbar:not(.dock) #rushbtn.active .rush-time.beat { animation: lipbeat 0.45s ease-out; }
+body.topbar:not(.dock) #rushbtn.active.final3 .rush-time.beat { animation: lipbeat 0.45s ease-out, lipshake 0.3s linear 0.45s infinite; }
+body.topbar:not(.dock) #rushbtn.active.final3 .rush-time:not(.beat) { animation: lipshake 0.3s linear infinite; }
+@keyframes lipbeat { 0% { transform: scale(1.3); } 60% { transform: scale(0.95); } 100% { transform: scale(1); } }
+@keyframes lipshake { 0%, 100% { transform: rotate(0); } 25% { transform: translateX(-2px) rotate(-4deg); } 75% { transform: translateX(2px) rotate(4deg); } }
 body.topbar:not(.dock) #rushbtn.under:not(.hidden) { opacity: 1; }
 body.topbar:not(.dock) #rushbtn.under .lolli,
 body.topbar:not(.dock) #rushbtn.under .shake-tag,
