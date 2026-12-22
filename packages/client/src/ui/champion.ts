@@ -1,14 +1,14 @@
-import { JOURNEY_STAGES, JOURNEY_WORLDS } from '@jelly/core';
+import { JOURNEY_STAGES, JOURNEY_WORLDS, RAINBOW_STAGES } from '@jelly/core';
 import { C } from '../tokens';
 import { webBase } from '../net/net';
 import { reducedMotion } from '../tuning';
 import { icon, jellyG, WEAR } from './icons';
 import { prizeJelly } from './podium';
-import { NAME_MAX, cleanName, journeyStars, loadJourney, loadName, saveName } from './profile';
-import { championKind, clearPending, journeyScore, loadChampion, pendingChampion, type Champion, type ChampKind } from './championStore';
+import { NAME_MAX, cleanName, journeyStars, loadJourney, loadName, rainbowStars, saveName } from './profile';
+import { championKind, clearPending, earnedAt, isRainbowKind, journeyScore, loadChampion, pendingChampion, rainbowScore, type Champion, type ChampKind } from './championStore';
 
 export * from './championStore';
-import { THEMES } from './stages';
+import { RAINBOW_COLORS, RAINBOW_THEME, THEMES } from './stages';
 import { toast } from './toast';
 
 /**
@@ -21,7 +21,7 @@ import { toast } from './toast';
  * world): "finished" is always "the last stage there is, cleared", never a fixed stage id.
  */
 
-export const BADGE_NAME: Record<ChampKind, string> = { champ: 'Journey Champion', gold: 'Golden Champion' };
+export const BADGE_NAME: Record<ChampKind, string> = { champ: 'Journey Champion', gold: 'Golden Champion', legend: 'Rainbow Legend', prism: 'Prismatic Legend' };
 
 // ------------------------------------------------------------------------------------------------ the badge
 
@@ -43,11 +43,14 @@ const starD = (x: number, y: number, r: number) => {
  * middle. Champion: a pink rosette, red and blue tails. Golden: all gold, three stars across the ribbon.
  */
 export function badgeSvg(kind: ChampKind, cls = 'ch-bdg', xmlns = false): string {
-  const gold = kind === 'gold';
-  const rim = gold ? C.gold : C.pink;
-  const rimDeep = gold ? C.gold70 : C.pink49;
-  const tailA = gold ? C.gold78 : C.red;
-  const tailB = gold ? C.gold70 : C.blue;
+  // Rainbow Legend: a rainbow rosette with violet and sky tails and the gold's stars; Prismatic: the same, shimmering
+  const rb = isRainbowKind(kind);
+  const gold = kind === 'gold' || rb;
+  const rim = rb ? 'url(#bdg-rbw)' : gold ? C.gold : C.pink;
+  const rimDeep = rb ? RAINBOW_COLORS[5] : gold ? C.gold70 : C.pink49;
+  const tailA = rb ? RAINBOW_COLORS[5] : gold ? C.gold78 : C.red;
+  const tailB = rb ? RAINBOW_COLORS[4] : gold ? C.gold70 : C.blue;
+  const defs = rb ? `<defs><linearGradient id="bdg-rbw" x1="0" y1="0" x2="1" y2="1">${RAINBOW_COLORS.map((c, i) => `<stop offset="${(i / (RAINBOW_COLORS.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient></defs>` : '';
   const bumps = 14;
   let scallop = '';
   for (let i = 0; i <= bumps; i++) {
@@ -57,14 +60,14 @@ export function badgeSvg(kind: ChampKind, cls = 'ch-bdg', xmlns = false): string
     scallop += i === 0 ? `M${x},${y}` : `A4.6,4.6 0 0 1 ${x},${y}`;
   }
   const stars = gold ? [-11, 0, 11].map((x) => `<path d="${starD(x, 25.5 + (x === 0 ? -1 : 0), 4.2)}" fill="${C.white}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>`).join('') : '';
-  return `<svg class="${cls}" viewBox="-30 -32 60 68"${xmlns ? ' xmlns="http://www.w3.org/2000/svg" width="240" height="272"' : ''} aria-hidden="true">
+  return `<svg class="${cls}${kind === 'prism' ? ' prism' : ''}" viewBox="-30 -32 60 68"${xmlns ? ' xmlns="http://www.w3.org/2000/svg" width="240" height="272"' : ''} aria-hidden="true">${defs}
     <path d="M-12 8 L-20 33 L-13 29 L-9 35 L-2 12 Z" fill="${tailA}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M12 8 L20 33 L13 29 L9 35 L2 12 Z" fill="${tailB}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
-    ${gold ? `<rect x="-18" y="19" width="36" height="13" rx="4" fill="${C.red}" stroke="${INK}" stroke-width="2.2"/>${stars}` : ''}
+    ${gold ? `<rect x="-18" y="19" width="36" height="13" rx="4" fill="${rb ? RAINBOW_THEME.top : C.red}" stroke="${INK}" stroke-width="2.2"/>${stars}` : ''}
     <path d="${scallop}Z" fill="${rim}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>
     <circle cx="0" cy="-4" r="16.5" fill="${rimDeep}" stroke="${INK}" stroke-width="1.6"/>
     <circle cx="0" cy="-4" r="14.5" fill="${C.cream}" stroke="${INK}" stroke-width="2"/>
-    <g transform="translate(0 -1) scale(.42)">${jellyG(gold ? C.yellow : C.blue, 'grin', WEAR.crown)}</g>
+    <g transform="translate(0 -1) scale(.42)">${jellyG(rb ? C.pink : gold ? C.yellow : C.blue, 'grin', WEAR.crown)}</g>
     <path d="M-9 -15 q3 -3 7 -3.5" fill="none" stroke="${C.white}" stroke-width="2" stroke-linecap="round" opacity=".8"/>
   </svg>`;
 }
@@ -89,6 +92,32 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 const PARTY = [C.red, C.blue, C.yellow, C.pink, C.mint, C.green81, C.orange73, C.plum80];
+const RAINBOW_PARTY = [...RAINBOW_COLORS, C.white];
+/** The map has already shown Rainbow Ribbon's reveal (journey.ts), so the party doesn't tease it again. */
+const rainbowSeen = () => {
+  try {
+    return !!localStorage.getItem('jellyjar.rainbow.seen');
+  } catch {
+    return false;
+  }
+};
+
+/** What the party, the share card and the share text say for each title. */
+interface KindText {
+  kicker: string;
+  title: string;
+  /** The share card's title (one line). */
+  card: string;
+  aria: string;
+  file: string;
+}
+const RB_STARS = RAINBOW_STAGES * 3;
+const KIND_TEXT: Record<ChampKind, KindText> = {
+  champ: { kicker: `All ${JOURNEY_WORLDS} worlds cleared`, title: 'Journey<br>complete!', card: 'Journey complete!', aria: 'Journey complete', file: 'jelly-jar-champion.png' },
+  gold: { kicker: `Every stage, all ${JOURNEY_STAGES * 3} stars`, title: 'Perfect<br>Journey!', card: 'Perfect Journey!', aria: 'Golden Champion', file: 'jelly-jar-golden-champion.png' },
+  legend: { kicker: 'The secret world, cleared', title: 'Rainbow<br>Legend!', card: 'Rainbow Legend!', aria: 'Rainbow Legend', file: 'jelly-jar-rainbow-legend.png' },
+  prism: { kicker: `All ${RB_STARS} Rainbow stars`, title: 'Prismatic<br>Legend!', card: 'Prismatic Legend!', aria: 'Prismatic Legend', file: 'jelly-jar-prismatic-legend.png' },
+};
 const GOLD_PARTY = [C.gold, C.yellow, C.gold91, C.gold97, C.white, C.orange78];
 
 let host: HTMLElement | null = null;
@@ -110,28 +139,30 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
   clearPending();
   closeChampion();
   const p = loadJourney();
-  const gold = kind === 'gold';
+  const rb = isRainbowKind(kind);
+  const gold = kind === 'gold' || rb; // the grand party: more fireworks
+  const tx = KIND_TEXT[kind];
   const name = cleanName(loadName());
-  const stars = Math.max(c.stars, journeyStars(p));
-  const score = Math.max(c.score, journeyScore(p));
+  const stars = rb ? rainbowStars(p) : Math.max(c.stars, journeyStars(p));
+  const score = rb ? rainbowScore(p) : Math.max(c.score, journeyScore(p));
   // the crowd: one Jelly per world colour, cheering from the sides
   const fans = (side: 'l' | 'r') =>
     [0, 1, 2]
       .map((i) => {
-        const t = THEMES[(side === 'l' ? i * 2 : i * 2 + 1) % THEMES.length];
-        return `<svg class="ch-fan f${i}" viewBox="-24 -26 48 50" aria-hidden="true">${jellyG(t.accent, i === 1 ? 'wow' : 'grin', WEAR.bounce)}</svg>`;
+        const t = rb ? RAINBOW_COLORS[side === 'l' ? i : 5 - i] : THEMES[(side === 'l' ? i * 2 : i * 2 + 1) % THEMES.length].accent;
+        return `<svg class="ch-fan f${i}" viewBox="-24 -26 48 50" aria-hidden="true">${jellyG(t, i === 1 ? 'wow' : 'grin', WEAR.bounce)}</svg>`;
       })
       .join('');
   host = Object.assign(document.createElement('div'), { id: 'champ' });
-  host.className = gold ? 'ch-gold' : '';
+  host.className = rb ? 'ch-gold ch-rainbow' : gold ? 'ch-gold' : '';
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-modal', 'true');
-  host.setAttribute('aria-label', gold ? 'Golden Champion' : 'Journey complete');
+  host.setAttribute('aria-label', tx.aria);
   host.innerHTML = `
     <canvas class="ch-fx" aria-hidden="true"></canvas>
     <div class="ch-body">
-      <div class="ch-kicker">${gold ? `Every stage, all ${JOURNEY_STAGES * 3} stars` : `All ${JOURNEY_WORLDS} worlds cleared`}</div>
-      <h1 class="ch-title">${gold ? 'Perfect<br>Journey!' : 'Journey<br>complete!'}</h1>
+      <div class="ch-kicker">${tx.kicker}</div>
+      <h1 class="ch-title">${tx.title}</h1>
       <div class="ch-stage">
         <div class="ch-rays" aria-hidden="true"></div>
         <div class="ch-crowd l">${fans('l')}</div>
@@ -143,14 +174,18 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
       </div>
       <div class="ch-badge">
         ${badgeSvg(kind)}
-        <div class="ch-bt"><small>${gold ? 'Badge upgraded' : 'Badge earned'}</small><b>${BADGE_NAME[kind]}</b><span class="ch-bname">${esc(name || 'Add your name below')}</span><span class="ch-date">${fmtDate(gold ? (c.goldAt ?? c.at) : c.at)}</span></div>
+        <div class="ch-bt"><small>${kind === 'champ' ? 'Badge earned' : 'Badge upgraded'}</small><b>${BADGE_NAME[kind]}</b><span class="ch-bname">${esc(name || 'Add your name below')}</span><span class="ch-date">${fmtDate(earnedAt(c, kind))}</span></div>
       </div>
       <div class="ch-stats">
-        <div><b>★ ${stars}</b><small>of ${JOURNEY_STAGES * 3} stars</small></div>
-        <div><b>${score.toLocaleString()}</b><small>Journey points</small></div>
-        <div><b>${JOURNEY_STAGES}</b><small>stages cleared</small></div>
+        ${
+          rb
+            ? `<div><b>★ ${stars}</b><small>of ${RB_STARS} Rainbow stars</small></div><div><b>${score.toLocaleString()}</b><small>Rainbow points</small></div><div><b>${RAINBOW_STAGES}</b><small>secret stages</small></div>`
+            : `<div><b>★ ${stars}</b><small>of ${JOURNEY_STAGES * 3} stars</small></div><div><b>${score.toLocaleString()}</b><small>Journey points</small></div><div><b>${JOURNEY_STAGES}</b><small>stages cleared</small></div>`
+        }
       </div>
-      ${gold ? '' : stars < JOURNEY_STAGES * 3 ? `<p class="ch-next">Get 3 stars on every stage to turn your badge gold.</p>` : ''}
+      ${kind === 'champ' && stars < JOURNEY_STAGES * 3 ? `<p class="ch-next">Get 3 stars on every stage to turn your badge gold.</p>` : ''}
+      ${(kind === 'champ' || kind === 'gold') && !rainbowSeen() ? `<p class="ch-next ch-secret">Psst! A secret rainbow path just appeared at the top of the map…</p>` : ''}
+      ${kind === 'legend' && stars < RB_STARS ? `<p class="ch-next">Get all ${RB_STARS} Rainbow stars to make your badge shimmer.</p>` : ''}
       ${name ? '' : `<div class="field ch-field"><label for="chname"><span>Your name, for the podium and your badge</span></label><input id="chname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>`}
       <button class="btn primary ch-share" id="chshare">${icon('share')}Share your win</button>
       <button class="btn ch-done" id="chdone">Continue</button>
@@ -179,7 +214,7 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
     h.onClose?.();
   });
   h.onCheer?.(kind);
-  stopFx = runFx(host.querySelector<HTMLCanvasElement>('.ch-fx')!, gold ? GOLD_PARTY : PARTY, gold, h.onBoom);
+  stopFx = runFx(host.querySelector<HTMLCanvasElement>('.ch-fx')!, rb ? RAINBOW_PARTY : gold ? GOLD_PARTY : PARTY, gold, h.onBoom);
 }
 
 // ------------------------------------------------------------------------------------------------ fireworks
@@ -368,6 +403,8 @@ function drawConfetto(ctx: CanvasRenderingContext2D, p: Spark): void {
 
 export function champText(kind: ChampKind, name: string, stars: number): string {
   const who = name || 'I';
+  if (kind === 'prism') return `${who} got all ${RB_STARS} stars on Jelly Jar's secret Rainbow Ribbon. Prismatic Legend! Can you even find it?`;
+  if (kind === 'legend') return `${who} found and cleared Jelly Jar's secret world, Rainbow Ribbon. Rainbow Legend! Can you even find it?`;
   return kind === 'gold'
     ? `${who} got all ${JOURNEY_STAGES * 3} stars in the Jelly Jar Journey: every stage, perfect! Golden Champion. Can you match it?`
     : `${who} finished the Jelly Jar Journey! All ${JOURNEY_WORLDS} worlds, ${stars} of ${JOURNEY_STAGES * 3} stars. Journey Champion. Can you make it to the end?`;
@@ -402,8 +439,10 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   cv.height = H;
   const ctx = cv.getContext('2d');
   if (!ctx) return null;
-  const gold = kind === 'gold';
-  const sky = THEMES[THEMES.length - 1];
+  const rb = isRainbowKind(kind);
+  const gold = kind === 'gold' || rb;
+  const sky = rb ? RAINBOW_THEME : THEMES[THEMES.length - 1];
+  const tx = KIND_TEXT[kind];
   await Promise.all([document.fonts?.load('700 80px Fredoka'), document.fonts?.load('400 80px "Permanent Marker"')].map((p) => p?.catch(() => {})));
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, sky.top);
@@ -427,7 +466,7 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   // confetti (seeded, so the same card each time)
   let s = 7;
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
-  const colors = gold ? GOLD_PARTY : PARTY;
+  const colors = rb ? RAINBOW_PARTY : gold ? GOLD_PARTY : PARTY;
   for (let i = 0; i < 120; i++) {
     const x = rnd() * W;
     const y = rnd() * H;
@@ -447,10 +486,10 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   // kicker and title
   ctx.lineWidth = 10;
   ctx.fillStyle = gold ? C.gold : C.yellow;
-  fitText(ctx, gold ? 'EVERY STAGE, ALL STARS' : `ALL ${JOURNEY_WORLDS} WORLDS CLEARED`, W / 2, 130, 900, 48, (px) => `700 ${px}px Fredoka, sans-serif`);
+  fitText(ctx, tx.kicker.toUpperCase(), W / 2, 130, 900, 48, (px) => `700 ${px}px Fredoka, sans-serif`);
   ctx.lineWidth = 18;
   ctx.fillStyle = C.white;
-  fitText(ctx, gold ? 'Perfect Journey!' : 'Journey complete!', W / 2, 260, 980, 118, (px) => `400 ${px}px "Permanent Marker", cursive`);
+  fitText(ctx, tx.card, W / 2, 260, 980, 118, (px) => `400 ${px}px "Permanent Marker", cursive`);
   // the crowned Jelly on the plinth
   const jellySvg = prizeJelly(1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="561" ');
   const [jel, bdg] = await Promise.all([svgImage(jellySvg), svgImage(badgeSvg(kind, '', true))]).catch(() => [null, null] as const);
@@ -474,11 +513,11 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   if (bdg) ctx.drawImage(bdg, 150, by - 30, 150, 170);
   ctx.textAlign = 'left';
   ctx.lineWidth = 9;
-  ctx.fillStyle = gold ? C.gold : C.pink;
+  ctx.fillStyle = rb ? RAINBOW_THEME.accent : gold ? C.gold : C.pink;
   fitText(ctx, BADGE_NAME[kind], 330, by + 50, 620, 62, (px) => `700 ${px}px Fredoka, sans-serif`);
   ctx.fillStyle = C.white;
   ctx.lineWidth = 8;
-  fitText(ctx, `★ ${stars} of ${JOURNEY_STAGES * 3} stars · ${fmtDate(gold ? (c.goldAt ?? c.at) : c.at)}`, 330, by + 112, 620, 40, (px) => `600 ${px}px Fredoka, sans-serif`);
+  fitText(ctx, `★ ${stars} of ${rb ? `${RB_STARS} Rainbow` : JOURNEY_STAGES * 3} stars · ${fmtDate(earnedAt(c, kind))}`, 330, by + 112, 620, 40, (px) => `600 ${px}px Fredoka, sans-serif`);
   // the address
   ctx.textAlign = 'center';
   ctx.lineWidth = 7;
@@ -506,7 +545,7 @@ export async function shareChampion(kind: ChampKind, name: string, stars: number
   const url = webBase();
   const text = champText(kind, name, stars);
   const blob = await champCard(kind, name, stars, c).catch(() => null);
-  const file = blob ? new File([blob], kind === 'gold' ? 'jelly-jar-golden-champion.png' : 'jelly-jar-champion.png', { type: 'image/png' }) : null;
+  const file = blob ? new File([blob], KIND_TEXT[kind].file, { type: 'image/png' }) : null;
   try {
     if (file && navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: 'Jelly Jar', text: `${text} ${url}` });

@@ -1,6 +1,6 @@
 /**
- * In-game tips ("Touch and drag to move…"): a glass card in the empty upper part of the jar, so the
- * Next box and Jelly counts above the jar stay visible. It goes away on the player's first touch or key
+ * In-game tips ("Touch and drag to move…"): a card over the top strip in portrait (3.33+: never over the play
+ * area; the strip's counts are back as soon as it goes), or in the empty upper part of the jar in landscape. It goes away on the player's first touch or key
  * (after a short grace, so the tap that started the level doesn't swallow it) or after `holdSec`.
  * App-level messages ("Updated to version…") still use the toast at the top of the screen.
  */
@@ -27,11 +27,15 @@ export function hideTip(): void {
   timer = window.setTimeout(() => el.classList.add('hidden'), 300);
 }
 
-/** Place it inside the jar: below the corner buttons, full jar width minus a margin. */
-export function placeTip(left: number, top: number, width: number): void {
+/**
+ * Place it: inside the jar, below the corner buttons (landscape), or (3.33+, portrait) with its bottom at `top`, just
+ * above the jar, over the top strip, so a tip never covers the play area.
+ */
+export function placeTip(left: number, top: number, width: number, above = false): void {
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
   el.style.width = `${width}px`;
+  el.style.translate = above ? '0 -100%' : '';
 }
 
 const dismiss = () => {

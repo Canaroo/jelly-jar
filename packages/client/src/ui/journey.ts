@@ -1,12 +1,12 @@
-import { JOURNEY, JOURNEY_STAGES, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, JOURNEY_STAGES, RAINBOW, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
 import { jelly } from './icons';
 import { C } from '../tokens';
 import { pointsHtml, pointsInfo, pointsLine } from './points';
 import { leaderboardOn, stageBoard } from '../net/leaderboard';
 import { beatenAlerts, takeYanked } from '../net/beaten';
-import { mapSvg, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
+import { mapSvg, rainbowLock, rainbowShown, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
 import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
-import { THEMES } from './stages';
+import { worldTheme } from './stages';
 import { toast } from './toast';
 import { BADGE_NAME, badgeSvg, championKind } from './champion';
 import { barOf, loadPeak, peakLine, peakOf, savePeak, type Peak } from './peak';
@@ -23,6 +23,42 @@ export interface JourneyHandlers {
   onYank?: () => void;
   /** The trophy (Journey finished, 3.24+): the party again. */
   onChamp?: () => void;
+  /** Rainbow Ribbon just appeared on the map (3.33+): its fanfare. */
+  onReveal?: () => void;
+}
+
+/** Rainbow Ribbon's reveal has been played on this device (3.33+). */
+const REVEAL_KEY = 'jellyjar.rainbow.seen';
+const revealSeen = () => {
+  try {
+    return !!localStorage.getItem(REVEAL_KEY);
+  } catch {
+    return true;
+  }
+};
+let lastHandlers: JourneyHandlers | null = null;
+
+/**
+ * The secret world's reveal, once: the map glides up to the top, the rainbow band fades in with its arcs drawing,
+ * and a banner says what happened. Waits (holdReveal) while a Champion party is on screen; call it when that closes.
+ */
+export function playReveal(): void {
+  if (!root || !journeyShown() || revealSeen() || !rainbowShown(loadJourney())) return;
+  try {
+    localStorage.setItem(REVEAL_KEY, '1');
+  } catch {
+    /* storage blocked */
+  }
+  const map = root.querySelector<HTMLElement>('.jmap')!;
+  map.classList.add('reveal');
+  const svg = map.querySelector('svg')!;
+  const y = (stageY(RAINBOW[0]) / svg.viewBox.baseVal.height) * svg.getBoundingClientRect().height - map.clientHeight / 2;
+  map.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  const banner = Object.assign(document.createElement('div'), { className: 'jreveal', innerHTML: 'A secret path appeared!<small>Rainbow Ribbon: the hardest jars in Jelly Jar</small>' });
+  banner.setAttribute('role', 'status');
+  root.append(banner);
+  window.setTimeout(() => banner.remove(), 3800);
+  lastHandlers?.onReveal?.();
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -39,7 +75,8 @@ export function hideJourney(): void {
 }
 
 /** Open the map, scrolled to the current stage (or `focus`); `card` opens that stage's card at once. */
-export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number } = {}): void {
+export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number; holdReveal?: boolean } = {}): void {
+  lastHandlers = h;
   const p = loadJourney();
   const flags = Object.fromEntries(beatenAlerts().map((a) => [a.stage, { rival: a.rival, rivalScore: a.rivalScore, crown: a.crown }]));
   const yanked = takeYanked();
@@ -47,7 +84,7 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   if (yanked.length && h.onYank) window.setTimeout(h.onYank, 600);
   root ??= Object.assign(document.createElement('div'), { id: 'journey' });
   if (!root.isConnected) document.getElementById('app')!.append(root);
-  const cur = JOURNEY[current];
+  const cur = ALL_STAGES[current];
   const champ = championKind();
   root.innerHTML = `
     <div class="jtop">
@@ -56,17 +93,17 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
       <button class="jsnd${h.musicOn() ? '' : ' off'}" aria-label="Map music">♪</button>
       ${
         champ // the badge rides in the stars pill, which then replays the celebration
-          ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : ''}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
+          ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : champ ? (champ === 'champ' ? '' : ' gold rainbow') : ''}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
           : `<div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>`
       }
     </div>
     <div class="jmap">${svg}</div>
-    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.label}<small>${esc(THEMES[cur.world].name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
+    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.label}<small>${esc(worldTheme(cur.world).name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
     <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
   root.classList.remove('hidden');
   const map = root.querySelector<HTMLElement>('.jmap')!;
   const sheet = root.querySelector<HTMLElement>('.jsheet')!;
-  const focus = opts.focus !== undefined ? JOURNEY[opts.focus] : cur;
+  const focus = opts.focus !== undefined ? ALL_STAGES[opts.focus] : cur;
   requestAnimationFrame(() => {
     const svgH = map.querySelector('svg')!.getBoundingClientRect().height;
     map.scrollTop = (stageY(focus) / height) * svgH - map.clientHeight / 2 + 40;
@@ -87,7 +124,13 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   map.addEventListener('click', (e) => {
     const g = (e.target as Element).closest<SVGGElement>('.jjar');
     if (!g) return;
-    const st = JOURNEY[Number(g.dataset.stage)];
+    const st = ALL_STAGES[Number(g.dataset.stage)];
+    if (st.rainbow) {
+      const why = rainbowLock(st, loadJourney());
+      if (why) return toast(`${why}.`);
+      h.onUi();
+      return openCard(st, h);
+    }
     const lock = worldLock(st.world, loadJourney());
     if (lock) return toast(`World ${st.world + 1}: ${lock.charAt(0).toLowerCase()}${lock.slice(1)}.`);
     if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${JOURNEY[st.index - 1].label} first.`);
@@ -97,7 +140,8 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   sheet.addEventListener('click', (e) => {
     if (e.target === sheet) sheet.classList.remove('on');
   });
-  if (opts.card !== undefined) openCard(JOURNEY[opts.card], h);
+  if (opts.card !== undefined) openCard(ALL_STAGES[opts.card], h);
+  else if (!opts.holdReveal) window.setTimeout(playReveal, 450);
 }
 
 /** Someone passed your best here (2.7+): who, and the score that takes your place back. */
@@ -113,7 +157,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const card = sheet.querySelector<HTMLElement>('.jcard')!;
   const p = loadJourney();
   const best = p[st.id];
-  const t = THEMES[st.world];
+  const t = worldTheme(st.world);
   const tiers = [0, st.targets[0], st.targets[1]];
   const have = best?.stars ?? 0;
   const nextT = have >= 1 && have < 3 ? tiers[have] : null;
@@ -125,9 +169,9 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const showPeak = leaderboardOn() || !!peak;
   const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
-    ${st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
-    <div class="jrow"><div class="jbadge" style="background:${t.accent}">${st.label}</div>
-      <div><h2>${esc(t.name)}</h2><div class="jsub"><span>World ${st.world + 1}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
+    ${st.rainbow ? '<div class="jflag rainbow">Rainbow stage!</div>' : st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
+    <div class="jrow"><div class="jbadge${st.rainbow ? ' rainbow' : ''}" style="background:${t.accent}">${st.label}</div>
+      <div><h2>${esc(t.name)}</h2><div class="jsub"><span>${st.rainbow ? 'Secret world' : `World ${st.world + 1}`}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
     ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
     ${beatenBanner(st.id)}
     <div class="jtgt${showPeak ? ' four' : ''}">
@@ -194,7 +238,9 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
 
 /** For the result card: is there a stage after this one, and can it be played now? */
 export function stageAfter(index: number): JourneyStage | null {
-  const next = JOURNEY[index + 1];
+  // the Journey's last stage leads to its party (and the reveal on the map), not straight into Rainbow Ribbon
+  if (index === JOURNEY.length - 1) return null;
+  const next = ALL_STAGES[index + 1];
   return next && stageOpen(next.index, loadJourney()) ? next : null;
 }
 

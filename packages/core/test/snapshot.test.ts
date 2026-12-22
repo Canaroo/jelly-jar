@@ -51,7 +51,8 @@ describe('saved games (snapshot / restore)', () => {
       );
       expect(n).toBe(75);
     }
-  });
+    // six levels x 75 restores x up to 1,500 frames: 5-8 s on a slow machine, so it gets more than the 5 s default
+  }, 30_000);
 
   it('a save in the middle of a Toon Blob going off carries on the same', () => {
     for (const kind of ['boom', 'zap', 'slick', 'squish', 'tick', 'copy'] as const) {

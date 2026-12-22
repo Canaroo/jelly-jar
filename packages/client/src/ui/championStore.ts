@@ -1,5 +1,5 @@
-import { JOURNEY } from '@jelly/core';
-import { journeyStars, loadJourney, type JourneyProgress } from './profile';
+import { JOURNEY, RAINBOW } from '@jelly/core';
+import { journeyStars, loadJourney, rainbowStars, type JourneyProgress } from './profile';
 
 /**
  * The Journey Champion title on this device (3.24+, see champion.ts): kept apart from the party's DOM code so it
@@ -8,13 +8,22 @@ import { journeyStars, loadJourney, type JourneyProgress } from './profile';
 
 const KEY = 'jellyjar.champion';
 
-export type ChampKind = 'champ' | 'gold';
+/**
+ * The titles, lowest first: Journey Champion (10-5 cleared), Golden Champion (all 150 Journey stars), and from 3.33
+ * Rainbow Ribbon's two: Rainbow Legend (R-5 cleared) and Prismatic Legend (all 15 Rainbow stars).
+ */
+export type ChampKind = 'champ' | 'gold' | 'legend' | 'prism';
+export const RAINBOW_KINDS: readonly ChampKind[] = ['legend', 'prism'];
+export const isRainbowKind = (k: ChampKind | null | undefined): boolean => k === 'legend' || k === 'prism';
 
 export interface Champion {
   /** When the Journey was first finished (ms). */
   at: number;
   /** When every stage first had 3 stars (ms). */
   goldAt?: number;
+  /** When Rainbow Ribbon's last stage was first cleared, and when all its stars were first had (ms). */
+  legendAt?: number;
+  prismAt?: number;
   /** Best totals seen since: stars and the sum of the stage bests. */
   stars: number;
   score: number;
@@ -25,6 +34,11 @@ export interface Champion {
 export const journeyFinished = (p: JourneyProgress): boolean => !!p[JOURNEY[JOURNEY.length - 1].id];
 export const journeyPerfect = (p: JourneyProgress): boolean => JOURNEY.every((s) => (p[s.id]?.stars ?? 0) >= 3);
 export const journeyScore = (p: JourneyProgress): number => JOURNEY.reduce((n, s) => n + (p[s.id]?.score ?? 0), 0);
+export const rainbowFinished = (p: JourneyProgress): boolean => !!p[RAINBOW[RAINBOW.length - 1].id];
+export const rainbowPerfect = (p: JourneyProgress): boolean => rainbowStars(p) >= RAINBOW.length * 3;
+export const rainbowScore = (p: JourneyProgress): number => RAINBOW.reduce((n, s) => n + (p[s.id]?.score ?? 0), 0);
+const KINDS: readonly ChampKind[] = ['champ', 'gold', 'legend', 'prism'];
+const isKind = (v: unknown): v is ChampKind => KINDS.includes(v as ChampKind);
 
 export function loadChampion(): Champion | null {
   try {
@@ -33,9 +47,11 @@ export function loadChampion(): Champion | null {
     return {
       at: v.at,
       goldAt: typeof v.goldAt === 'number' ? v.goldAt : undefined,
+      legendAt: typeof v.legendAt === 'number' ? v.legendAt : undefined,
+      prismAt: typeof v.prismAt === 'number' ? v.prismAt : undefined,
       stars: Number(v.stars) || 0,
       score: Number(v.score) || 0,
-      pending: v.pending === 'champ' || v.pending === 'gold' ? v.pending : undefined,
+      pending: isKind(v.pending) ? v.pending : undefined,
     };
   } catch {
     return null;
@@ -51,7 +67,10 @@ function saveChampion(c: Champion): void {
 }
 
 /** The badge you wear: null until you've finished the Journey. */
-export const championKind = (c = loadChampion()): ChampKind | null => (c ? (c.goldAt ? 'gold' : 'champ') : null);
+export const championKind = (c = loadChampion()): ChampKind | null => (c ? (c.prismAt ? 'prism' : c.legendAt ? 'legend' : c.goldAt ? 'gold' : 'champ') : null);
+
+/** When a title was earned (ms). */
+export const earnedAt = (c: Champion, kind: ChampKind): number => ({ champ: c.at, gold: c.goldAt, legend: c.legendAt, prism: c.prismAt })[kind] ?? c.at;
 
 /**
  * After a Journey clear (and when the map opens, which also catches players who finished before 3.24): records a
@@ -67,12 +86,21 @@ export function checkChampion(p = loadJourney(), now = Date.now()): ChampKind | 
     saveChampion({ at: now, goldAt: kind === 'gold' ? now : undefined, stars, score, pending: kind });
     return kind;
   }
-  let { goldAt, pending } = c;
+  let { goldAt, legendAt, prismAt, pending } = c;
   if (!goldAt && journeyFinished(p) && journeyPerfect(p)) {
     goldAt = now;
     pending = 'gold';
   }
-  saveChampion({ ...c, goldAt, stars: Math.max(c.stars, stars), score: Math.max(c.score, score), pending });
+  // Rainbow Ribbon (3.33+): its last stage cleared, then all its stars (one clear can earn both: the higher party shows)
+  if (!legendAt && rainbowFinished(p)) {
+    legendAt = now;
+    pending = 'legend';
+  }
+  if (legendAt && !prismAt && rainbowPerfect(p)) {
+    prismAt = now;
+    pending = 'prism';
+  }
+  saveChampion({ ...c, goldAt, legendAt, prismAt, stars: Math.max(c.stars, stars), score: Math.max(c.score, score), pending });
   return pending ?? null;
 }
 

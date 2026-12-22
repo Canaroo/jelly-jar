@@ -60,6 +60,8 @@ const ZOOM_HOP_S = 2.6;
 const GLITTER_N = 56;
 const GLITTER_COLORS = [0xff9fe0, 0xffe27a, 0xffffff, 0xffc4ef];
 const GUM = 0xff8fd0;
+/** Rainbow Ribbon's words (3.33+): the six ribbon colors and white. */
+const RAINBOW_WORD = [0xff5a7a, 0xff9f43, 0xffd84d, 0x5fe08a, 0x4cc3ff, 0x9b7bff, 0xffffff];
 /** Portrait top strip, in cells: height, gap above the jar (room for garbage droplets), Next box width. */
 const BAR_H = 2.0;
 const BAR_GAP = 0.85;
@@ -185,6 +187,8 @@ export interface EventSummary {
 export class JarView extends Container {
   cell = 32;
   private rimColor = 0x9fb4e0;
+  /** The Rainbow Legend's jar (3.33+): when nothing else owns the rim, it slowly shifts through the rainbow. */
+  rainbowRim = false;
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
@@ -214,6 +218,11 @@ export class JarView extends Container {
   private readonly tickPillBg = new Graphics();
   private readonly tickPillText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 14, fill: INK } });
   private tickPillShown = -1;
+  /** Rainbow Ribbon's twist pill (3.33+), top right of the jar: Drops to the next Chameleon shift, or the Relay's jar. */
+  private readonly twistPill = new Container();
+  private readonly twistPillBg = new Graphics();
+  private readonly twistPillText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 14, fill: INK } });
+  private twistPillShown = '';
   /** The seconds left on the frozen Drop, as a ring that runs down around the pocket watch. */
   private readonly tickPillRing = new Graphics();
   private tickPillWatch = { x: 0, r: 0, fs: 0 };
@@ -221,6 +230,8 @@ export class JarView extends Container {
   private size = { w: 0, h: 0 };
   /** Portrait phones: Next + Jelly trio sit in a strip above the jar so the jar can use the full width. */
   private topBar = false;
+  /** The jar's top lip (3.33+, portrait only): the middle (y, jar px) and height of the strip above the jar where the status pills go. */
+  private lip: { y: number; h: number } | null = null;
   /** Horizontal stretch of the jar layer (1 = square cells). */
   stretch = 1;
   /** Drop pair visual: centre and angle (grid coords, y up) of the vector from half 0 to half 1. */
@@ -424,7 +435,10 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.worldTab.addChild(this.worldTabG, this.worldTabText);
     this.worldTabText.anchor.set(0.5, 0.5);
-    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.bubble);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.bubble);
+    this.twistPillText.anchor.set(0, 0.5);
+    this.twistPill.addChild(this.twistPillBg, this.twistPillText);
+    this.twistPill.visible = false;
     this.streakBadge.anchor.set(0, 0.5);
     this.streakBadge.visible = false;
     this.garbBadge.visible = false;
@@ -437,13 +451,13 @@ export class JarView extends Container {
    * Per-stage look: the rim (accent) colour; the glass, tinted with the world's own deep colour (3.2+: it was one
    * navy for every world); and the world's number and name on the collar's tab.
    */
-  setAccent(color: number, deep = GLASS, world: { n: number; name: string } | null = null): void {
+  setAccent(color: number, deep = GLASS, world: { n: number | string; name: string } | null = null): void {
     this.rimColor = color;
     this.glassTint = mix(mix(GLASS, deep, 0.55), color, 0.06);
     this.world = world;
     if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
   }
-  private world: { n: number; name: string } | null = null;
+  private world: { n: number | string; name: string } | null = null;
   /** The cream tab on the jar's collar: the world's number and name (3.2+). */
   private worldTab = new Container();
   private worldTabG = new Graphics();
@@ -509,6 +523,11 @@ export class JarView extends Container {
     this.sideVersion = -1;
     this.fx.resize(jarW, jarH, c);
     this.fx.xScale = this.stretch;
+    // 3.33+: in portrait, the status pills sit on the jar's top lip (between the top strip and the jar), off the play area
+    if (this.topBar) {
+      const e = this.dieCut().e;
+      this.lip = { y: -(BAR_GAP * c + e) / 2 + 1, h: BAR_GAP * c - e + 4 };
+    } else this.lip = null;
     if (this.topBar) {
       const y0 = -(BAR_H + BAR_GAP) * c;
       const tx = (TOP_NEXT_W + TOP_GAP) * c;
@@ -1197,7 +1216,19 @@ export class JarView extends Container {
         case 'lost':
           this.kick(5, 14);
           this.jiggle(0.07);
-          this.fx.wordPopup('Overflow!', mid, VISIBLE_H * c * 0.4, c * 1.0, [0xff2a55, 0xffffff], 1.6);
+          this.fx.wordPopup(e.outOfDrops ? 'Out of Drops!' : 'Overflow!', mid, VISIBLE_H * c * 0.4, c * (e.outOfDrops ? 0.85 : 1.0), [0xff2a55, 0xffffff], 1.6);
+          break;
+        case 'chameleon':
+          // the Jellies shift flavor: a rainbow ripple through them, and a word over the jar
+          this.rippleFrom(e.cells, new Set(), 0.05);
+          this.jiggle(0.04);
+          for (const p of e.cells.slice(0, 24)) this.fx.burst(this.px(p.x) + c / 2, this.py(p.y) + c / 2, PALETTE[(game.board.get(p.x, p.y)?.color ?? 0) as Color], c, 3, 0.6);
+          this.fx.wordPopup('Color shift!', mid, VISIBLE_H * c * 0.3, c * 0.75, RAINBOW_WORD, 1.2, 'rush');
+          break;
+        case 'relayJar':
+          this.jiggle(0.08);
+          this.fx.burstConfetti(mid, VISIBLE_H * c * 0.35, 30, RAINBOW_WORD, 0.9);
+          this.fx.wordPopup(e.jar === e.of ? 'Last jar!' : `Jar ${e.jar} of ${e.of}!`, mid, VISIBLE_H * c * 0.38, c * 0.95, RAINBOW_WORD, 1.4, 'announce', 0.6);
           break;
       }
     }
@@ -1501,6 +1532,54 @@ export class JarView extends Container {
     return n[best] ? PALETTE[best as Color] : undefined;
   }
 
+  /**
+   * Rainbow Ribbon's twist pill (top right, under the Drop button): Chameleon Jellies shows three flavor dots and the Drops until they shift (it throbs
+   * on the last one); a Relay shows which jar this is. Hidden on every other stage.
+   */
+  private renderTwistPill(game: Game, t: number): void {
+    const cham = game.chameleonIn;
+    const relay = game.relayOf > 1;
+    const over = game.phase === 'won' || game.phase === 'lost';
+    this.twistPill.visible = !over && (cham !== null || relay);
+    if (!this.twistPill.visible) {
+      this.twistPillShown = '';
+      return;
+    }
+    const c = this.cell;
+    const fs = this.lipFont(Math.max(12, Math.round(c * 0.36)));
+    const text = cham !== null ? (cham === 1 ? 'Shift next!' : `Shift in ${cham}`) : `Jar ${game.relayJar}/${game.relayOf}`;
+    const key = `${text}|${fs}`;
+    const dots = cham !== null;
+    if (key !== this.twistPillShown) {
+      this.twistPillShown = key;
+      this.twistPillText.style.fontSize = fs;
+      this.twistPillText.text = text;
+      const g = this.twistPillBg.clear();
+      const r = fs * 0.24;
+      const lead = dots ? fs * 0.35 + r * 6.4 + fs * 0.25 : fs * 0.55;
+      const w = lead + this.twistPillText.width + fs * 0.55;
+      const h = fs * 1.5;
+      g.roundRect(0, -h / 2, w, h, h / 2).fill({ color: cham === 1 ? 0xffe3f2 : 0xffffff }).stroke({ width: Math.max(2, fs * 0.14), color: INK });
+      if (dots) for (let i = 0; i < 3; i++) g.circle(fs * 0.35 + r + i * r * 2.2, 0, r).fill({ color: PALETTE[i as Color] }).stroke({ width: 1.2, color: INK });
+      this.twistPillText.position.set(lead, 0);
+    }
+    const throb = cham === 1 ? 1 + Math.max(0, Math.sin(t * 8)) * 0.07 : 1;
+    this.twistPill.scale.set(throb);
+    const w = this.twistPill.width / throb;
+    if (this.lip) {
+      // 3.33+: on the lip's right end, out of the play area
+      this.twistPill.position.set(W * c * this.stretch - w, this.lip.y);
+    } else {
+      // under the Fast Drop button in the top-right corner, right-aligned
+      this.twistPill.position.set(W * c * this.stretch - w - c * 0.2, c * 1.95);
+    }
+  }
+
+  /** A pill's type size: as asked, or smaller so the pill (1.5× its type) fits the lip's height. */
+  private lipFont(fs: number): number {
+    return this.lip ? Math.max(10, Math.min(fs, Math.floor(this.lip.h / 1.45))) : fs;
+  }
+
   /** Dizzy-Tick's pocket-watch pill: how many Drops are still frozen in time, and a ring with the current one's seconds left. */
   private renderTickPill(game: Game, t: number): void {
     const n = game.phase === 'won' || game.phase === 'lost' ? 0 : game.tickHover;
@@ -1510,7 +1589,7 @@ export class JarView extends Container {
       return;
     }
     const c = this.cell;
-    const fs = Math.max(12, Math.round(c * 0.38));
+    const fs = this.lipFont(Math.max(12, Math.round(c * 0.38)));
     if (n !== this.tickPillShown || this.tickPillText.style.fontSize !== fs) {
       this.tickPillShown = n;
       this.tickPillText.style.fontSize = fs;
@@ -1544,7 +1623,11 @@ export class JarView extends Container {
     // ticks: a tiny tock every second
     const tock = Math.max(0, 1 - ((t % 1) / 0.12));
     this.tickPill.scale.set(1 + tock * 0.06);
-    this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
+    if (this.lip) {
+      // 3.33+: on the lip's right end (left of the twist pill when a Rainbow stage has one too)
+      const right = this.twistPill.visible ? this.twistPill.x - 6 : W * c * this.stretch;
+      this.tickPill.position.set(right - this.tickPill.width / this.tickPill.scale.x, this.lip.y);
+    } else this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
   }
 
   /** The final bow's spotlight: the jar dims around the last Jelly, with a soft beam from above; it fades out after the pop. */
@@ -2368,6 +2451,7 @@ export class JarView extends Container {
       lane = { x0: this.px(Math.min(...xs)) * this.stretch, x1: this.px(Math.max(...xs) + 1) * this.stretch, y1: this.py(low) + c };
     }
     this.bubble.update(dt, b.x * this.stretch, b.y, b.h, W * c * this.stretch, c, lane);
+    this.renderTwistPill(game, t);
     this.renderTickPill(game, t);
 
     if (inIntro && appeared > this.plipped) {
@@ -2614,7 +2698,8 @@ export class JarView extends Container {
     const owner = states[0] ?? null;
     const second = states[1] ?? null;
 
-    const rimCol = owner === 'danger' ? mix(this.rimColor, DANGER, pulse) : this.rimColor;
+    const base = this.rainbowRim ? mix(hue((t * 0.08) % 1), 0xffffff, 0.25) : this.rimColor;
+    const rimCol = owner === 'danger' ? mix(base, DANGER, pulse) : base;
     // danger: the inner ink ring of the die-cut edge pulses red
     if (owner === 'danger') {
       const { ink } = this.dieCut();

@@ -6,6 +6,7 @@
  * (`jelly(C.red, 'sleepy')`). They carry their own colours (from tokens.ts) and a 2.5px ink line.
  */
 import { C } from '../tokens';
+import { RAINBOW_COLORS } from './stages';
 
 const INK = C.ink;
 const W = C.white;
@@ -88,6 +89,11 @@ const ICONS = {
   heart: `<path d="M14 24 C4 17 2 12 4 8 a5.5 5.5 0 0 1 10 -1 a5.5 5.5 0 0 1 10 1 c2 4 0 9 -10 16z" fill="${C.pink}" ${S}/>`,
   moon: `<path d="M18 3 a11 11 0 1 0 7 17 a9 9 0 0 1 -7 -17z" fill="${C.gold}" ${S}/>`,
   firework: `<path d="M14 2 v6 M14 20 v6 M2 14 h6 M20 14 h6 M5.5 5.5 l4 4 M18.5 18.5 l4 4 M5.5 22.5 l4 -4 M18.5 9.5 l4 -4" stroke="${C.red}" stroke-width="3" stroke-linecap="round"/><circle cx="14" cy="14" r="3.5" fill="${C.yellow}" ${S}/>`,
+  // Rainbow Ribbon (3.33+)
+  rainbow: `<path d="M3 21 a11 11 0 0 1 22 0" fill="none" stroke="${RAINBOW_COLORS[0]}" stroke-width="3"/><path d="M6.5 21 a7.5 7.5 0 0 1 15 0" fill="none" stroke="${RAINBOW_COLORS[2]}" stroke-width="3"/><path d="M10 21 a4 4 0 0 1 8 0" fill="none" stroke="${RAINBOW_COLORS[4]}" stroke-width="3"/><path d="M1.5 21 h25" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>`,
+  budget: `<rect x="4" y="5" width="20" height="18" rx="4" fill="${W}" ${S}/><path d="M9 11 h10 M9 16 h6" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="19" r="5" fill="${C.red}" ${S}/><path d="M20 16.5 v3 l1.6 1" fill="none" stroke="${W}" stroke-width="1.8" stroke-linecap="round"/>`,
+  chameleon: `<circle cx="9" cy="10" r="5.5" fill="${C.red}" ${S}/><circle cx="19" cy="10" r="5.5" fill="${C.blue}" ${S}/><circle cx="14" cy="19" r="5.5" fill="${C.yellow}" ${S}/><path d="M12 6 q2 -3 4 0" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`,
+  relay: `<rect x="2" y="9" width="7" height="14" rx="2" fill="${C.pink}" ${S}/><rect x="10.5" y="7" width="7" height="16" rx="2" fill="${C.mint}" ${S}/><rect x="19" y="5" width="7" height="18" rx="2" fill="${C.gold}" ${S}/>`,
 } as const;
 
 export type IconName = keyof typeof ICONS;

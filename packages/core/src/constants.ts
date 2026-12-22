@@ -122,3 +122,7 @@ export const LEVEL_SPEED_MAX = 2.2;
 
 export const MAX_GARBAGE_PER_DROP = 4;
 export const MAX_LEVEL = 20;
+
+// Rainbow Ribbon (3.33+), the secret world after the Journey
+export const CHAMELEON_FRAMES = 36; // ~0.6 s: the board holds while the Jellies shift flavor
+export const RELAY_FRAMES = 54; // ~0.9 s: the next jar of a Relay drops in before play goes on

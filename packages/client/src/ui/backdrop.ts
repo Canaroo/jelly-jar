@@ -3,7 +3,7 @@
  * with a ring ripple, and the previous one is removed underneath. Reduced motion: a plain crossfade.
  */
 import { reducedMotion as rm } from '../tuning';
-import { THEMES, type Theme } from './stages';
+import { worldTheme, type Theme } from './stages';
 
 const root = document.getElementById('backdrop')!;
 let current = -1;
@@ -11,7 +11,7 @@ let current = -1;
 function layer(t: Theme): HTMLDivElement {
   const el = document.createElement('div');
   el.className = 'bd-layer';
-  el.style.background = `radial-gradient(ellipse at 50% 30%, ${t.top} 0%, ${t.bottom} 85%)`;
+  el.style.background = t.sky ?? `radial-gradient(ellipse at 50% 30%, ${t.top} 0%, ${t.bottom} 85%)`;
   const motif = document.createElement('div');
   motif.className = 'bd-motif';
   motif.style.backgroundImage = t.motif;
@@ -21,11 +21,11 @@ function layer(t: Theme): HTMLDivElement {
 
 const reducedMotion = () => !!rm?.matches;
 
-/** Switch to theme `i`. `animate` false snaps (first paint). Returns true if it changed. */
+/** Switch to theme `i` (10: Rainbow Ribbon). `animate` false snaps (first paint). Returns true if it changed. */
 export function showTheme(i: number, animate = true): boolean {
   if (i === current) return false;
   current = i;
-  const t = THEMES[i];
+  const t = worldTheme(i);
   document.documentElement.style.setProperty('--accent', t.accent);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.bottom);
 

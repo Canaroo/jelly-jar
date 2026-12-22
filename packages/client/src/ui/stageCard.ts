@@ -1,5 +1,5 @@
 import type { JourneyStage } from '@jelly/core';
-import { THEMES, type StageInfo } from './stages';
+import { worldTheme, type StageInfo } from './stages';
 import { C } from '../tokens';
 import { icon } from './icons';
 
@@ -28,7 +28,11 @@ export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
 export function showJourneyCard(st: JourneyStage, jellies: number, holdSec: number, par = 0): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
-  showCard(st.twist ? 'SPECIAL STAGE' : 'STAGE', st.label, THEMES[st.world].name, [`${jellies} Jellies`, `${speed} speed`], holdSec, twist, par);
+  const kicker = st.rainbow ? 'RAINBOW STAGE' : st.twist ? 'SPECIAL STAGE' : 'STAGE';
+  // a Drop Budget's par is its limit: the card says so instead of offering a bonus
+  const parText = st.twist?.kind === 'dropBudget' ? 'Your whole budget: run out and the stage ends' : undefined;
+  const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
+  showCard(kicker, st.label, worldTheme(st.world).name, meta, holdSec, twist, par, parText);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */
@@ -40,7 +44,7 @@ export function showRoundCard(round: number, sub: string, meta: string[], holdSe
  * `par` (3.15+): the level's par gets its own big row on the card, "PAR 12 Drops", with what it's for, so it
  * can't be missed (it used to be a small "Par 12" at the end of the How points work chip).
  */
-function showCard(kicker: string, num: string, name: string, meta: string[], holdSec: number, extra = '', par = 0): void {
+function showCard(kicker: string, num: string, name: string, meta: string[], holdSec: number, extra = '', par = 0, parText = 'Clear the jar in fewer for a bonus'): void {
   hideStageCard();
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   card.innerHTML = `
@@ -48,9 +52,9 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     <div class="num">${num}</div>
     <div class="name">${e(name)}</div>
     <div class="meta">${meta.map((m) => `<span>${e(m)}</span>`).join('')}${extra}</div>
-    ${par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">Clear the jar in fewer for a bonus</span></div>` : ''}
+    ${par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">${e(parText)}</span></div>` : ''}
     ${par > 0 ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}`;
-  card.className = '';
+  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : '';
   void card.offsetWidth; // restart the entrance animation
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
   timers.push(window.setTimeout(() => card.classList.add('hidden'), (holdSec + 0.1) * 1000));
@@ -76,6 +80,11 @@ const TWIST_ICON: Record<string, string> = {
   solidFast: icon('paint') + icon('wind'),
   tallFast: icon('moon'),
   finale: icon('firework'),
+  stripes: icon('rainbow'),
+  peakParade: icon('castle') + icon('paint'),
+  dropBudget: icon('budget'),
+  chameleon: icon('chameleon'),
+  relay: icon('relay'),
 };
 const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];
 
@@ -95,6 +104,7 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   special = document.createElement('div');
   special.id = 'specialcard';
+  if (st.rainbow) special.className = 'rainbow';
   special.setAttribute('role', 'status');
   special.setAttribute('aria-live', 'polite');
   const bits = Array.from({ length: 22 }, (_, i) => {
@@ -106,8 +116,8 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
     <div class="sp-fx" aria-hidden="true">${bits}</div>
     <div class="sp-card">
       <div class="sp-burst" aria-hidden="true"></div>
-      <div class="sp-rib">SPECIAL STAGE!</div>
-      <div class="sp-id">${e(st.id)}</div>
+      <div class="sp-rib">${st.rainbow ? 'RAINBOW STAGE!' : 'SPECIAL STAGE!'}</div>
+      <div class="sp-id">${e(st.label)}</div>
       <div class="sp-ic" aria-hidden="true">${TWIST_ICON[st.twist.kind] ?? icon('star')}</div>
       <div class="sp-name">${e(st.twist.name)}</div>
       <div class="sp-text">${e(st.twist.text)}</div>

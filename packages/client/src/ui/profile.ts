@@ -1,4 +1,4 @@
-import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, TOON_KINDS, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, RAINBOW, TOON_KINDS, rainbowOpen, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -252,7 +252,10 @@ export function noteStage(id: string, score: number, stars: number): { newBest: 
   return { newBest: score > (old?.score ?? 0), firstClear: !old, oldStars: old?.stars ?? 0 };
 }
 
-export const journeyStars = (p: JourneyProgress): number => Object.values(p).reduce((n, b) => n + (b.stars || 0), 0);
+/** Journey stars (out of 150): Rainbow Ribbon's stages ("R-1".."R-5") count on their own, in rainbowStars. */
+export const journeyStars = (p: JourneyProgress): number => Object.entries(p).reduce((n, [k, b]) => (isRainbowKey(k) ? n : n + (b.stars || 0)), 0);
+export const rainbowStars = (p: JourneyProgress): number => RAINBOW.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
+const isRainbowKey = (k: string) => k.startsWith('R-');
 
 /**
  * Worlds that were open before 3.24 (five stages a world, so bigger star gates): worked out once, the first time
@@ -287,6 +290,11 @@ export function worldOpen(world: number, p: JourneyProgress): boolean {
  * open too: since 3.24 a new stage can sit before one you cleared in the three-a-world Journey.
  */
 export function stageOpen(index: number, p: JourneyProgress): boolean {
+  if (index >= JOURNEY.length) {
+    // Rainbow Ribbon: its star gates (a stage once cleared stays open)
+    const r = RAINBOW[index - JOURNEY.length];
+    return !!r && (!!p[r.id] || rainbowOpen(r.stage, journeyStars(p), (id) => !!p[id]));
+  }
   const s = JOURNEY[index];
   if (!s || !worldOpen(s.world, p)) return false;
   return index === 0 || !!p[s.id] || !!p[JOURNEY[index - 1].id];
@@ -300,5 +308,7 @@ export function stageOpen(index: number, p: JourneyProgress): boolean {
 export function nextStage(p: JourneyProgress): number {
   const open = JOURNEY.filter((s) => stageOpen(s.index, p));
   const furthest = Math.max(-1, ...JOURNEY.filter((s) => p[s.id]).map((s) => s.index));
-  return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
+  // Rainbow Ribbon (3.33+): once the Journey is all cleared, an open Rainbow stage not cleared yet comes next
+  const rainbow = RAINBOW.find((s) => !p[s.id] && stageOpen(s.index, p));
+  return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? rainbow ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
 }

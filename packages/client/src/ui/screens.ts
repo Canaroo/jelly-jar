@@ -1,7 +1,7 @@
 import { bindHowTo, howToHtml } from './howto';
 import { POINTS_SEEN, pointsHtml, type PointsInfo } from './points';
 import { boingLetter, hideHomeHint, homeHint, menuBackdrop } from './menubg';
-import { JOURNEY, SHAKE_MIN_POPS, stageLabelOf, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, SHAKE_MIN_POPS, stageLabelOf, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import { reducedMotion } from '../tuning';
@@ -28,7 +28,7 @@ import {
 let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
-import { badgeChip, championShown, type ChampKind } from './champion';
+import { badgeChip, championKind, championShown, isRainbowKind, type ChampKind } from './champion';
 import { beatenAlerts, endlessAlertFor, endlessKey, stageRank, takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
 import { C } from '../tokens';
@@ -61,9 +61,11 @@ export interface Settings {
   fever: boolean;
   /** Post finished runs to the world leaderboard (when the game has one). */
   worldScores: boolean;
+  /** 3.33+: the Rainbow Legend's jar, its rim shifting through the rainbow (only once that title is earned). */
+  rainbowJar: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'dock' | 'fever' | 'worldScores';
+type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'dock' | 'fever' | 'worldScores' | 'rainbowJar';
 /**
  * Every on/off option, defined once (2.9+): Settings lists them all with their hints; the pause screen shows the
  * ones you'd change mid-game (`pause`) as chips, under the same names.
@@ -79,12 +81,13 @@ const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean; ic: I
   { key: 'holdDrop', label: 'Hold to drop', hint: 'Hold still: it drops to your finger', pause: true, ic: 'hold', c: C.blue77 },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true, ic: 'pad', c: C.plum80 },
   { key: 'dock', label: 'Buttons under the jar', hint: 'Rush and Drop in thumb reach; the jar shrinks a little', pause: true, ic: 'hand', c: C.pink },
+  { key: 'rainbowJar', label: 'Rainbow jar', hint: 'Your Rainbow Legend prize', pause: false, ic: 'rainbow', c: C.pink },
   { key: 'worldScores', label: 'World scores', hint: 'Put your runs on the world boards', pause: false, ic: 'globe', c: C.blue },
 ];
 const TOGGLES = OPTIONS.filter((o) => o.pause);
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, dock: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, dock: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true, rainbowJar: true };
 
 export function loadSettings(): Settings {
   try {
@@ -248,7 +251,7 @@ function sheetHead(title: string): string {
   return `<h1 class="tab">${title}</h1>`;
 }
 
-const SWITCHES = () => OPTIONS.filter((o) => o.key !== 'worldScores' || leaderboardOn());
+const SWITCHES = () => OPTIONS.filter((o) => (o.key !== 'worldScores' || leaderboardOn()) && (o.key !== 'rainbowJar' || isRainbowKind(championKind())));
 
 function scoreRow(e: ScoreEntry, i: number): string {
   const d = new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -404,7 +407,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       // 3.17: Play asks which way to play, and says what each one is (Endless used to look like a side button)
       const jp = loadJourney();
       const started = Object.keys(jp).length > 0;
-      const js = JOURNEY[nextStage(jp)];
+      const js = ALL_STAGES[nextStage(jp)];
       const jStars = journeyStars(jp);
       const best = bestScore();
       const badge = (n: number, what: string) =>
@@ -1077,6 +1080,8 @@ export interface StageResult {
   won: boolean;
   /** The player left from the pause screen. */
   quit?: boolean;
+  /** Rainbow Ribbon's Drop Budget ran out (the jar didn't overflow). */
+  outOfDrops?: boolean;
   score: number;
   stars: number;
   /** Stars this stage had before (0: first clear). */
@@ -1125,15 +1130,15 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
   const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
   const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">${STAR}</span>`).join('');
   show(`
-    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${stageLabelOf(r.id)} cleared!` : r.quit ? `Stage ${stageLabelOf(r.id)}` : 'Overflow!'}</h1>
+    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${stageLabelOf(r.id)} cleared!` : r.quit ? `Stage ${stageLabelOf(r.id)}` : r.outOfDrops ? 'Out of Drops!' : 'Overflow!'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
     ${r.won && r.stars < 3 ? starGoalsHtml(r.score, r.targets, starAt(r.stars) + 0.2) : ''}
-    <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : lossLine(r.popped)}</p>
+    <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : r.outOfDrops ? `The Drop Budget ran out. ${lossLine(r.popped)}` : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${r.champ === 'gold' ? 'Perfect! Claim your gold badge' : 'You finished the Journey!'}</button>` : ''}
+    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it' }[r.champ]}</button>` : ''}
     ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
   `);
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
@@ -1232,10 +1237,10 @@ export function showPracticePause(settings: Settings, onResume: () => void, onFr
 }
 
 export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo): void {
-  const st = JOURNEY.find((x) => x.id === id);
+  const st = ALL_STAGES.find((x) => x.id === id);
   show(`
     <h1 class="tab">Paused</h1>
-    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
+    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.rainbow ? `<small>Rainbow stage</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">${icon('play')}Resume</button>
     <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>
