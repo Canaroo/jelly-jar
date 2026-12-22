@@ -233,6 +233,19 @@ export class JarView extends Container {
   statsRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Where the par meter goes (under the Jelly counts), when the level has a par; null for none. */
   parRect: { x: number; y: number; w: number; h: number } | null = null;
+  /**
+   * 3.32+: room (px) wanted under the jar for the button dock (Sugar Rush and Drop), in portrait. The dock is only
+   * used when the jar is already as big as it can be without it, i.e. the screen ran out of width first (tall phones
+   * in full screen): it never makes the jar smaller. 0 = never. Set with `setDockRoom`.
+   */
+  private dockRoom = 0;
+  /** This layout has the dock: its height in px, just under the jar's die-cut edge; 0 for none. */
+  dock = 0;
+  setDockRoom(px: number): void {
+    if (px === this.dockRoom) return;
+    this.dockRoom = px;
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
   /** The level has a par: keep room for its meter. Set with `setParRoom`. */
   private parRoom = false;
   setParRoom(on: boolean): void {
@@ -472,8 +485,11 @@ export class JarView extends Container {
       c = this.cell = Math.floor(Math.min((h - 14) / (VISIBLE_H + BAR_H + BAR_GAP + 0.2), (w - 2 * EDGE) / W));
       this.stretch = Math.min(MAX_STRETCH, Math.max(1, (w - 2 * EDGE) / (W * c)));
       const total = (VISIBLE_H + BAR_H + BAR_GAP) * c;
-      this.position.set(Math.round((w - W * c * this.stretch) / 2), Math.round((h - total) / 2 + (BAR_H + BAR_GAP) * c));
+      // the dock goes in only if the spare height (beyond the usual margin) already holds it: same cell size
+      this.dock = this.dockRoom && h - 14 - (VISIBLE_H + BAR_H + BAR_GAP + 0.2) * c >= this.dockRoom ? this.dockRoom : 0;
+      this.position.set(Math.round((w - W * c * this.stretch) / 2), Math.round((h - total - this.dock) / 2 + (BAR_H + BAR_GAP) * c));
     } else {
+      this.dock = 0;
       this.stretch = 1;
       const sideCols = 2.6;
       c = this.cell = Math.floor(Math.min((h - 24) / (VISIBLE_H + 0.8), (w - 32) / (W + sideCols)));

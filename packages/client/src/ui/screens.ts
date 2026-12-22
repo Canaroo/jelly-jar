@@ -928,7 +928,7 @@ export function showRushIntro(onGotIt: () => void, onUseNow: () => void, touch: 
     <div class="rush-demo ri-in" style="--d:2">
       <div class="ri-row hot">${j(C.red).repeat(3)}<span class="ri-pop">pop!</span></div>
     </div>
-    <p class="rush-sub ri-in" style="--d:3">It lasts 30 seconds of play: the clock waits while things pop. When it ends, you get a <b>Sugar Crash</b> bonus that grows fast with everything it popped, so it’s worth most when the jar is crowded. ${touch ? 'Tap' : 'Click (or press <b>R</b>)'} the pink candy, top left, when you’re ready.</p>
+    <p class="rush-sub ri-in" style="--d:3">It lasts 30 seconds of play: the clock waits while things pop. When it ends, you get a <b>Sugar Crash</b> bonus that grows fast with everything it popped, so it’s worth most when the jar is crowded. ${touch ? 'Tap' : 'Click (or press <b>R</b>)'} the pink candy, ${document.body.classList.contains('dock') ? 'bottom' : 'top'} left, when you’re ready.</p>
     <div class="ri-in" style="--d:4">
       <button class="btn primary" id="rush-now">Rush now!</button>
       <button class="btn" id="rush-later">Save it for later</button>
