@@ -165,9 +165,10 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
       <h1 class="ch-title">${tx.title}</h1>
       <div class="ch-stage">
         <div class="ch-rays" aria-hidden="true"></div>
+        ${rb ? '<div class="ch-arch" aria-hidden="true"></div>' : ''}
         <div class="ch-crowd l">${fans('l')}</div>
         <div class="ch-hero">
-          ${prizeJelly(1, 'ch-jelly')}
+          ${prizeJelly(1, 'ch-jelly', rb)}
           <div class="ch-plinth"><b>1</b><span class="ch-pname">${esc(name || 'You')}</span></div>
         </div>
         <div class="ch-crowd r">${fans('r')}</div>
@@ -452,10 +453,11 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   // rays behind the podium
   ctx.save();
   ctx.translate(W / 2, 640);
-  ctx.globalAlpha = 0.12;
+  ctx.globalAlpha = rb ? 0.2 : 0.12;
   ctx.fillStyle = gold ? C.gold : C.white;
   for (let i = 0; i < 16; i++) {
     ctx.rotate((Math.PI * 2) / 16);
+    if (rb) ctx.fillStyle = RAINBOW_COLORS[i % RAINBOW_COLORS.length];
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(-70, -900);
@@ -463,6 +465,19 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
     ctx.fill();
   }
   ctx.restore();
+  // Rainbow Legend (3.34+): a big rainbow arching over the podium
+  if (rb) {
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.lineWidth = 34;
+    RAINBOW_COLORS.forEach((col, i) => {
+      ctx.strokeStyle = col;
+      ctx.beginPath();
+      ctx.arc(W / 2, 900, 470 - i * 34, Math.PI, 0);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
   // confetti (seeded, so the same card each time)
   let s = 7;
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
@@ -491,17 +506,20 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   ctx.fillStyle = C.white;
   fitText(ctx, tx.card, W / 2, 260, 980, 118, (px) => `400 ${px}px "Permanent Marker", cursive`);
   // the crowned Jelly on the plinth
-  const jellySvg = prizeJelly(1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="561" ');
+  const jellySvg = prizeJelly(1, '', rb).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="561" ');
   const [jel, bdg] = await Promise.all([svgImage(jellySvg), svgImage(badgeSvg(kind, '', true))]).catch(() => [null, null] as const);
   const plinthY = 830;
   if (jel) ctx.drawImage(jel, W / 2 - 260, plinthY - 520, 520, 561);
   ctx.fillStyle = INK;
   roundRect(ctx, W / 2 - 230, plinthY, 460, 190, 26);
   ctx.fill();
-  const pg = ctx.createLinearGradient(0, plinthY, 0, plinthY + 180);
-  pg.addColorStop(0, C.gold90);
-  pg.addColorStop(0.6, C.yellow);
-  pg.addColorStop(1, C.gold70);
+  const pg = rb ? ctx.createLinearGradient(W / 2 - 222, 0, W / 2 + 222, 0) : ctx.createLinearGradient(0, plinthY, 0, plinthY + 180);
+  if (rb) RAINBOW_COLORS.forEach((col, i) => pg.addColorStop(i / (RAINBOW_COLORS.length - 1), col));
+  else {
+    pg.addColorStop(0, C.gold90);
+    pg.addColorStop(0.6, C.yellow);
+    pg.addColorStop(1, C.gold70);
+  }
   ctx.fillStyle = pg;
   roundRect(ctx, W / 2 - 222, plinthY + 8, 444, 170, 20);
   ctx.fill();

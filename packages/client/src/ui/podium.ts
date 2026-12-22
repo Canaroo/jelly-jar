@@ -4,6 +4,7 @@
  * Drawn in the same inline-SVG style as the menus' Jellies (ui/howto.ts), animated with CSS.
  */
 import { jelly } from './howto';
+import { RAINBOW_COLORS } from './stages';
 
 const INK = '#1a1030';
 const RED = '#ff2a55';
@@ -43,6 +44,33 @@ function crown(): string {
     <circle cx="0" cy="-41" r="2.4" fill="#fff3b0" stroke="${INK}" stroke-width="1.4"/>
     <circle cx="19" cy="-36" r="2.2" fill="#fff3b0" stroke="${INK}" stroke-width="1.4"/>
     <path d="M-6 -35 l3 -4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+  </g>`;
+}
+
+let rbIds = 0;
+
+/**
+ * The Rainbow Legend's crown (3.34+): taller than the Jelly Crown, five points, a band of rainbow stripes with a
+ * gem of every color, a little rainbow arching over the top and a glint. Drawn on the Rainbow Legend's champion.
+ */
+function rainbowCrown(): string {
+  const id = `rbc${++rbIds}`;
+  const rb = RAINBOW_COLORS;
+  const stops = rb.map((c, i) => `<stop offset="${(i / (rb.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('');
+  // five points: the outline, tips at these x/y
+  const tips: [number, number][] = [[-21, -40], [-11, -46], [0, -52], [11, -46], [21, -40]];
+  const d = `M-18 -18 L-21 -40 L-14 -29 L-11 -46 L-5 -31 L0 -52 L5 -31 L11 -46 L14 -29 L21 -40 L18 -18 Q0 -13 -18 -18 Z`;
+  const gems = tips.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 2 ? 3.4 : 2.7}" fill="${rb[[0, 1, 2, 4, 5][i]]}" stroke="${INK}" stroke-width="1.5"/>`).join('');
+  const bandGems = [-12, -4, 4, 12].map((x, i) => `<rect x="${x - 2.4}" y="-24.5" width="4.8" height="4.8" rx="1" transform="rotate(45 ${x} -22)" fill="${rb[[0, 2, 3, 5][i]]}" stroke="${INK}" stroke-width="1.3"/>`).join('');
+  const arcs = rb.map((c, i) => `<path d="M${-15 + i * 1.6} -54 A${15 - i * 1.6} ${12 - i * 1.4} 0 0 1 ${15 - i * 1.6} -54" fill="none" stroke="${c}" stroke-width="1.7"/>`).join('');
+  return `<g class="pz-crown pz-rbcrown">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0">${stops}</linearGradient></defs>
+    <g class="pz-rbarc" opacity=".9">${arcs}</g>
+    <path d="${d}" fill="url(#${id})" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M-17 -21 Q0 -16 17 -21" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round" opacity=".35"/>
+    <path d="M-16 -26 Q0 -21 16 -26" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".35"/>
+    ${bandGems}${gems}
+    <path d="M-7 -40 l3 -6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>
   </g>`;
 }
 
@@ -87,18 +115,20 @@ const sparkle = (x: number, y: number, r: number, cls = '') =>
   `<path class="pz-spark ${cls}" d="M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r} Z" fill="#fff7c2"/>`;
 
 /** The place's Jelly with its prize, as a standalone SVG (podium, and the result-screen celebration). */
-export function prizeJelly(place: Place, cls = ''): string {
+export function prizeJelly(place: Place, cls = '', rainbow = false): string {
   const p = PLACE[place];
   const face = place === 1 ? 'happy' : place === 2 ? 'wow' : 'happy';
   const extras =
     place === 1
-      ? `${crown()}${sparkle(-26, -32, 5, 's1')}${sparkle(25, -40, 4, 's2')}${sparkle(29, -8, 3.4, 's3')}`
+      ? rainbow
+        ? `${rainbowCrown()}${sparkle(-30, -40, 5, 's1')}${sparkle(29, -50, 4.4, 's2')}${sparkle(31, -10, 3.4, 's3')}${sparkle(-31, -6, 3, 's2')}`
+        : `${crown()}${sparkle(-26, -32, 5, 's1')}${sparkle(25, -40, 4, 's2')}${sparkle(29, -8, 3.4, 's3')}`
       : place === 2
         ? `${spoon()}${sparkle(36, -58, 4, 's1')}`
         : `<g transform="scale(-1 1)">${plunger()}</g>${sparkle(42, -64, 3.6, 's2')}`; // on its outer (right) side, clear of #1
   // the prize is drawn behind the body (arms hold it from the side), the crown on top
   const body = jelly(0, 0, p.color, face, 1);
-  return `<svg class="pz-jelly pz-${place} ${cls}" viewBox="-38 -60 76 82" aria-label="${p.prize}">
+  return `<svg class="pz-jelly pz-${place} ${cls}" viewBox="-38 -60 76 82" aria-label="${rainbow ? 'Rainbow Crown' : p.prize}">
     <ellipse cx="0" cy="18" rx="20" ry="3.6" fill="${INK}" opacity=".25"/>
     ${place === 1 ? body + extras : extras + body}
   </svg>`;
