@@ -51,6 +51,8 @@ export interface Settings {
   ghost: boolean;
   /** On-screen controller buttons instead of finger-follow gestures. */
   buttons: boolean;
+  /** 3.32+: the Sugar Rush and Drop buttons in a tray under the jar (the jar is drawn a bit smaller), not its top corners. */
+  dock: boolean;
   /** Finger-follow: holding a finger still makes the Drop fall fast (soft drop). Off by default. */
   holdDrop: boolean;
   /** Finger-follow: a quick flick straight down, as its own stroke, drops the Drop (2.6+). On by default. */
@@ -61,7 +63,7 @@ export interface Settings {
   worldScores: boolean;
 }
 
-type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'fever' | 'worldScores';
+type Toggle = 'music' | 'sound' | 'voices' | 'haptics' | 'ghost' | 'holdDrop' | 'flickDrop' | 'buttons' | 'dock' | 'fever' | 'worldScores';
 /**
  * Every on/off option, defined once (2.9+): Settings lists them all with their hints; the pause screen shows the
  * ones you'd change mid-game (`pause`) as chips, under the same names.
@@ -76,12 +78,13 @@ const OPTIONS: { key: Toggle; label: string; hint: string; pause: boolean; ic: I
   { key: 'flickDrop', label: 'Flick to drop', hint: 'Lift, then flick straight down', pause: true, ic: 'flick', c: C.red },
   { key: 'holdDrop', label: 'Hold to drop', hint: 'Hold still: it drops to your finger', pause: true, ic: 'hold', c: C.blue77 },
   { key: 'buttons', label: 'On-screen buttons', hint: 'A d-pad instead of dragging', pause: true, ic: 'pad', c: C.plum80 },
+  { key: 'dock', label: 'Buttons under the jar', hint: 'Rush and Drop in thumb reach; the jar shrinks a little', pause: true, ic: 'hand', c: C.pink },
   { key: 'worldScores', label: 'World scores', hint: 'Put your runs on the world boards', pause: false, ic: 'globe', c: C.blue },
 ];
 const TOGGLES = OPTIONS.filter((o) => o.pause);
 
 const KEY = 'jellyjar.settings';
-const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true };
+const DEFAULTS: Settings = { level: 0, speed: 'med', music: true, sound: true, voices: true, haptics: true, ghost: false, buttons: false, dock: false, holdDrop: false, flickDrop: true, fever: false, worldScores: true };
 
 export function loadSettings(): Settings {
   try {

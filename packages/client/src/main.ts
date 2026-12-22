@@ -117,10 +117,9 @@ const relayout = (force = false) => {
  * Puts the DOM overlays on the jar. Runs after *every* jar layout (window resize, theme change,
  * entering or leaving versus, which resizes the stats box), so level/score can't be left behind.
  */
-/** The button dock (3.32+): its height (px) under the jar, the buttons in it, and how far under the jar's glass it starts. */
-const DOCK_H = 50;
+/** The button dock ("Buttons under the jar", 3.32+): its height (px) and the buttons in it (Hoober: ~12 mm at the bottom). */
+const DOCK_H = 52;
 const DOCK_BTN = 46;
-const DOCK_DROP = 8;
 /** The gap between the top strip and the jar, where the collar is (jar.ts BAR_GAP, in cells). */
 const BAR_GAP_PX = (cell: number) => cell * 0.85;
 /** Space kept between the corner buttons and the screen's sides (edge swipes start there). */
@@ -159,14 +158,14 @@ const placeOverlays = () => {
   const scrR = window.innerWidth - ar.left;
   let dropInset = 6;
   let rushInset = 6;
-  // 3.32+: the button dock under the jar, when the jar had spare room under it (tall phones in full screen).
-  // Rush on the left, Drop on the right, in the thumb's reach and off the stack; elsewhere they keep the top corners.
+  // 3.32+ "Buttons under the jar": Rush on the left, Drop on the right, in a tray under the jar, in the thumb's
+  // reach and never over the stack. Otherwise they keep the jar's top corners.
   const dock = jar.dock;
   document.body.classList.toggle('dock', !!dock);
   const dockEl = document.getElementById('dock')!;
   if (dock) {
     const { w, h } = jar.jarSize;
-    const top = oy + jar.y + h + DOCK_DROP;
+    const top = oy + jar.y + jar.dockTop;
     dockEl.style.left = `${ox + jar.x - 4}px`;
     dockEl.style.top = `${top}px`;
     dockEl.style.width = `${w + 8}px`;
@@ -300,8 +299,8 @@ function applySettings(s: Settings): void {
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
   const buttonsOn = eff().buttons;
-  // the button dock under the jar, where there's room for it; the controller strip has its own Drop button
-  jar.setDockRoom(buttonsOn ? 0 : DOCK_H);
+  // "Buttons under the jar": the dock (not with the controller strip, which has its own Drop button)
+  jar.setDockRoom(eff().dock && !buttonsOn ? DOCK_H : 0);
   if (document.body.classList.contains('buttons') !== buttonsOn) {
     document.body.classList.toggle('buttons', buttonsOn);
     relayout(true);
