@@ -233,6 +233,21 @@ export class JarView extends Container {
   statsRect: { x: number; y: number; w: number; h: number } | null = null;
   /** Where the par meter goes (under the Jelly counts), when the level has a par; null for none. */
   parRect: { x: number; y: number; w: number; h: number } | null = null;
+  /**
+   * 3.32+ "Buttons under the jar" setting: the height (px) of the button dock (Sugar Rush and Drop) to keep under the
+   * jar in portrait, below its die-cut edge. The jar is drawn a little smaller to make the room (the grid, and so
+   * scoring, is the same). 0 = no dock. Set with `setDockRoom`.
+   */
+  private dockRoom = 0;
+  /** This layout has the dock: its height in px; 0 for none. */
+  dock = 0;
+  /** Where the dock starts, in px from the top of the jar's grid (clear of the jar's die-cut edge and shadow). */
+  dockTop = 0;
+  setDockRoom(px: number): void {
+    if (px === this.dockRoom) return;
+    this.dockRoom = px;
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
   /** The level has a par: keep room for its meter. Set with `setParRoom`. */
   private parRoom = false;
   setParRoom(on: boolean): void {
@@ -469,11 +484,18 @@ export class JarView extends Container {
     let c: number;
     if (this.topBar) {
       // strip (BAR_H) + gap for the garbage droplets (BAR_GAP) above the jar
-      c = this.cell = Math.floor(Math.min((h - 14) / (VISIBLE_H + BAR_H + BAR_GAP + 0.2), (w - 2 * EDGE) / W));
+      // the dock (when it's on) takes its height plus about 22 px for the jar's die-cut edge above it
+      const dockH = this.dockRoom ? this.dockRoom + 22 : 0;
+      c = this.cell = Math.floor(Math.min((h - 14 - dockH) / (VISIBLE_H + BAR_H + BAR_GAP + 0.2), (w - 2 * EDGE) / W));
       this.stretch = Math.min(MAX_STRETCH, Math.max(1, (w - 2 * EDGE) / (W * c)));
       const total = (VISIBLE_H + BAR_H + BAR_GAP) * c;
-      this.position.set(Math.round((w - W * c * this.stretch) / 2), Math.round((h - total) / 2 + (BAR_H + BAR_GAP) * c));
+      this.dock = this.dockRoom;
+      // under the die-cut edge and its hard shadow (see dieCut and the glass), plus a little air
+      this.dockTop = this.dock ? VISIBLE_H * c + Math.ceil(this.dieCut().e + Math.max(4, c * 0.14)) + 2 : 0;
+      const below = this.dock ? this.dockTop - VISIBLE_H * c + this.dock : 0;
+      this.position.set(Math.round((w - W * c * this.stretch) / 2), Math.round((h - total - below) / 2 + (BAR_H + BAR_GAP) * c));
     } else {
+      this.dock = this.dockTop = 0;
       this.stretch = 1;
       const sideCols = 2.6;
       c = this.cell = Math.floor(Math.min((h - 24) / (VISIBLE_H + 0.8), (w - 32) / (W + sideCols)));

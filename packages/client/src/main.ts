@@ -117,6 +117,11 @@ const relayout = (force = false) => {
  * Puts the DOM overlays on the jar. Runs after *every* jar layout (window resize, theme change,
  * entering or leaving versus, which resizes the stats box), so level/score can't be left behind.
  */
+/** The button dock ("Buttons under the jar", 3.32+): its height (px) and the buttons in it (Hoober: ~12 mm at the bottom). */
+const DOCK_H = 52;
+const DOCK_BTN = 46;
+/** The gap between the top strip and the jar, where the collar is (jar.ts BAR_GAP, in cells). */
+const BAR_GAP_PX = (cell: number) => cell * 0.85;
 /** Space kept between the corner buttons and the screen's sides (edge swipes start there). */
 const EDGE_GAP = 40;
 const placeOverlays = () => {
@@ -153,6 +158,36 @@ const placeOverlays = () => {
   const scrR = window.innerWidth - ar.left;
   let dropInset = 6;
   let rushInset = 6;
+  // 3.32+ "Buttons under the jar": Rush on the left, Drop on the right, in a tray under the jar, in the thumb's
+  // reach and never over the stack. Otherwise they keep the jar's top corners.
+  const dock = jar.dock;
+  document.body.classList.toggle('dock', !!dock);
+  const dockEl = document.getElementById('dock')!;
+  if (dock) {
+    const { w, h } = jar.jarSize;
+    const top = oy + jar.y + jar.dockTop;
+    dockEl.style.left = `${ox + jar.x - 4}px`;
+    dockEl.style.top = `${top}px`;
+    dockEl.style.width = `${w + 8}px`;
+    dockEl.style.height = `${dock}px`;
+    const size = Math.min(DOCK_BTN, dock - 4);
+    const by = top + (dock - size) / 2;
+    const db = document.getElementById('dropbtn')!;
+    db.style.width = db.style.height = `${size}px`;
+    db.style.left = `${Math.min(ox + jar.x + w - size - 12, scrR - EDGE_GAP - size)}px`;
+    db.style.top = `${by}px`;
+    const rb = document.getElementById('rushbtn')!;
+    rb.style.width = rb.style.height = `${size}px`;
+    rb.style.left = `${Math.max(ox + jar.x + 12, scrL + EDGE_GAP)}px`;
+    rb.style.top = `${by}px`;
+    // the middle of the tray, between the two buttons (the Rush clock and pop count go there), from the lollipop's left
+    rb.style.setProperty('--dock-mid', `${(parseFloat(rb.style.left) + size + parseFloat(db.style.left)) / 2 - parseFloat(rb.style.left)}px`);
+    placeTip(ox + jar.x + 10, oy + jar.y + Math.max(20, jar.cell * 0.6), w - 20);
+    jarBox = { x: ox + jar.x, y: oy + jar.y, w, h };
+    placePracticeHand();
+    return;
+  }
+  dockEl.removeAttribute('style');
   // floating Drop button: the jar's top-right corner, opposite the Rush button, clear of the spawn columns
   const btn = document.getElementById('dropbtn');
   if (btn) {
@@ -182,6 +217,9 @@ const placeOverlays = () => {
     rb.style.width = rb.style.height = `${rs}px`;
     rb.style.left = `${left}px`;
     rb.style.top = `${oy + jar.y + 6}px`;
+    // 3.32+: the Rush clock and pop count sit on the jar's collar, above the play area, not hanging over the stack
+    rb.style.setProperty('--collar-x', `${ox + jar.x + jar.jarSize.w / 2 - left}px`);
+    rb.style.setProperty('--collar-y', `${-6 - BAR_GAP_PX(jar.cell) / 2}px`);
   }
   cornerSpan = { cols: Math.ceil(Math.max(dropInset, rushInset, 62) / jar.cell), rows: Math.ceil((8 + 56) / jar.cell) };
   jarBox = { x: ox + jar.x, y: oy + jar.y, w: jar.jarSize.w, h: jar.jarSize.h };
@@ -261,6 +299,8 @@ function applySettings(s: Settings): void {
   setHaptics(s.haptics);
   // "Buttons" brings back the controller strip under the jar; otherwise the jar takes that room
   const buttonsOn = eff().buttons;
+  // "Buttons under the jar": the dock (not with the controller strip, which has its own Drop button)
+  jar.setDockRoom(eff().dock && !buttonsOn ? DOCK_H : 0);
   if (document.body.classList.contains('buttons') !== buttonsOn) {
     document.body.classList.toggle('buttons', buttonsOn);
     relayout(true);
@@ -1864,6 +1904,12 @@ rushBtn.addEventListener('contextmenu', (e) => e.preventDefault());
 /** A corner button fades right down when Jellies or Drops are under it, so the stack stays readable. */
 function fadeCornerButtons(): void {
   const g = game;
+  if (jar.dock) {
+    // in the dock, under the jar: nothing is ever under them
+    rushBtn.classList.remove('under');
+    dropBtn.classList.remove('under');
+    return;
+  }
   const under = (fromLeft: boolean): boolean => {
     if (!g) return false;
     const { cols, rows } = cornerSpan;
@@ -1881,7 +1927,7 @@ function fadeCornerButtons(): void {
 function rushFirstFill(g: Game): void {
   if (g.rushEnabled && g.rushMeter > 0 && !g.rushReady && !rushHinted) {
     rushHinted = true;
-    if (teach('jellyjar.hint.rush')) tip('Your pops are filling the Sugar Rush meter (top left). Fill it up!', 5);
+    if (teach('jellyjar.hint.rush')) tip(`Your pops are filling the Sugar Rush meter (${jar.dock ? 'bottom' : 'top'} left). Fill it up!`, 5);
   }
 }
 let rushHinted = false;
