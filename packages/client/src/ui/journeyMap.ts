@@ -94,7 +94,8 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
     out +=
       `<path d="M${x - 6},${y - 8} v-4 a6,6 0 0 1 12,0 v4" fill="none" stroke="${C.blue67}" stroke-width="3"/>` +
       `<rect x="${x - 9}" y="${y - 9}" width="18" height="12" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
-      `<text x="${x}" y="${y + 21}" text-anchor="middle" class="jnum" fill="${INK}" font-size="14">${need ? `${need}★` : st.label}</text>`;
+      // 3.35+: white with an ink edge (it was ink on the locked jar's dark candy, and hard to read)
+      `<text x="${x}" y="${y + 22}" text-anchor="middle" class="jnum" fill="${C.white}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke" font-size="17">${need ? `${need}★` : st.label}</text>`;
   } else if (state === 'locked') {
     out +=
       `<rect x="${x - 9}" y="${y}" width="18" height="14" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
