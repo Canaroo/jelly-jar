@@ -10,7 +10,7 @@ let current = -1;
 
 function layer(t: Theme, mirror = false): HTMLDivElement {
   const el = document.createElement('div');
-  // Mirror Manor (3.37+): the whole screen sits in a silver looking-glass frame
+  // Mirror Manor (4.0+): the whole screen sits in a silver looking-glass frame
   el.className = mirror ? 'bd-layer bd-mirror' : 'bd-layer';
   el.style.background = t.sky ?? `radial-gradient(ellipse at 50% 30%, ${t.top} 0%, ${t.bottom} 85%)`;
   const motif = document.createElement('div');

@@ -281,14 +281,14 @@ export function noteStage(id: string, score: number, stars: number): { newBest: 
 
 /**
  * Journey stars (out of 150): Rainbow Ribbon's stages ("R-1".."R-5") count on their own, in rainbowStars, and
- * Mirror Manor's ("M1-1".."M10-5", 3.37+) in mirrorStars.
+ * Mirror Manor's ("M1-1".."M10-5", 4.0+) in mirrorStars.
  */
 export const journeyStars = (p: JourneyProgress): number => Object.entries(p).reduce((n, [k, b]) => (isSecretKey(k) ? n : n + (b.stars || 0)), 0);
 export const rainbowStars = (p: JourneyProgress): number => RAINBOW.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
 export const mirrorStars = (p: JourneyProgress): number => MIRROR.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
 const isSecretKey = (k: string) => k.startsWith('R-') || k.startsWith('M');
 
-/** Mirror Manor is on the map: R-5 has been cleared (Rainbow Legend, 3.37+). */
+/** Mirror Manor is on the map: R-5 has been cleared (Rainbow Legend, 4.0+). */
 export const mirrorShown = (p: JourneyProgress): boolean => mirrorRevealed((id) => !!p[id]);
 
 /** A Mirror Manor world opens the way a Journey world does, on Mirror stars and the Mirror world before it cleared. */
@@ -332,7 +332,7 @@ export function worldOpen(world: number, p: JourneyProgress): boolean {
  */
 export function stageOpen(index: number, p: JourneyProgress): boolean {
   if (index >= MIRROR_FIRST) {
-    // Mirror Manor (3.37+): its own worlds, opened on its own stars
+    // Mirror Manor (4.0+): its own worlds, opened on its own stars
     const k = index - MIRROR_FIRST;
     const m = MIRROR[k];
     if (!m || !mirrorWorldOpen(m.world, p)) return false;
@@ -361,7 +361,7 @@ export function nextStage(p: JourneyProgress): number {
   return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? rainbow ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
 }
 
-/** Where Play goes in Mirror Manor (3.37+): the first open Mirror stage not cleared, else the first short of 3 stars, else the last open. */
+/** Where Play goes in Mirror Manor (4.0+): the first open Mirror stage not cleared, else the first short of 3 stars, else the last open. */
 export function nextMirror(p: JourneyProgress): number {
   const open = MIRROR.filter((s) => stageOpen(s.index, p));
   return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? MIRROR[0]).index;

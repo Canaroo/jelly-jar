@@ -3388,7 +3388,7 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
   .prism, #journey .jmap.reveal *, .jreveal, #champ.ch-rainbow, #champ .ch-arch, .pz-rbcrown .pz-rbarc { animation: none !important; }
 }
 
-/* ---------- Mirror Manor (3.37+): the last secret world, an enchanted house of mirrors ---------- */
+/* ---------- Mirror Manor (4.0+): the last secret world, an enchanted house of mirrors ---------- */
 /* silver, with a lilac-to-mint sheen across it like light on an old looking-glass */
 .msilver { background: linear-gradient(115deg, var(--mv1), var(--mv2) 30%, var(--mv5) 48%, var(--mmint) 58%, var(--mv2) 72%, var(--mv1)); }
 #journey .jbottom:has(.jswap) { display: flex; gap: 10px; align-items: stretch; }
@@ -3446,7 +3446,7 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 #journey .jtop.mirror h1 { font-size: 21px; overflow: hidden; text-overflow: ellipsis; padding: 2px 4px 4px 0; }
 #journey .jtop.mirror .jtot { font-size: 15px; padding: 4px 10px; }
 #journey .jbadge.mirror { font-size: 21px; letter-spacing: -.5px; white-space: nowrap; }
-/* Mirror Master / Mirror Monarch (3.37+): a moonlit hall of mirrors, silver and lilac, light streaking across the glass */
+/* Mirror Master / Mirror Monarch (4.0+): a moonlit hall of mirrors, silver and lilac, light streaking across the glass */
 #champ.ch-mirror {
   background:
     repeating-linear-gradient(115deg, transparent 0 90px, color-mix(in srgb, var(--white) 6%, transparent) 90px 130px, transparent 130px 170px, color-mix(in srgb, var(--white) 4%, transparent) 170px 186px),

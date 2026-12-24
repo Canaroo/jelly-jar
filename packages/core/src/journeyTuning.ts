@@ -74,7 +74,7 @@ export const JOURNEY_TUNING_ADDED: readonly { seed: number; par: number; two: nu
   { seed: 5923199, par: 150, two: 9900, three: 18000 }, // 10-4 (key 10-5): bot 19947 + bonus 2100 in 115 Drops
 ];
 
-/** Mirror Manor's 50 stages, M1-1 to M10-5 in play order (3.37+), written by sim/mirror.sim.ts. */
+/** Mirror Manor's 50 stages, M1-1 to M10-5 in play order (4.0+), written by sim/mirror.sim.ts. */
 export const MIRROR_TUNING: readonly { seed: number; par: number; two: number; three: number }[] = [
   { seed: 7147520, par: 14, two: 80, three: 160 }, // M1-1 (key M1-1): bot 80 + bonus 120 in 11 Drops
   { seed: 7147617, par: 43, two: 190, three: 360 }, // M1-2 (key M1-4): bot 120 + bonus 400 in 33 Drops

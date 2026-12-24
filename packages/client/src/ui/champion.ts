@@ -44,7 +44,7 @@ const starD = (x: number, y: number, r: number) => {
  */
 export function badgeSvg(kind: ChampKind, cls = 'ch-bdg', xmlns = false): string {
   // Rainbow Legend: a rainbow rosette with violet and sky tails and the gold's stars; Prismatic: the same, shimmering
-  // Mirror Master (3.37+): a silver looking-glass rosette with lilac and mint tails, a silver Jelly looking out of it;
+  // Mirror Master (4.0+): a silver looking-glass rosette with lilac and mint tails, a silver Jelly looking out of it;
   // Mirror Monarch: the same, its silver catching the light
   const mi = isMirrorKind(kind);
   const rb = isRainbowKind(kind);
@@ -505,7 +505,7 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
     });
     ctx.restore();
   }
-  // Mirror Master (3.37+): a tall oval looking-glass in a silver frame behind the podium
+  // Mirror Master (4.0+): a tall oval looking-glass in a silver frame behind the podium
   if (mi) {
     ctx.save();
     ctx.beginPath();

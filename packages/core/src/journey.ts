@@ -105,7 +105,7 @@ export interface JourneyStage {
   index: number;
   /** A Rainbow Ribbon stage (the secret world after the Journey; see RAINBOW). */
   rainbow?: boolean;
-  /** A Mirror Manor stage (3.37+, the last secret world; see MIRROR): the Journey stage it reflects, 0–49. */
+  /** A Mirror Manor stage (4.0+, the last secret world; see MIRROR): the Journey stage it reflects, 0–49. */
   mirrorOf?: number;
   /**
    * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
@@ -241,7 +241,7 @@ export function rainbowStage(n: number): JourneyStage {
 export const RAINBOW: readonly JourneyStage[] = Array.from({ length: RAINBOW_STAGES }, (_, k) => rainbowStage(k));
 
 /*
- * Mirror Manor (3.37+): the last secret world, an enchanted house of mirrors that appears once R-5 is cleared
+ * Mirror Manor (4.0+): the last secret world, an enchanted house of mirrors that appears once R-5 is cleared
  * (Rainbow Legend). It is the whole Journey again, all 50 stages, seen in a mirror: each jar's Jellies are flipped
  * left to right AND upside down (the Sweetheart is an upside-down heart), red and blue Jellies swap flavors, and the
  * Drops come in a new order, so an old solution doesn't work. Nothing is Slow: it starts at Medium, at about 4-1's

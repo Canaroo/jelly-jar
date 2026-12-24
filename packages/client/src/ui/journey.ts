@@ -39,7 +39,7 @@ const revealSeen = () => {
 };
 let lastHandlers: JourneyHandlers | null = null;
 
-/** Mirror Manor's reveal has been played on this device (3.37+). */
+/** Mirror Manor's reveal has been played on this device (4.0+). */
 const MIRROR_REVEAL_KEY = 'jellyjar.mirror.seen';
 const seen = (key: string) => {
   try {
@@ -49,7 +49,7 @@ const seen = (key: string) => {
   }
 };
 
-/** Which map is showing: the Journey's, or Mirror Manor's (3.37+), kept between visits. */
+/** Which map is showing: the Journey's, or Mirror Manor's (4.0+), kept between visits. */
 type MapView = 'journey' | 'mirror';
 const VIEW_KEY = 'jellyjar.map.view';
 let view: MapView = (() => {
@@ -338,7 +338,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
 export function stageAfter(index: number): JourneyStage | null {
   // the Journey's last stage leads to its party (and the reveal on the map), not straight into Rainbow Ribbon
   if (index === JOURNEY.length - 1) return null;
-  // and Rainbow Ribbon's last to its party and the mirror's reveal, not straight into Mirror Manor (3.37+)
+  // and Rainbow Ribbon's last to its party and the mirror's reveal, not straight into Mirror Manor (4.0+)
   if (index === MIRROR_FIRST - 1) return null;
   const next = ALL_STAGES[index + 1];
   return next && stageOpen(next.index, loadJourney()) ? next : null;

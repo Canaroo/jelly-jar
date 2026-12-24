@@ -80,7 +80,7 @@ const { MIRROR, MIRROR_FIRST } = await import('@jelly/core');
 const { mirrorShown, mirrorStars, mirrorWorldOpen, nextMirror, stageOpen, nextStage } = await import('../src/ui/profile');
 const { rainbowEarned } = await import('../src/ui/championStore');
 
-describe('Mirror Manor (3.37+)', () => {
+describe('Mirror Manor (4.0+)', () => {
   beforeEach(() => store.clear());
   const legend = () => ({ ...progress(JOURNEY.length, () => 3), ...Object.fromEntries(RAINBOW.map((s) => [s.id, { score: 500, stars: 2 }])) });
   const withMirror = (n: number, stars: number) => ({ ...legend(), ...Object.fromEntries(MIRROR.slice(0, n).map((s) => [s.id, { score: 900, stars }])) });

@@ -15,7 +15,7 @@ const KEY = 'jellyjar.champion';
 export type ChampKind = 'champ' | 'gold' | 'legend' | 'prism' | 'mirror' | 'monarch';
 export const RAINBOW_KINDS: readonly ChampKind[] = ['legend', 'prism'];
 export const isRainbowKind = (k: ChampKind | null | undefined): boolean => k === 'legend' || k === 'prism';
-/** Mirror Manor's two (3.37+): Mirror Master (M10-5 cleared) and Mirror Monarch (all 150 Mirror stars). */
+/** Mirror Manor's two (4.0+): Mirror Master (M10-5 cleared) and Mirror Monarch (all 150 Mirror stars). */
 export const isMirrorKind = (k: ChampKind | null | undefined): boolean => k === 'mirror' || k === 'monarch';
 /** Rainbow Legend earned, whatever title is worn now (the rainbow jar rim stays a choice once Mirror titles outrank it). */
 export const rainbowEarned = (c = loadChampion()): boolean => !!c?.legendAt;
@@ -28,7 +28,7 @@ export interface Champion {
   /** When Rainbow Ribbon's last stage was first cleared, and when all its stars were first had (ms). */
   legendAt?: number;
   prismAt?: number;
-  /** When Mirror Manor's last stage was first cleared, and when all its stars were first had (ms, 3.37+). */
+  /** When Mirror Manor's last stage was first cleared, and when all its stars were first had (ms, 4.0+). */
   mirrorAt?: number;
   monarchAt?: number;
   /** Best totals seen since: stars and the sum of the stage bests. */
@@ -113,7 +113,7 @@ export function checkChampion(p = loadJourney(), now = Date.now()): ChampKind | 
     prismAt = now;
     pending = 'prism';
   }
-  // Mirror Manor (3.37+): its last stage cleared, then all its stars
+  // Mirror Manor (4.0+): its last stage cleared, then all its stars
   if (!mirrorAt && mirrorFinished(p)) {
     mirrorAt = now;
     pending = 'mirror';

@@ -106,7 +106,7 @@ export const RAINBOW_THEME: Theme = {
 };
 
 /**
- * Mirror Manor (3.37+), the last secret world: an enchanted house of mirrors. Its silver glass shimmers through
+ * Mirror Manor (4.0+), the last secret world: an enchanted house of mirrors. Its silver glass shimmers through
  * these, a cool lilac-to-mint sheen like light on an old looking-glass.
  */
 export const MIRROR_COLORS = ['#ffffff', '#dfe6ff', '#c9a6ff', '#9ff3e0', '#a6b4ff', '#ffd6f0'];

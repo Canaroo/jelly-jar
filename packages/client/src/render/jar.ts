@@ -189,7 +189,7 @@ export class JarView extends Container {
   private rimColor = 0x9fb4e0;
   /** The Rainbow Legend's jar (3.33+): when nothing else owns the rim, it slowly shifts through the rainbow. */
   rainbowRim = false;
-  /** Mirror Manor (3.37+): a silver looking-glass rim, with a glint sweeping across the glass now and then. */
+  /** Mirror Manor (4.0+): a silver looking-glass rim, with a glint sweeping across the glass now and then. */
   mirrorRim = false;
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
@@ -593,7 +593,7 @@ export class JarView extends Container {
 
   /** The die-cut edge's widths: inner ink, white margin, and how far the whole edge reaches outside the glass. */
   /**
-   * Mirror Manor's glint (3.37+): a soft slanted streak of light that sweeps across the glass every few seconds, as on
+   * Mirror Manor's glint (4.0+): a soft slanted streak of light that sweeps across the glass every few seconds, as on
    * a looking-glass, kept inside the jar's walls.
    */
   private mirrorGlint(g: Graphics, t: number): void {

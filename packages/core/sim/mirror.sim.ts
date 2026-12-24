@@ -11,7 +11,7 @@ const tidy = (n: number) => {
 };
 
 /**
- * Mirror Manor's 50 stages (3.37+). The jar is fixed (the Journey stage's, in the mirror); the seed picks the Drops.
+ * Mirror Manor's 50 stages (4.0+). The jar is fixed (the Journey stage's, in the mirror); the seed picks the Drops.
  * The bot plays each at a human pace (think 45); the first seed it wins is kept and par is its Drops plus 30%.
  * Star targets follow 3.36's rule for real players (starTargets.ts): ★★★ at 70% of the bot's score (with the
  * efficiency bonus), ★★ at 45/85 of that. Writes MIRROR_TUNING in src/journeyTuning.ts.

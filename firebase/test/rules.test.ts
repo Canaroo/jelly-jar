@@ -223,7 +223,7 @@ describe('Journey stage boards (2.0+)', () => {
     await assertFails(postBest('frank', { stage: 'R-2', score: 180001 }));
     await assertSucceeds(postBest('gina', { stage: 'R-5', score: 540000 }));
     await assertFails(postBest('hank', { stage: 'R-6', score: 100 }));
-    // 3.37: Mirror Manor's stages, never slow: M1-1..M7-5 medium (M6-3 fast), worlds 8-10 fast
+    // 4.0: Mirror Manor's stages, never slow: M1-1..M7-5 medium (M6-3 fast), worlds 8-10 fast
     await assertSucceeds(postBest('ivy', { stage: 'M1-1', score: 120000 }));
     await assertFails(postBest('jack', { stage: 'M2-4', score: 120001 }));
     await assertSucceeds(postBest('kim', { stage: 'M6-3', score: 180000 }));

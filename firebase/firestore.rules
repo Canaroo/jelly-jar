@@ -83,7 +83,7 @@ service cloud.firestore {
     // 3.24: five stages a world. <stage> is the stage's stable key, not its label: "w-1".."w-3" are the old stages
     // (6-3, the Speed up special, is still 6-3) and "w-4", "w-5" the two added to each world.
     // 3.33: Rainbow Ribbon, the secret world, adds "R-1".."R-5", all fast; R-5 (Ribbon Relay) is three jars in one.
-    // 3.37: Mirror Manor, the last secret world, adds "M" + every Journey key ("M1-1".."M10-5"): never slow, so
+    // 4.0: Mirror Manor, the last secret world, adds "M" + every Journey key ("M1-1".."M10-5"): never slow, so
     // worlds 1-7 are medium (M6-3 fast) and 8-10 fast.
     function stageMult(stage) {
       return stage == 'R-5' ? 9

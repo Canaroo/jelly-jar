@@ -388,7 +388,7 @@ applyTheme(settings.level, false);
 
 /**
  * A Journey stage's look (world n wears theme n; 10 is Rainbow Ribbon, which isn't one of Endless's ten; Mirror
- * Manor's stages, 3.37+, wear their world's theme seen in the mirror, with a silver jar).
+ * Manor's stages, 4.0+, wear their world's theme seen in the mirror, with a silver jar).
  */
 function applyStageLook(st: JourneyStage): boolean {
   jar.mirrorRim = st.mirrorOf !== undefined;

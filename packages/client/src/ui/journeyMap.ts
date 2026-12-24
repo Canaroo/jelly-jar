@@ -29,7 +29,7 @@ const yOf = (w: number, s: number) => baseOf(w) - 175 - s * 160 - (s === SPECIAL
 // zigzag up the band; a world ends on the side the next one starts across from
 const xOf = (w: number, s: number) => (w % 2 === 0 ? [118, 296, 118, 296, 128] : [294, 116, 294, 116, 284])[s];
 /**
- * Mirror Manor's map (3.37+) is the Journey's seen in a mirror: left and right swapped and upside down, so you
+ * Mirror Manor's map (4.0+) is the Journey's seen in a mirror: left and right swapped and upside down, so you
  * start at the top and walk down. Its height is the ten worlds' alone (MIRROR_H).
  */
 const MIRROR_H = BAND * JOURNEY_WORLDS + 170;
@@ -319,7 +319,7 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
         `</g>`,
     );
   }
-  // the mirror at the end of the rainbow (3.37+): a silver path from R-5 up to it
+  // the mirror at the end of the rainbow (4.0+): a silver path from R-5 up to it
   if (door) {
     const [x0, y0] = pts[pts.length - 1];
     const d = road([[x0, y0], [W / 2, DOOR_Y + 120]]);
@@ -420,7 +420,7 @@ function rainbowBanner(p: JourneyProgress): string {
   return out;
 }
 
-/* ---------------------------------------------------------------- Mirror Manor (3.37+) ------------------------------------------------------------ */
+/* ---------------------------------------------------------------- Mirror Manor (4.0+) ------------------------------------------------------------ */
 
 /** The silver of the looking-glass frames, the cool glass, and each Mirror world's sky (its Journey sky upside down). */
 function mirrorDefs(): string {
@@ -533,7 +533,7 @@ function mirrorMotif(w: number, accent: string): string {
 }
 
 /**
- * Mirror Manor's whole map (3.37+): the Journey's map seen in the mirror. Its ten bands run top to bottom in their
+ * Mirror Manor's whole map (4.0+): the Journey's map seen in the mirror. Its ten bands run top to bottom in their
  * upside-down skies, the road zigzags the other way, every jar hangs in a looking-glass, and each world's banner
  * shows its own reflection. Same shape as mapSvg's result.
  */
