@@ -4,7 +4,10 @@ import type { DropColors } from './randomizer';
 import { Rng } from './rng';
 import { TOON_KINDS, TOON_MIN_LEVEL } from './toon';
 import type { Color, SpeedSetting, ToonKind } from './types';
-import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, RAINBOW_TUNING } from './journeyTuning';
+import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, MIRROR_TUNING, RAINBOW_TUNING } from './journeyTuning';
+import { Board } from './board';
+import { W } from './constants';
+import { mixSeed } from './rng';
 import { STAR_TARGETS } from './starTargets';
 import type { Cell } from './types';
 
@@ -102,12 +105,14 @@ export interface JourneyStage {
   index: number;
   /** A Rainbow Ribbon stage (the secret world after the Journey; see RAINBOW). */
   rainbow?: boolean;
+  /** A Mirror Manor stage (4.0+, the last secret world; see MIRROR): the Journey stage it reflects, 0–49. */
+  mirrorOf?: number;
   /**
    * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
    * three-a-world Journey (the same keys as before 3.24), "w-4" and "w-5" the two added in 3.24.
    */
   id: string;
-  /** "1-1" … "10-5": what players see, in play order. */
+  /** "1-1" … "10-5": what players see, in play order ("M1-1" … "M10-5" in Mirror Manor). */
   label: string;
   /** 0–9, also the theme (10: Rainbow Ribbon). */
   world: number;
@@ -235,8 +240,81 @@ export function rainbowStage(n: number): JourneyStage {
 
 export const RAINBOW: readonly JourneyStage[] = Array.from({ length: RAINBOW_STAGES }, (_, k) => rainbowStage(k));
 
-/** Every stage there is, by index: the Journey's 50, then Rainbow Ribbon's 5. */
-export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW];
+/*
+ * Mirror Manor (4.0+): the last secret world, an enchanted house of mirrors that appears once R-5 is cleared
+ * (Rainbow Legend). It is the whole Journey again, all 50 stages, seen in a mirror: each jar's Jellies are flipped
+ * left to right AND upside down (the Sweetheart is an upside-down heart), red and blue Jellies swap flavors, and the
+ * Drops come in a new order, so an old solution doesn't work. Nothing is Slow: it starts at Medium, at about 4-1's
+ * pace, and climbs evenly to 10-5's, the Journey's fastest. The Toon Blobs come in the reverse order.
+ * Its stars are its own (out of 150), and its worlds open on them the way the Journey's do. Keys are "M" and the
+ * Journey stage's key ("M6-3"), labels "M" and its label ("M6-5").
+ */
+export const MIRROR_STAGES = JOURNEY_STAGES;
+/** Index of the first Mirror stage in ALL_STAGES (after the Journey and Rainbow Ribbon). */
+export const MIRROR_FIRST = JOURNEY_STAGES + RAINBOW_STAGES;
+const MIRROR_FROM = journeyPace(9, false); // 4-1's pace
+const MIRROR_TO = journeyPace(OLD_STAGES - 1, false);
+const MIRROR_CAP = journeyPace(OLD_STAGES - 1, true).rows; // 10-5's, the fastest in the Journey
+
+/** A Mirror stage's starting pace: Medium-and-up from 4-1's to 10-5's, a fifth faster on the "faster" twists (never past 10-5). */
+export function mirrorPace(n: number, fast: boolean): { rows: number; hover: number } {
+  const k = n / (MIRROR_STAGES - 1);
+  const rows = Math.min(MIRROR_CAP, MIRROR_FROM.rows * (MIRROR_TO.rows / MIRROR_FROM.rows) ** k * (fast ? JOURNEY_PACE_FASTER : 1));
+  return { rows: Math.round(rows * 100) / 100, hover: Math.round(MIRROR_FROM.hover + (MIRROR_TO.hover - MIRROR_FROM.hover) * k) };
+}
+
+export function mirrorStage(n: number): JourneyStage {
+  const k = Math.max(0, Math.min(MIRROR_STAGES - 1, Math.floor(n)));
+  const o = JOURNEY[k];
+  const tune = MIRROR_TUNING[k];
+  const id = `M${o.id}`;
+  return {
+    ...o,
+    index: MIRROR_FIRST + k,
+    mirrorOf: k,
+    id,
+    label: `M${o.label}`,
+    speed: o.speed === 'low' ? 'med' : o.speed,
+    seed: tune.seed,
+    // the Sweetheart says what the mirror did to it
+    twist: o.twist?.kind === 'heart' ? { ...o.twist, text: 'The Jellies are packed into a big heart, turned upside down.' } : o.twist,
+    toon: o.toon ? [...o.toon].reverse() : null,
+    par: tune.par,
+    targets: STAR_TARGETS[id] ?? [tune.two, tune.three],
+    pace: mirrorPace(k, isFast(o.twist)),
+  };
+}
+
+export const MIRROR: readonly JourneyStage[] = Array.from({ length: MIRROR_STAGES }, (_, k) => mirrorStage(k));
+
+/** Every stage there is, by index: the Journey's 50, Rainbow Ribbon's 5, then Mirror Manor's 50. */
+export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW, ...MIRROR];
+
+/** Mirror Manor is there to see: Rainbow Ribbon's last stage has been cleared (Rainbow Legend). */
+export function mirrorRevealed(cleared: (id: string) => boolean): boolean {
+  return cleared(RAINBOW[RAINBOW.length - 1].id);
+}
+
+/** The red and blue Jellies trade flavors in the mirror (yellow stays yellow). */
+const MIRROR_COLOR: readonly Color[] = [1, 0, 2] as Color[];
+
+/**
+ * A jar seen in the mirror: every Jelly moved to the other side (x → 7 − x) and turned upside down within the rows
+ * the Jellies take up (the lowest stays on the floor, the highest becomes the floor), red and blue swapped.
+ */
+export function mirrorBoard(b: Board): Board {
+  let top = 0;
+  b.cells.forEach((c, i) => {
+    if (c) top = Math.max(top, Math.floor(i / W));
+  });
+  const out = new Board();
+  for (let y = 0; y <= top; y++)
+    for (let x = 0; x < W; x++) {
+      const c = b.get(x, y);
+      if (c) out.set(W - 1 - x, top - y, { ...c, color: c.kind === 'jelly' ? MIRROR_COLOR[c.color] : c.color });
+    }
+  return out;
+}
 
 /** Rainbow Ribbon is there to see: the Journey's last stage has been cleared. */
 export function rainbowRevealed(cleared: (id: string) => boolean): boolean {
@@ -325,6 +403,22 @@ function relayJars(s: JourneyStage, shape: LevelShape): (Cell | null)[][] {
 
 /** Everything to start a stage. */
 export function journeyOptions(s: JourneyStage): GameOptions {
+  if (s.mirrorOf !== undefined) {
+    // the Journey stage's own jar, from its own seed, in the mirror; everything else (Drops, pace) is the Mirror stage's
+    const o = JOURNEY[s.mirrorOf];
+    const base = journeyOptions(o);
+    const board = mirrorBoard(base.board ?? generateLevel(o.level, mixSeed(o.seed, o.level)));
+    return {
+      ...base,
+      speed: s.speed,
+      seed: s.seed,
+      toon: s.toon,
+      par: s.par,
+      pace: s.pace,
+      board,
+      ...(isSolid(o.twist?.kind) ? { scripted: solidDrops(s.seed) } : {}),
+    };
+  }
   const k = s.twist?.kind;
   const shape = shapeFor(s);
   const shaped = shape.mask || shape.top !== undefined || shape.count !== undefined;

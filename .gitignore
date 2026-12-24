@@ -6,3 +6,4 @@ dist-pub
 .claude/*
 !.claude/skills/
 packages/core/sim/journey-results.jsonl
+packages/core/sim/mirror-*.json

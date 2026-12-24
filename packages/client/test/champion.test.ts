@@ -75,3 +75,52 @@ describe('Rainbow Ribbon titles (3.33+)', () => {
     expect(championKind()).toBe('prism');
   });
 });
+
+const { MIRROR, MIRROR_FIRST } = await import('@jelly/core');
+const { mirrorShown, mirrorStars, mirrorWorldOpen, nextMirror, stageOpen, nextStage } = await import('../src/ui/profile');
+const { rainbowEarned } = await import('../src/ui/championStore');
+
+describe('Mirror Manor (4.0+)', () => {
+  beforeEach(() => store.clear());
+  const legend = () => ({ ...progress(JOURNEY.length, () => 3), ...Object.fromEntries(RAINBOW.map((s) => [s.id, { score: 500, stars: 2 }])) });
+  const withMirror = (n: number, stars: number) => ({ ...legend(), ...Object.fromEntries(MIRROR.slice(0, n).map((s) => [s.id, { score: 900, stars }])) });
+
+  it('stays hidden until R-5 is cleared, then opens M1-1 only', () => {
+    const almost = { ...legend() };
+    delete almost['R-5'];
+    expect(mirrorShown(almost)).toBe(false);
+    expect(stageOpen(MIRROR_FIRST, almost)).toBe(false);
+    const p = legend();
+    expect(mirrorShown(p)).toBe(true);
+    expect(stageOpen(MIRROR_FIRST, p)).toBe(true);
+    expect(stageOpen(MIRROR_FIRST + 1, p)).toBe(false);
+    expect(nextMirror(p)).toBe(MIRROR_FIRST);
+    // the Journey's own Play button doesn't wander into the mirror
+    expect(nextStage(p)).toBeLessThan(MIRROR_FIRST);
+  });
+
+  it('keeps Mirror stars apart, and opens its worlds on them like the Journey', () => {
+    const p = withMirror(5, 3);
+    expect(journeyStars(p)).toBe(JOURNEY.length * 3);
+    expect(rainbowStars(p)).toBe(10);
+    expect(mirrorStars(p)).toBe(15);
+    expect(mirrorWorldOpen(1, withMirror(4, 3))).toBe(false); // M1-5 not cleared
+    expect(mirrorWorldOpen(1, withMirror(5, 1))).toBe(false); // 5 Mirror stars: World 2 takes 8
+    expect(mirrorWorldOpen(1, p)).toBe(true);
+    expect(stageOpen(MIRROR_FIRST + 5, p)).toBe(true);
+    expect(nextMirror(p)).toBe(MIRROR_FIRST + 5);
+  });
+
+  it('earns Mirror Master for clearing M10-5, then Mirror Monarch for all 150 Mirror stars', () => {
+    checkChampion(legend(), 1); // the Journey's title first
+    expect(checkChampion(legend(), 1)).toBe('legend'); // then Rainbow Legend
+    store.set('jellyjar.champion', JSON.stringify({ ...loadChampion(), pending: undefined }));
+    expect(checkChampion(withMirror(49, 3), 2)).toBeNull();
+    expect(checkChampion(withMirror(50, 2), 3)).toBe('mirror');
+    expect(championKind()).toBe('mirror');
+    expect(rainbowEarned()).toBe(true); // the rainbow rim stays a choice
+    expect(checkChampion(withMirror(50, 3), 4)).toBe('monarch');
+    expect(championKind()).toBe('monarch');
+    expect(loadChampion()).toMatchObject({ mirrorAt: 3, monarchAt: 4 });
+  });
+});

@@ -83,8 +83,12 @@ service cloud.firestore {
     // 3.24: five stages a world. <stage> is the stage's stable key, not its label: "w-1".."w-3" are the old stages
     // (6-3, the Speed up special, is still 6-3) and "w-4", "w-5" the two added to each world.
     // 3.33: Rainbow Ribbon, the secret world, adds "R-1".."R-5", all fast; R-5 (Ribbon Relay) is three jars in one.
+    // 4.0: Mirror Manor, the last secret world, adds "M" + every Journey key ("M1-1".."M10-5"): never slow, so
+    // worlds 1-7 are medium (M6-3 fast) and 8-10 fast.
     function stageMult(stage) {
       return stage == 'R-5' ? 9
+        : stage.matches('M[1-7]-[1-5]') ? (stage == 'M6-3' ? 3 : 2)
+        : stage.matches('M.*') ? 3
         : stage.matches('[1-3]-[1-5]') ? 1
         : (stage.matches('[457]-[1-5]') || stage in ['6-1', '6-2', '6-4', '6-5'] ? 2 : 3);
     }
@@ -94,7 +98,7 @@ service cloud.firestore {
         && d.keys().hasOnly(['uid', 'name', 'stage', 'score', 'stars', 'at', 'v'])
         && d.keys().hasAll(['uid', 'name', 'stage', 'score', 'stars', 'at', 'v'])
         && d.uid == request.auth.uid
-        && d.stage is string && d.stage.matches('(([1-9]|10)|R)-[1-5]')
+        && d.stage is string && d.stage.matches('(([1-9]|10)|R|M([1-9]|10))-[1-5]')
         && id == d.stage + '_' + request.auth.uid
         && d.name is string && d.name.matches('[^<>\\x00-\\x1f]{1,16}') && d.name.trim() == d.name
         && d.score is int && d.score > 0 && d.score <= 60000 * stageMult(d.stage)

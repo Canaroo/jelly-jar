@@ -28,7 +28,7 @@ import {
 let lastStart = 0;
 import { toast } from './toast';
 import { celebrate, podiumHtml, type Place } from './podium';
-import { badgeChip, championKind, championShown, isRainbowKind, type ChampKind } from './champion';
+import { badgeChip, championShown, rainbowEarned, type ChampKind } from './champion';
 import { beatenAlerts, endlessAlertFor, endlessKey, stageRank, takeRevenge } from '../net/beaten';
 import { flushPosts, flushStageBests, leaderboardOn, placeOf, renamePost, stageBoard, topScores, type Period, type StageRow, type WorldRow } from '../net/leaderboard';
 import { C } from '../tokens';
@@ -251,7 +251,7 @@ function sheetHead(title: string): string {
   return `<h1 class="tab">${title}</h1>`;
 }
 
-const SWITCHES = () => OPTIONS.filter((o) => (o.key !== 'worldScores' || leaderboardOn()) && (o.key !== 'rainbowJar' || isRainbowKind(championKind())));
+const SWITCHES = () => OPTIONS.filter((o) => (o.key !== 'worldScores' || leaderboardOn()) && (o.key !== 'rainbowJar' || rainbowEarned()));
 
 function scoreRow(e: ScoreEntry, i: number): string {
   const d = new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -1138,7 +1138,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : r.outOfDrops ? `The Drop Budget ran out. ${lossLine(r.popped)}` : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it' }[r.champ]}</button>` : ''}
+    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it', mirror: 'Mirror Master! Claim your badge', monarch: 'Every Mirror star! Claim it' }[r.champ]}</button>` : ''}
     ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
   `);
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
@@ -1240,7 +1240,7 @@ export function showStagePause(settings: Settings, id: string, onResume: () => v
   const st = ALL_STAGES.find((x) => x.id === id);
   show(`
     <h1 class="tab">Paused</h1>
-    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.rainbow ? `<small>Rainbow stage</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
+    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.rainbow ? `<small>Rainbow stage</small>` : st?.mirrorOf !== undefined ? `<small>Mirror ${st.world + 1}</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">${icon('play')}Resume</button>
     <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>

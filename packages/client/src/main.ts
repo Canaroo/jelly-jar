@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -26,11 +26,11 @@ import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, playReveal, journeyShown, showJourney, stageAfter } from './ui/journey';
-import { championKind, checkChampion, closeChampion, isRainbowKind, showChampion, type ChampKind } from './ui/champion';
+import { checkChampion, closeChampion, rainbowEarned, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
-import { RAINBOW_THEME, THEMES, hexNum, stageInfo } from './ui/stages';
+import { RAINBOW_THEME, THEMES, hexNum, stageInfo, stageTheme, stageThemeIndex } from './ui/stages';
 import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showPracticePause, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
@@ -306,7 +306,7 @@ function applySettings(s: Settings): void {
   // "Buttons under the jar": the dock (not with the controller strip, which has its own Drop button)
   jar.setDockRoom(eff().dock && !buttonsOn ? DOCK_H : 0);
   // the Rainbow Legend's prize (3.33+): a jar whose rim shifts through the rainbow
-  jar.rainbowRim = s.rainbowJar && isRainbowKind(championKind());
+  jar.rainbowRim = s.rainbowJar && rainbowEarned();
   if (document.body.classList.contains('buttons') !== buttonsOn) {
     document.body.classList.toggle('buttons', buttonsOn);
     relayout(true);
@@ -378,6 +378,7 @@ function tensionOf(g: Game): number {
 /** Backdrop, jar accent and music key for a level. Returns whether the theme changed. */
 function applyTheme(level: number, animate = true): boolean {
   const info = stageInfo(level);
+  jar.mirrorRim = false;
   jar.setAccent(hexNum(info.theme.accent), hexNum(info.theme.bottom), { n: info.themeIndex + 1, name: info.theme.name });
   audio.setKey(info.theme.key);
   audio.setStage(info.themeIndex, info.lap);
@@ -385,8 +386,20 @@ function applyTheme(level: number, animate = true): boolean {
 }
 applyTheme(settings.level, false);
 
-/** A Journey world's look (world n wears theme n; 10 is Rainbow Ribbon, which isn't one of Endless's ten). */
-function applyWorld(world: number): boolean {
+/**
+ * A Journey stage's look (world n wears theme n; 10 is Rainbow Ribbon, which isn't one of Endless's ten; Mirror
+ * Manor's stages, 4.0+, wear their world's theme seen in the mirror, with a silver jar).
+ */
+function applyStageLook(st: JourneyStage): boolean {
+  jar.mirrorRim = st.mirrorOf !== undefined;
+  if (st.mirrorOf !== undefined) {
+    const t = stageTheme(st);
+    jar.setAccent(hexNum(t.accent), hexNum(t.top), { n: `M${st.world + 1}`, name: t.name });
+    audio.setKey(t.key);
+    audio.setStage(st.world, 2); // the world's own tune, a lap up
+    return showTheme(stageThemeIndex(st), true);
+  }
+  const world = st.world;
   if (world < THEMES.length) return applyTheme(world);
   jar.setAccent(hexNum(RAINBOW_THEME.accent), hexNum(RAINBOW_THEME.bottom), { n: 'R', name: RAINBOW_THEME.name });
   audio.setKey(RAINBOW_THEME.key);
@@ -664,7 +677,7 @@ function startLevel(level: number, saved: Game | null = null): void {
 
 /** The shared start of a solo level or Journey stage, once the game, theme and stage card are set up. */
 function beginRound(changed: boolean, toon: boolean): void {
-  jar.rainbowRim = settings.rainbowJar && isRainbowKind(championKind()); // a title earned since the last round
+  jar.rainbowRim = settings.rainbowJar && rainbowEarned(); // a title earned since the last round
   if (changed) {
     audio.stageIn();
     jar.jiggle(0.08);
@@ -1019,7 +1032,7 @@ function startStage(index: number): void {
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   if (isDecember()) putOnSantaHats(game);
   hideOverlay();
-  const changed = applyWorld(st.world); // world n wears theme n
+  const changed = applyStageLook(st); // world n wears theme n
   const g = game;
   const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 + SPECIAL_HOLD : 0));
   introUntil = time + hold;
@@ -1029,7 +1042,7 @@ function startStage(index: number): void {
     showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), g.par));
   } else showJourneyCard(st, game.jellies, hold, game.par);
   beginRound(changed, !!st.toon);
-  if (index >= 3 && !st.rainbow) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
+  if (index >= 3 && !st.rainbow && st.mirrorOf === undefined) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
   shown.score = -1;
   updateHud(false);
 }
@@ -2625,7 +2638,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __journey: (o?: { focus?: number; card?: number }) => openJourney(o), __champ: (k: ChampKind) => openChampion(k), __stage: (i: number) => startStage(i), __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries
