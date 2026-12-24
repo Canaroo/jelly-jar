@@ -1,7 +1,7 @@
 /**
  * Journey stage seeds and star targets, written by sim/journey.sim.ts (a bot plays every stage).
  * JOURNEY_TUNING is the 30 stages of the three-a-world Journey, by their old number (0 = 1-1 … 29 = 10-3), kept as they
- * were when 3.24 added two stages a world (John's call: their star targets stay). JOURNEY_TUNING_ADDED is those 20 added
+ * were when 3.24 added two stages a world (John's call: their star targets stay; 3.36 lowered some, for these and the added stages, in starTargets.ts, which wins over this file). JOURNEY_TUNING_ADDED is those 20 added
  * stages, world by world (each world's x-2, then its x-4); only these are re-run by default.
  * Regenerate after a change to scoring, timings or level generation:
  *   rm -f packages/core/sim/journey-results.jsonl
