@@ -3387,3 +3387,54 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .prism, #journey .jmap.reveal *, .jreveal, #champ.ch-rainbow, #champ .ch-arch, .pz-rbcrown .pz-rbarc { animation: none !important; }
 }
+
+/* ---------- Mirror Manor (3.37+): the last secret world, an enchanted house of mirrors ---------- */
+:root { --mv1: #ffffff; --mv2: #c8d0ec; --mv3: #f4f1ff; --mv4: #9aa3c7; --mv5: #e4dcff; --mlilac: #c9a6ff; --mmint: #9ff3e0; }
+/* silver, with a lilac-to-mint sheen across it like light on an old looking-glass */
+.msilver { background: linear-gradient(115deg, var(--mv1), var(--mv2) 30%, var(--mv5) 48%, var(--mmint) 58%, var(--mv2) 72%, var(--mv1)); }
+#journey .jswap {
+  width: 42px; height: 42px; border-radius: 50%; background: var(--ink); border: 3px solid var(--mv2); color: var(--ink);
+  display: grid; place-items: center; padding: 0; cursor: pointer; font: 700 20px Fredoka;
+  background: linear-gradient(115deg, var(--mv1), var(--mv2) 35%, var(--mv5) 55%, var(--mmint) 70%, var(--mv1));
+  box-shadow: 0 0 0 3px var(--ink), 0 0 14px color-mix(in srgb, var(--mv5) 70%, transparent); animation: mswap 2.6s ease-in-out infinite;
+}
+#journey .jtop.mirror .jswap { color: var(--gold); background: var(--ink); border-color: var(--gold); animation: none; }
+@keyframes mswap { 50% { box-shadow: 0 0 0 3px var(--ink), 0 0 22px color-mix(in srgb, var(--mmint) 90%, transparent); } }
+#journey .jtop.mirror h1 {
+  background: linear-gradient(115deg, var(--mv1), var(--mv2) 30%, var(--mv5) 50%, var(--mmint) 62%, var(--mv1)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: none; filter: drop-shadow(0 3px 0 var(--ink)); font-size: 27px; white-space: nowrap;
+}
+#journey .jtot.mirror { border-color: var(--mv2); color: var(--mv1); }
+#journey .jplay.mirror {
+  background: linear-gradient(115deg, var(--mv3), var(--mv2) 30%, var(--mlilac) 55%, var(--mmint) 80%, var(--mv3)); color: var(--white);
+  text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink);
+}
+#journey .jplay.mirror small { color: var(--ink); text-shadow: none; }
+#journey .jflag.mirror { background: linear-gradient(115deg, var(--mv1), var(--mv2) 30%, var(--mlilac) 52%, var(--mmint) 72%, var(--mv1)); }
+#journey .jbadge.mirror { background: linear-gradient(115deg, var(--mv1), var(--mv4) 45%, var(--mlilac) 70%, var(--mmint)) !important; }
+#journey .jtwist.mirror { border-color: var(--mv2); }
+#journey .jdoor { cursor: pointer; }
+#journey .jdshine { animation: mshine 3.4s ease-in-out infinite; }
+@keyframes mshine { 50% { opacity: .05; } }
+/* stepping through: the map turns over like a pane of glass, a flash of light as it shows the other side */
+#journey .jmap.jturn-out { animation: mturn-out .26s ease-in both; }
+#journey .jmap.jturn-in { animation: mturn-in .42s ease-out both; }
+@keyframes mturn-out { to { transform: perspective(900px) rotateY(90deg); filter: brightness(1.8); } }
+@keyframes mturn-in { from { transform: perspective(900px) rotateY(-90deg); filter: brightness(1.8); } }
+/* the reveal: the mirror shimmers in at the end of the rainbow, once */
+#journey .jmap.mreveal .jdoor, #journey .jmap.mreveal .jmroom { animation: mr-in 2.2s ease-out both; }
+#journey .jmap.mreveal .jmdpath { animation: jr-in 2s 1s ease-out both; }
+@keyframes mr-in { 0% { opacity: 0; filter: brightness(3); } 40% { opacity: 1; } 100% { filter: none; } }
+.jreveal.mirror { background: linear-gradient(115deg, var(--mv1), var(--mv2) 25%, var(--mlilac) 50%, var(--mmint) 75%, var(--mv1)); }
+#stagecard.mirror { border-color: var(--mv2); box-shadow: 0 8px 0 color-mix(in srgb, var(--black) 25%, transparent), 0 0 34px color-mix(in srgb, var(--mlilac) 55%, transparent); }
+#stagecard.mirror .lv { background: linear-gradient(115deg, var(--mv1), var(--mv2) 35%, var(--mlilac) 60%, var(--mmint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#specialcard.mirror .sp-rib { background: linear-gradient(115deg, var(--mv1), var(--mv2) 30%, var(--mlilac) 55%, var(--mmint) 80%, var(--mv1)); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  #journey .jswap, #journey .jdshine, #journey .jmap.mreveal *, #journey .jmap.jturn-in, #journey .jmap.jturn-out { animation: none !important; }
+}
+/* Mirror Manor's backdrop: a silver looking-glass frame round the screen, glints drifting the other way */
+.bd-mirror::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 0 5px color-mix(in srgb, var(--mv2) 55%, transparent), inset 0 0 0 9px color-mix(in srgb, var(--ink) 55%, transparent), inset 0 0 70px color-mix(in srgb, var(--mv5) 30%, transparent);
+}
+.bd-mirror .bd-motif { animation-direction: reverse; }

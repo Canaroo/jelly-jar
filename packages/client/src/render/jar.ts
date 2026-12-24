@@ -189,6 +189,8 @@ export class JarView extends Container {
   private rimColor = 0x9fb4e0;
   /** The Rainbow Legend's jar (3.33+): when nothing else owns the rim, it slowly shifts through the rainbow. */
   rainbowRim = false;
+  /** Mirror Manor (3.37+): a silver looking-glass rim, with a glint sweeping across the glass now and then. */
+  mirrorRim = false;
   /** Toon Blob: where it's drawn (eases down under its parachute), when it arrived, and its big moment. */
   private toonVis: { x: number; y: number; kind: ToonKind } | null = null;
   private toonInAt = -9;
@@ -590,6 +592,24 @@ export class JarView extends Container {
   }
 
   /** The die-cut edge's widths: inner ink, white margin, and how far the whole edge reaches outside the glass. */
+  /**
+   * Mirror Manor's glint (3.37+): a soft slanted streak of light that sweeps across the glass every few seconds, as on
+   * a looking-glass, kept inside the jar's walls.
+   */
+  private mirrorGlint(g: Graphics, t: number): void {
+    const jarW = W * this.cell;
+    const jarH = VISIBLE_H * this.cell;
+    const period = 5.5;
+    const k = (t % period) / 1.6; // the sweep takes 1.6 s, then the glass rests
+    if (k > 1) return;
+    const slant = jarH * 0.35;
+    const x = -slant + (jarW + slant * 2) * k;
+    const clamp = (v: number) => Math.max(0, Math.min(jarW, v));
+    for (const [w, a] of [[this.cell * 1.1, 0.07], [this.cell * 0.35, 0.1]] as const) {
+      g.poly([clamp(x + slant), 0, clamp(x + slant + w), 0, clamp(x + w), jarH, clamp(x), jarH]).fill({ color: 0xffffff, alpha: a * Math.sin(Math.PI * k) });
+    }
+  }
+
   private dieCut(): { ink: number; white: number; e: number } {
     const c = this.cell;
     const ink = Math.max(2.5, c * 0.06);
@@ -2698,7 +2718,11 @@ export class JarView extends Container {
     const owner = states[0] ?? null;
     const second = states[1] ?? null;
 
-    const base = this.rainbowRim ? mix(hue((t * 0.08) % 1), 0xffffff, 0.25) : this.rimColor;
+    const base = this.rainbowRim
+      ? mix(hue((t * 0.08) % 1), 0xffffff, 0.25)
+      : this.mirrorRim
+        ? mix(mix(0xdfe6ff, this.rimColor, 0.3), 0xffffff, 0.25 + 0.25 * Math.sin(t * 1.7))
+        : this.rimColor;
     const rimCol = owner === 'danger' ? mix(base, DANGER, pulse) : base;
     // danger: the inner ink ring of the die-cut edge pulses red
     if (owner === 'danger') {
@@ -2706,6 +2730,7 @@ export class JarView extends Container {
       fx.roundRect(-6 - ink / 2, -6 - ink / 2, jarW + 12 + ink, jarH + 12 + ink, 18 + ink / 2).stroke({ width: ink + 1, color: DANGER, alpha: 0.4 + 0.6 * pulse });
     }
     this.drawJarAnatomy(fx, c, rimCol);
+    if (this.mirrorRim) this.mirrorGlint(fx, t);
 
     // the runner-up: a faint halo outside the rim, in its colour
     if (second) {

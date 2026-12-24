@@ -1,6 +1,6 @@
-import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
-import { RAINBOW_COLORS, RAINBOW_THEME, THEMES } from './stages';
-import { journeyStars, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
+import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
+import { MIRROR_COLORS, MIRROR_NAME, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
+import { journeyStars, mirrorShown, mirrorStars, mirrorWorldOpen, nextMirror, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
 import { C } from '../tokens';
 
 /**
@@ -28,7 +28,17 @@ const SPECIAL = JOURNEY_STAGES_PER_WORLD - 1;
 const yOf = (w: number, s: number) => baseOf(w) - 175 - s * 160 - (s === SPECIAL ? 25 : 0);
 // zigzag up the band; a world ends on the side the next one starts across from
 const xOf = (w: number, s: number) => (w % 2 === 0 ? [118, 296, 118, 296, 128] : [294, 116, 294, 116, 284])[s];
-const posOf = (st: JourneyStage): [number, number] => [xOf(st.world, st.stage), yOf(st.world, st.stage)];
+/**
+ * Mirror Manor's map (3.37+) is the Journey's seen in a mirror: left and right swapped and upside down, so you
+ * start at the top and walk down. Its height is the ten worlds' alone (MIRROR_H).
+ */
+const MIRROR_H = BAND * JOURNEY_WORLDS + 170;
+/** Room above the Journey's top band for the mirror at the end of the rainbow, once it's there. */
+const DOOR_ROOM = 330;
+const posOf = (st: JourneyStage): [number, number] =>
+  st.mirrorOf !== undefined ? [W - xOf(st.world, st.stage), mTopOf(st.world) + 175 + st.stage * 160 + (st.stage === SPECIAL ? 25 : 0)] : [xOf(st.world, st.stage), yOf(st.world, st.stage)];
+/** The top edge of Mirror world w's band: the Journey's band bottom, seen upside down. */
+const mTopOf = (w: number) => 110 + w * BAND;
 
 /** A tiny seeded random, so the decorations sit in the same places every time. */
 function rand(seed: number): () => number {
@@ -77,10 +87,20 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   let out = `<g class="jjar" data-stage="${st.index}" role="button" aria-label="Stage ${st.label}${special ? ', special' : ''}">`;
   out += `<circle cx="${x}" cy="${y}" r="${62 * k}" fill="transparent"/>`; // a big, forgiving tap target
   if (state === 'current') out += `<circle cx="${x}" cy="${y}" r="${48 * k}" fill="${accent}" opacity=".35" class="jpulse"/>`;
+  const mirror = st.mirrorOf !== undefined;
+  if (mirror && !special) {
+    // every Mirror jar hangs in its own little oval looking-glass, a glint across its glass
+    const dim = state === 'locked' ? ' opacity=".5"' : '';
+    out +=
+      `<g${dim}><ellipse cx="${x}" cy="${y + 1}" rx="47" ry="55" fill="${INK}" filter="url(#jmk)"/>` +
+      `<ellipse cx="${x}" cy="${y + 1}" rx="42" ry="50" fill="url(#jmglass)" stroke="url(#jmsv)" stroke-width="6"/>` +
+      `<path d="M${x - 30},${y - 22} l16,-18" stroke="${C.white}" stroke-width="4" stroke-linecap="round" opacity=".55"/>` +
+      `<circle cx="${x}" cy="${y - 55}" r="6" fill="url(#jmsv)" stroke="${INK}" stroke-width="3"/></g>`;
+  }
   if (special) {
     const dim = state === 'locked' ? ' opacity=".45"' : '';
-    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, st.rainbow ? 'url(#jrbw)' : C.pink)}</g>`;
-    out += `<g${dim}>${burst(x, y + 2, 46, 10, st.rainbow ? C.white : GOLD)}</g>`;
+    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, st.rainbow ? 'url(#jrbw)' : mirror ? 'url(#jmsv)' : C.pink)}</g>`;
+    out += `<g${dim}>${burst(x, y + 2, 46, 10, st.rainbow ? C.white : mirror ? C.indigo61 : GOLD)}</g>`;
   }
   const w = 60 * k;
   const h = 56 * k;
@@ -101,7 +121,8 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
       `<rect x="${x - 9}" y="${y}" width="18" height="14" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
       `<path d="M${x - 6},${y} v-5 a6,6 0 0 1 12,0 v5" fill="none" stroke="${C.blue67}" stroke-width="3"/>`;
   } else {
-    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${st.label}</text>`;
+    // on Mirror Manor's map the "M" goes without saying
+    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${mirror ? st.label.slice(1) : st.label}</text>`;
   }
   if (special) {
     // a ribbon across the jar's foot: the stage reads as SPECIAL even with no colour cues
@@ -111,7 +132,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
       `<path d="M${x - 58},${ry - 4} l-10,12 l10,12 h14 v-24 z" fill="${C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
       `<path d="M${x + 58},${ry - 4} l10,12 l-10,12 h-14 v-24 z" fill="${C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
       `<rect x="${x - 50}" y="${ry - 10}" width="100" height="26" rx="6" fill="${C.pink65}" stroke="${INK}" stroke-width="4"/></g>` +
-      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">${st.rainbow ? 'RAINBOW!' : 'SPECIAL!'}</text>`;
+      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">${st.rainbow ? 'RAINBOW!' : mirror ? 'MIRROR!' : 'SPECIAL!'}</text>`;
   }
   return out + '</g>';
 }
@@ -163,6 +184,12 @@ function road(points: [number, number][], lead = 0): string {
 }
 
 export function stateOf(st: JourneyStage, p: JourneyProgress, current: number): JarState {
+  if (st.mirrorOf !== undefined) {
+    if (!mirrorWorldOpen(st.world, p)) return 'locked';
+    if (st.index === current) return 'current';
+    if (p[st.id]) return 'done';
+    return stageOpen(st.index, p) ? 'open' : 'ahead';
+  }
   if (st.rainbow) {
     if (st.index === current) return 'current';
     if (p[st.id]) return 'done';
@@ -191,6 +218,14 @@ export function worldLock(world: number, p: JourneyProgress): string | null {
   const need = worldGate(world);
   if (journeyStars(p) < need) return `Collect ${need} ★ to open`;
   return `Clear ${JOURNEY[world * JOURNEY_STAGES_PER_WORLD - 1].label} to open`;
+}
+
+/** Why a Mirror world is still shut, for its banner (null: it's open). Its gates are the Journey's, on Mirror stars. */
+export function mirrorLock(world: number, p: JourneyProgress): string | null {
+  if (mirrorWorldOpen(world, p)) return null;
+  const need = worldGate(world);
+  if (mirrorStars(p) < need) return `Collect ${need} mirror ★ to open`;
+  return `Clear ${MIRROR[world * JOURNEY_STAGES_PER_WORLD - 1].label} to open`;
 }
 
 /** A beaten stage's flag (2.7+): who passed you there, and their score. */
@@ -241,16 +276,19 @@ function skullFlag(st: JourneyStage, f: MapFlag | null, yank: boolean): string {
 export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, yanked: string[] = []): { svg: string; height: number; focusY: number; current: number } {
   const current = nextStage(p);
   const rainbow = rainbowShown(p);
-  H = BAND * (JOURNEY_WORLDS + (rainbow ? 1 : 0)) + 170;
+  const door = rainbow && mirrorShown(p);
+  H = BAND * (JOURNEY_WORLDS + (rainbow ? 1 : 0)) + 170 + (door ? DOOR_ROOM : 0);
   const shown = rainbow ? [...JOURNEY, ...RAINBOW] : [...JOURNEY];
   const pts = shown.map(posOf);
   const parts: string[] = [
     `<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="7"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>`,
     ...[...THEMES, RAINBOW_THEME].map((t, w) => `<linearGradient id="jg${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.top}"/><stop offset="1" stop-color="${t.bottom}"/></linearGradient>`),
     `<linearGradient id="jrbw" x1="0" y1="0" x2="1" y2="1">${RAINBOW_COLORS.map((c, i) => `<stop offset="${(i / (RAINBOW_COLORS.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient>`,
+    mirrorDefs(),
     '</defs>',
   ];
   if (rainbow) parts.push(rainbowBand());
+  if (door) parts.push(mirrorDoorRoom());
   for (let w = 0; w < JOURNEY_WORLDS; w++) {
     const base = baseOf(w);
     const t = THEMES[w];
@@ -279,6 +317,16 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
       `<g class="jrbroad"><path d="${d}" fill="none" stroke="${INK}" stroke-width="34" stroke-linecap="round" filter="url(#jmk)"/>` +
         RAINBOW_COLORS.map((c, i) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${26 - i * 4}" stroke-linecap="round"/>`).join('') +
         `</g>`,
+    );
+  }
+  // the mirror at the end of the rainbow (3.37+): a silver path from R-5 up to it
+  if (door) {
+    const [x0, y0] = pts[pts.length - 1];
+    const d = road([[x0, y0], [W / 2, DOOR_Y + 120]]);
+    parts.push(
+      `<g class="jmdpath"><path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linecap="round" filter="url(#jmk)"/>` +
+        `<path d="${d}" fill="none" stroke="url(#jmsv)" stroke-width="20" stroke-linecap="round"/>` +
+        `<path d="${d}" fill="none" stroke="${C.indigo61}" stroke-width="20" stroke-dasharray="4 18" stroke-linecap="round" opacity=".7"/></g>`,
     );
   }
   // marker arrows halfway along each stretch, pointing the way up
@@ -310,6 +358,7 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
       parts.push(starPill(sx, y + 4, p[st.id]?.stars ?? 0, !!p[st.id] && state !== 'locked'));
     }
   }
+  if (door) parts.push(mirrorDoor(p));
   if (rainbow) {
     parts.push(rainbowBanner(p));
     for (const st of RAINBOW) {
@@ -370,6 +419,209 @@ function rainbowBanner(p: JourneyProgress): string {
     `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${C.text}">${WORLD_IDEAS[w]} · ${rainbowStars(p)}/${RAINBOW.length * 3} ★</text></g>`;
   return out;
 }
+
+/* ---------------------------------------------------------------- Mirror Manor (3.37+) ------------------------------------------------------------ */
+
+/** The silver of the looking-glass frames, the cool glass, and each Mirror world's sky (its Journey sky upside down). */
+function mirrorDefs(): string {
+  const stops = (cs: readonly string[]) => cs.map((c, i) => `<stop offset="${(i / (cs.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('');
+  return (
+    `<linearGradient id="jmsv" x1="0" y1="0" x2="1" y2="1">${stops(['#ffffff', '#c8d0ec', '#f4f1ff', '#9aa3c7', '#e4dcff', '#ffffff'])}</linearGradient>` +
+    `<linearGradient id="jmglass" x1="0" y1="0" x2="1" y2="1">${stops(['#eef2ff', '#b9c6ef', '#e4dcff', '#9ff3e0', '#cfd5f2'])}</linearGradient>` +
+    `<linearGradient id="jmiri" x1="0" y1="0" x2="1" y2="0">${stops(MIRROR_COLORS)}</linearGradient>` +
+    THEMES.map((_, w) => {
+      const t = mirrorTheme(w);
+      return `<linearGradient id="jm${w}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.top}"/><stop offset="1" stop-color="${t.bottom}"/></linearGradient>`;
+    }).join('')
+  );
+}
+
+/** Where the magic mirror's centre sits on the Journey's map (map units from the top). */
+const DOOR_Y = 175;
+
+/** The room above Rainbow Ribbon: a moonlit lilac hall, sparkling, where the mirror hangs. */
+function mirrorDoorRoom(): string {
+  const r = rand(1111);
+  const top = baseOf(RAINBOW_WORLD) - BAND;
+  let out = `<g class="jmroom"><rect x="0" y="0" width="${W}" height="${top + 2}" fill="url(#jm9)"/>`;
+  out += `<ellipse cx="${W / 2}" cy="${DOOR_Y}" rx="200" ry="170" fill="${C.indigo89}" opacity=".12"/>`;
+  for (let i = 0; i < 14; i++) out += `<g class="jtwinkle" style="animation-delay:-${(r() * 3).toFixed(1)}s;transform-origin:${f1(16 + r() * (W - 32))}px ${f1(20 + r() * (top - 40))}px">${glint(16 + r() * (W - 32), 20 + r() * (top - 40), 5 + r() * 6)}</g>`;
+  return out + '</g>';
+}
+
+/** A four-point mirror glint. */
+function glint(x: number, y: number, s: number, fill: string = C.white): string {
+  return `<path d="M${f1(x)},${f1(y - s)} Q${f1(x + s * 0.18)},${f1(y - s * 0.18)} ${f1(x + s)},${f1(y)} Q${f1(x + s * 0.18)},${f1(y + s * 0.18)} ${f1(x)},${f1(y + s)} Q${f1(x - s * 0.18)},${f1(y + s * 0.18)} ${f1(x - s)},${f1(y)} Q${f1(x - s * 0.18)},${f1(y - s * 0.18)} ${f1(x)},${f1(y - s)} Z" fill="${fill}" opacity=".8"/>`;
+}
+
+/** Your Jelly as the mirror shows it: red turned blue, looking back the other way. */
+function reflectedJelly(x: number, y: number, k = 1): string {
+  return (
+    `<g transform="translate(${x},${y}) scale(${-k},${k})">` +
+    `<path d="M-9,-14 L-6,-25 L-1,-14 L2,-28 L6,-14 L10,-24 L12,-12 Z" fill="${C.blue}" stroke="${INK}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>` +
+    `<rect x="-19" y="-16" width="38" height="34" rx="14" fill="${C.blue}" stroke="${INK}" stroke-width="4"/>` +
+    `<circle cx="-7" cy="-1" r="5" fill="${C.white}"/><circle cx="7" cy="-1" r="5" fill="${C.white}"/>` +
+    `<circle cx="-6" cy="0" r="2.4" fill="${INK}"/><circle cx="8" cy="0" r="2.4" fill="${INK}"/>` +
+    `<path d="M-6,8 Q0,13 6,8" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></g>`
+  );
+}
+
+/**
+ * The magic mirror at the end of the rainbow: a tall oval looking-glass in a silver frame with a little crown, your
+ * Jelly's reflection waving from inside, and its sign. Tapping it steps through to Mirror Manor.
+ */
+function mirrorDoor(p: JourneyProgress): string {
+  const x = W / 2;
+  const y = DOOR_Y;
+  const rx = 70;
+  const ry = 92;
+  let out = `<g class="jdoor" role="button" aria-label="Step through the mirror to ${MIRROR_NAME}">`;
+  out += `<rect x="${x - 150}" y="${y - ry - 40}" width="300" height="${2 * ry + 130}" fill="transparent"/>`;
+  out += `<ellipse cx="${x}" cy="${y}" rx="${rx + 30}" ry="${ry + 30}" fill="${C.indigo89}" opacity=".22" class="jpulse"/>`;
+  // the frame: ink, silver, a scalloped edge of little silver beads
+  out += `<g filter="url(#jmk)"><ellipse cx="${x}" cy="${y}" rx="${rx + 14}" ry="${ry + 14}" fill="${INK}"/></g>`;
+  out += `<ellipse cx="${x}" cy="${y}" rx="${rx + 8}" ry="${ry + 8}" fill="url(#jmsv)" stroke="${INK}" stroke-width="3"/>`;
+  for (let i = 0; i < 18; i++) {
+    const a = (Math.PI * 2 * i) / 18;
+    out += `<circle cx="${f1(x + (rx + 13) * Math.cos(a))}" cy="${f1(y + (ry + 13) * Math.sin(a))}" r="5" fill="url(#jmsv)" stroke="${INK}" stroke-width="2.5"/>`;
+  }
+  out += `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#jmglass)" stroke="${INK}" stroke-width="4"/>`;
+  out += `<ellipse class="jdshine" cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#jmiri)" opacity=".28"/>`;
+  out += reflectedJelly(x + 4, y + 22, 1.35);
+  out += `<path d="M${x - 44},${y - 40} l30,-34 M${x - 40},${y - 14} l16,-18" stroke="${C.white}" stroke-width="6" stroke-linecap="round" opacity=".7"/>`;
+  // a little crown on top, and feet below
+  out += `<path d="M${x - 24},${y - ry - 12} l-6,-26 l16,12 l14,-22 l14,22 l16,-12 l-6,26 z" fill="url(#jmsv)" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
+  out += `<circle cx="${x}" cy="${y - ry - 30}" r="5" fill="${C.indigo61}" stroke="${INK}" stroke-width="2.5"/>`;
+  out += `<path d="M${x - 40},${y + ry + 6} q-10,22 -26,24 M${x + 40},${y + ry + 6} q10,22 26,24" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/>`;
+  out += `<path d="M${x - 40},${y + ry + 6} q-10,22 -26,24 M${x + 40},${y + ry + 6} q10,22 26,24" fill="none" stroke="#dfe6ff" stroke-width="3.5" stroke-linecap="round"/>`;
+  out += glint(x + 52, y - 60, 12) + glint(x - 58, y + 50, 8);
+  // its sign
+  const sy = y + ry + 46;
+  const got = mirrorStars(p);
+  out +=
+    `<g transform="rotate(-2 ${x} ${sy})"><rect x="${x - 128}" y="${sy - 24}" width="256" height="50" rx="14" fill="${INK}" stroke="url(#jmsv)" stroke-width="5" filter="url(#jmk)"/>` +
+    `<text x="${x}" y="${sy - 2}" text-anchor="middle" class="jwt" fill="#dfe6ff">${MIRROR_NAME.toUpperCase()}</text>` +
+    `<text x="${x}" y="${sy + 17}" text-anchor="middle" class="jws" fill="${C.text}">${got ? `${got}/${MIRROR.length * 3} ★ · tap to step in` : 'Tap the mirror to step through!'}</text></g>`;
+  return out + '</g>';
+}
+
+/** Mirror world w's drifting decorations: glints twinkling and little hand mirrors swaying. */
+function mirrorMotif(w: number, accent: string): string {
+  const r = rand(w * 13 + 5);
+  const u = (a: number, b: number) => a + (b - a) * r();
+  const top = mTopOf(w);
+  let out = '';
+  for (let i = 0; i < 14; i++) {
+    const x = u(16, W - 16);
+    const y = u(top + 70, top + BAND - 50);
+    const s = u(6, 12);
+    const dl = `animation-delay:-${u(0, 9).toFixed(1)}s`;
+    if (i % 3 === 0) {
+      // a little hand mirror
+      out +=
+        `<g class="jsway" style="${dl};transform-origin:${f1(x)}px ${f1(y)}px" opacity=".42"><ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(s)}" ry="${f1(s * 1.3)}" fill="none" stroke="${C.white}" stroke-width="2.5"/>` +
+        `<path d="M${f1(x)},${f1(y + s * 1.3)} v${f1(s * 1.1)}" stroke="${C.white}" stroke-width="3" stroke-linecap="round"/>` +
+        `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(s * 0.7)}" ry="${f1(s)}" fill="${accent}" opacity=".35"/></g>`;
+    } else out += `<g class="jtwinkle" style="${dl};transform-origin:${f1(x)}px ${f1(y)}px">${glint(x, y, s * 0.8, i % 2 ? C.white : accent)}</g>`;
+  }
+  // slanted streaks of light across the band, as on a big pane of glass
+  for (let i = 0; i < 3; i++) {
+    const y0 = top + 120 + i * 300 + u(-30, 30);
+    out += `<path d="M-20,${f1(y0 + 120)} L${W + 20},${f1(y0 - 60)} l0,${f1(u(18, 34))} L-20,${f1(y0 + 150)} Z" fill="${C.white}" opacity=".05"/>`;
+  }
+  return out;
+}
+
+/**
+ * Mirror Manor's whole map (3.37+): the Journey's map seen in the mirror. Its ten bands run top to bottom in their
+ * upside-down skies, the road zigzags the other way, every jar hangs in a looking-glass, and each world's banner
+ * shows its own reflection. Same shape as mapSvg's result.
+ */
+export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, yanked: string[] = []): { svg: string; height: number; focusY: number; current: number } {
+  const current = nextMirror(p);
+  H = MIRROR_H;
+  const pts = MIRROR.map(posOf);
+  const k0 = current - MIRROR[0].index;
+  const parts: string[] = [`<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>${mirrorDefs()}</defs>`];
+  // the hall's top: where you stepped in
+  parts.push(`<rect x="0" y="0" width="${W}" height="${mTopOf(0) + 2}" fill="url(#jm0)"/>`);
+  for (let w = 0; w < JOURNEY_WORLDS; w++) {
+    const top = mTopOf(w);
+    const t = mirrorTheme(w);
+    parts.push(`<rect x="0" y="${top}" width="${W}" height="${BAND + 2}" fill="url(#jm${w})"/>`, mirrorMotif(w, t.accent));
+    parts.push(`<ellipse cx="${W / 2}" cy="${top + BAND / 2 - 10}" rx="188" ry="350" fill="${t.accent}" opacity=".12"/>`);
+  }
+  parts.push(`<rect x="0" y="${mTopOf(JOURNEY_WORLDS)}" width="${W}" height="${H - mTopOf(JOURNEY_WORLDS)}" fill="url(#jm9)"/>`);
+  // the hall's silver frame, down both edges
+  for (const x of [7, W - 7]) parts.push(`<path d="M${x},0 V${H}" stroke="${INK}" stroke-width="12" filter="url(#jmk)"/><path d="M${x},0 V${H}" stroke="url(#jmsv)" stroke-width="6"/>`);
+  // the silver road: the walked part bright, the road ahead paler; it comes in from the top
+  const cur = Math.max(0, k0);
+  for (const [d, op] of [
+    [road(pts.slice(0, cur + 1), -mTopOf(0) - 60), 1],
+    [cur < pts.length - 1 ? road(pts.slice(cur)) : '', 0.72],
+  ] as const) {
+    if (!d) continue;
+    parts.push(
+      `<g opacity="${op}"><path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linecap="round" filter="url(#jmk)"/>` +
+        `<path d="${d}" fill="none" stroke="url(#jmsv)" stroke-width="20" stroke-linecap="round"/>` +
+        `<path d="${d}" fill="none" stroke="${C.indigo61}" stroke-width="20" stroke-dasharray="12 14" opacity=".75"/></g>`,
+    );
+  }
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1];
+    const [x1, y1] = pts[i];
+    const a = (Math.atan2(0.75 * (y1 - y0), 1.5 * (x1 - x0)) * 180) / Math.PI;
+    parts.push(`<path d="M-6,-8 L5,0 L-6,8" transform="translate(${(x0 + x1) / 2},${(y0 + y1) / 2}) rotate(${Math.round(a)})" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="${i <= cur ? 1 : 0.7}"/>`);
+  }
+  for (let w = 0; w < JOURNEY_WORLDS; w++) {
+    const top = mTopOf(w);
+    const t = mirrorTheme(w);
+    const lock = mirrorLock(w, p);
+    const stages = MIRROR.filter((s) => s.world === w);
+    const got = stages.reduce((n, s) => n + (p[s.id]?.stars ?? 0), 0);
+    if (lock) parts.push(`<rect x="0" y="${top}" width="${W}" height="${BAND}" fill="${C.bg}" opacity=".4"/>`);
+    const by = top + 52;
+    const tilt = w % 2 === 0 ? 1.5 : -1.5;
+    const title = `MIRROR ${w + 1} · ${t.name.toUpperCase()}`;
+    // the banner, and under it its reflection, upside down and fading
+    parts.push(
+      `<g transform="rotate(${tilt} ${W / 2} ${by})">` +
+        `<g opacity=".2" transform="matrix(1,0,0,-1,0,${2 * (by + 30)})"><text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">${title}</text></g>` +
+        `<rect x="64" y="${by - 26}" width="${W - 128}" height="52" rx="14" fill="${INK}" stroke="url(#jmsv)" stroke-width="5" filter="url(#jmk)"/>` +
+        `<text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">${title}</text>` +
+        `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${lock ? '#dfe6ff' : C.text}">${lock ? `🔒 ${lock}` : `${WORLD_IDEAS[w]} · ${got}/${stages.length * 3} ★`}</text></g>`,
+    );
+    for (const st of stages) {
+      const state = stateOf(st, p, current);
+      parts.push(jar(st, t.accent, state));
+      const [x, y] = posOf(st);
+      const sx = st.twist ? x + (x > W / 2 ? -118 : 118) : x + (x > W / 2 ? 82 : -82);
+      parts.push(starPill(sx, y + 4, p[st.id]?.stars ?? 0, !!p[st.id] && state !== 'locked'));
+    }
+  }
+  for (const st of MIRROR) {
+    if (flags[st.id] && mirrorWorldOpen(st.world, p)) parts.push(skullFlag(st, flags[st.id], false));
+    else if (yanked.includes(st.id)) parts.push(skullFlag(st, null, true));
+  }
+  // "Next up!" and your reflection hopping on the current jar
+  const [cx, cy] = posOf(MIRROR[Math.max(0, k0)]);
+  const left = cx > W / 2;
+  const nx = left ? cx - 160 : cx + 56;
+  const ny = cy - 40;
+  parts.push(`<g transform="translate(0,${cy - 64})"><g class="jhop">${reflectedJelly(cx, 0)}</g></g>`);
+  parts.push(
+    `<text x="${nx}" y="${ny}" class="jhand" transform="rotate(${left ? -8 : 8} ${nx} ${ny})">Next up!</text>` +
+      (left
+        ? `<path d="M${nx + 70},${ny + 14} C ${nx + 92},${ny + 60} ${cx - 90},${ny + 70} ${cx - 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
+          `<path d="M${cx - 58},${cy - 2} L${cx - 41},${cy + 7} L${cx - 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="M${nx + 40},${ny + 14} C ${nx + 20},${ny + 60} ${cx + 90},${ny + 70} ${cx + 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
+          `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`),
+  );
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" class="jmirror">${parts.join('')}</svg>`, height: H, focusY: cy, current };
+}
+
+/** Where the mirror hangs on the Journey's map (map units), for the reveal's scroll. */
+export const doorY = DOOR_Y;
 
 /** Where a stage's jar sits down the map (map units). */
 export const stageY = (st: JourneyStage): number => posOf(st)[1];

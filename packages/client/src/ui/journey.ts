@@ -1,12 +1,13 @@
-import { ALL_STAGES, JOURNEY, JOURNEY_STAGES, RAINBOW, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, JOURNEY_STAGES, MIRROR, MIRROR_FIRST, RAINBOW, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
 import { jelly } from './icons';
 import { C } from '../tokens';
 import { pointsHtml, pointsInfo, pointsLine } from './points';
 import { leaderboardOn, stageBoard } from '../net/leaderboard';
 import { beatenAlerts, takeYanked } from '../net/beaten';
-import { mapSvg, rainbowLock, rainbowShown, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
-import { journeyStars, loadJourney, nextStage, stageOpen } from './profile';
-import { worldTheme } from './stages';
+import { doorY, mapSvg, mirrorLock, mirrorMapSvg, rainbowLock, rainbowShown, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
+import { journeyStars, loadJourney, mirrorShown, mirrorStars, nextStage, stageOpen } from './profile';
+import { MIRROR_NAME } from './stages';
+import { stageTheme } from './stages';
 import { toast } from './toast';
 import { BADGE_NAME, badgeSvg, championKind } from './champion';
 import { barOf, loadPeak, peakLine, peakOf, savePeak, type Peak } from './peak';
@@ -38,12 +39,86 @@ const revealSeen = () => {
 };
 let lastHandlers: JourneyHandlers | null = null;
 
+/** Mirror Manor's reveal has been played on this device (3.37+). */
+const MIRROR_REVEAL_KEY = 'jellyjar.mirror.seen';
+const seen = (key: string) => {
+  try {
+    return !!localStorage.getItem(key);
+  } catch {
+    return true;
+  }
+};
+
+/** Which map is showing: the Journey's, or Mirror Manor's (3.37+), kept between visits. */
+type MapView = 'journey' | 'mirror';
+const VIEW_KEY = 'jellyjar.map.view';
+let view: MapView = (() => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'mirror' ? 'mirror' : 'journey';
+  } catch {
+    return 'journey';
+  }
+})();
+function setView(v: MapView): void {
+  view = v;
+  try {
+    localStorage.setItem(VIEW_KEY, v);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/**
+ * Mirror Manor's reveal, once (after the Rainbow Legend party): the Journey's map glides to the very top, where a
+ * magic mirror has appeared at the end of the rainbow, shimmering in, and a banner says what it is.
+ */
+function playMirrorReveal(): void {
+  const p = loadJourney();
+  if (!root || view !== 'journey' || seen(MIRROR_REVEAL_KEY) || !mirrorShown(p)) return;
+  try {
+    localStorage.setItem(MIRROR_REVEAL_KEY, '1');
+  } catch {
+    /* storage blocked */
+  }
+  const map = root.querySelector<HTMLElement>('.jmap')!;
+  map.classList.add('mreveal');
+  const svg = map.querySelector('svg')!;
+  const y = (doorY / svg.viewBox.baseVal.height) * svg.getBoundingClientRect().height - map.clientHeight / 2 + 80;
+  map.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  const banner = Object.assign(document.createElement('div'), {
+    className: 'jreveal mirror',
+    innerHTML: `A mirror appeared at the end of the rainbow!<small>${MIRROR_NAME}: the whole Journey, through the looking-glass</small>`,
+  });
+  banner.setAttribute('role', 'status');
+  root.append(banner);
+  window.setTimeout(() => banner.remove(), 4200);
+  lastHandlers?.onReveal?.();
+}
+
+/** Step through the mirror (or back): the map turns over like a pane of glass and shows the other side. */
+function swapView(h: JourneyHandlers, to: MapView): void {
+  setView(to);
+  const map = root?.querySelector<HTMLElement>('.jmap');
+  if (!map || reducedMotion()) return showJourney(h);
+  map.classList.add('jturn-out');
+  window.setTimeout(() => {
+    showJourney(h);
+    root?.querySelector('.jmap')?.classList.add('jturn-in');
+  }, 260);
+}
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** A small oval looking-glass, for the button that steps between the maps. */
+const MIRROR_ICON = `<svg viewBox="0 0 24 28" width="18" height="21" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="10.5" fill="#dfe6ff" stroke="currentColor" stroke-width="2.6"/><path d="M8 8 l4 -4" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M12 22.5 v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+
 /**
  * The secret world's reveal, once: the map glides up to the top, the rainbow band fades in with its arcs drawing,
  * and a banner says what happened. Waits (holdReveal) while a Champion party is on screen; call it when that closes.
  */
 export function playReveal(): void {
-  if (!root || !journeyShown() || revealSeen() || !rainbowShown(loadJourney())) return;
+  if (!root || !journeyShown()) return;
+  if (revealSeen()) return playMirrorReveal();
+  if (!rainbowShown(loadJourney())) return;
   try {
     localStorage.setItem(REVEAL_KEY, '1');
   } catch {
@@ -78,27 +153,35 @@ export function hideJourney(): void {
 export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number; holdReveal?: boolean } = {}): void {
   lastHandlers = h;
   const p = loadJourney();
+  // a Mirror stage asked for shows Mirror Manor's map; it's only there once it's been found
+  const asked = opts.card ?? opts.focus;
+  if (asked !== undefined) setView(asked >= MIRROR_FIRST ? 'mirror' : 'journey');
+  if (!mirrorShown(p)) view = 'journey';
+  const mirror = view === 'mirror';
   const flags = Object.fromEntries(beatenAlerts().map((a) => [a.stage, { rival: a.rival, rivalScore: a.rivalScore, crown: a.crown }]));
   const yanked = takeYanked();
-  const { svg, height, current } = mapSvg(p, flags, yanked);
+  const { svg, height, current } = (mirror ? mirrorMapSvg : mapSvg)(p, flags, yanked);
   if (yanked.length && h.onYank) window.setTimeout(h.onYank, 600);
   root ??= Object.assign(document.createElement('div'), { id: 'journey' });
   if (!root.isConnected) document.getElementById('app')!.append(root);
   const cur = ALL_STAGES[current];
   const champ = championKind();
   root.innerHTML = `
-    <div class="jtop">
+    <div class="jtop${mirror ? ' mirror' : ''}">
       <button class="jback" aria-label="Back">‹</button>
-      <h1>Journey</h1>
+      <h1>${mirror ? MIRROR_NAME : 'Journey'}</h1>
+      ${mirrorShown(p) ? `<button class="jswap" aria-label="${mirror ? 'Back to the Journey map' : `Step through the mirror to ${MIRROR_NAME}`}">${mirror ? '★' : MIRROR_ICON}</button>` : ''}
       <button class="jsnd${h.musicOn() ? '' : ' off'}" aria-label="Map music">♪</button>
       ${
-        champ // the badge rides in the stars pill, which then replays the celebration
+        mirror
+          ? `<div class="jtot mirror" aria-label="Mirror stars">★ ${mirrorStars(p)} / ${MIRROR.length * 3}</div>`
+          : champ // the badge rides in the stars pill, which then replays the celebration
           ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : champ ? (champ === 'champ' ? '' : ' gold rainbow') : ''}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
           : `<div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>`
       }
     </div>
-    <div class="jmap">${svg}</div>
-    <div class="jbottom"><button class="jplay" id="jplay">Play ${cur.label}<small>${esc(worldTheme(cur.world).name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
+    <div class="jmap${mirror ? ' mirror' : ''}">${svg}</div>
+    <div class="jbottom"><button class="jplay${mirror ? ' mirror' : ''}" id="jplay">Play ${cur.label}<small>${esc(stageTheme(cur).name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
     <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
   root.classList.remove('hidden');
   const map = root.querySelector<HTMLElement>('.jmap')!;
@@ -116,15 +199,30 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
     h.onUi();
     h.onChamp?.();
   });
+  root.querySelector('.jswap')?.addEventListener('click', () => {
+    h.onUi();
+    swapView(h, mirror ? 'journey' : 'mirror');
+  });
   root.querySelector('.jsnd')!.addEventListener('click', (e) => (e.currentTarget as HTMLElement).classList.toggle('off', !h.onMusic()));
   root.querySelector('#jplay')!.addEventListener('click', () => {
     h.onUi();
     openCard(cur, h);
   });
   map.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('.jdoor')) {
+      h.onUi();
+      return swapView(h, 'mirror');
+    }
     const g = (e.target as Element).closest<SVGGElement>('.jjar');
     if (!g) return;
     const st = ALL_STAGES[Number(g.dataset.stage)];
+    if (st.mirrorOf !== undefined) {
+      const lock = mirrorLock(st.world, loadJourney());
+      if (lock) return toast(`Mirror ${st.world + 1}: ${lock.charAt(0).toLowerCase()}${lock.slice(1)}.`);
+      if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${MIRROR[st.mirrorOf - 1].label} first.`);
+      h.onUi();
+      return openCard(st, h);
+    }
     if (st.rainbow) {
       const why = rainbowLock(st, loadJourney());
       if (why) return toast(`${why}.`);
@@ -157,7 +255,8 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const card = sheet.querySelector<HTMLElement>('.jcard')!;
   const p = loadJourney();
   const best = p[st.id];
-  const t = worldTheme(st.world);
+  const t = stageTheme(st);
+  const mirror = st.mirrorOf !== undefined;
   const tiers = [0, st.targets[0], st.targets[1]];
   const have = best?.stars ?? 0;
   const nextT = have >= 1 && have < 3 ? tiers[have] : null;
@@ -169,10 +268,10 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const showPeak = leaderboardOn() || !!peak;
   const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
-    ${st.rainbow ? '<div class="jflag rainbow">Rainbow stage!</div>' : st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
-    <div class="jrow"><div class="jbadge${st.rainbow ? ' rainbow' : ''}" style="background:${t.accent}">${st.label}</div>
-      <div><h2>${esc(t.name)}</h2><div class="jsub"><span>${st.rainbow ? 'Secret world' : `World ${st.world + 1}`}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
-    ${st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
+    ${st.rainbow ? '<div class="jflag rainbow">Rainbow stage!</div>' : mirror ? `<div class="jflag mirror">${st.twist ? 'Mirror special!' : 'Mirror stage'}</div>` : st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
+    <div class="jrow"><div class="jbadge${st.rainbow ? ' rainbow' : mirror ? ' mirror' : ''}" style="background:${t.accent}">${st.label}</div>
+      <div><h2>${esc(t.name)}</h2><div class="jsub"><span>${st.rainbow ? 'Secret world' : mirror ? `Mirror ${st.world + 1}` : `World ${st.world + 1}`}</span><span>${WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
+    ${mirror ? `<div class="jtwist mirror">In the mirror: ${esc(JOURNEY[st.mirrorOf!].label)}'s jar, flipped side to side and upside down, red and blue swapped, with new Drops.${st.twist ? ` And its twist: ${esc(st.twist.text)}` : ''}</div>` : st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
     ${beatenBanner(st.id)}
     <div class="jtgt${showPeak ? ' four' : ''}">
       <div class="${have >= 1 ? 'got' : ''}"><span>★</span>Clear it</div>
@@ -240,6 +339,8 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
 export function stageAfter(index: number): JourneyStage | null {
   // the Journey's last stage leads to its party (and the reveal on the map), not straight into Rainbow Ribbon
   if (index === JOURNEY.length - 1) return null;
+  // and Rainbow Ribbon's last to its party and the mirror's reveal, not straight into Mirror Manor (3.37+)
+  if (index === MIRROR_FIRST - 1) return null;
   const next = ALL_STAGES[index + 1];
   return next && stageOpen(next.index, loadJourney()) ? next : null;
 }

@@ -1,7 +1,7 @@
 import { ALL_STAGES } from '@jelly/core';
 import type { SpeedSetting } from '@jelly/core';
 import { endlessBoard, type BeatenAlert } from '../net/beaten';
-import { worldTheme } from './stages';
+import { stageTheme } from './stages';
 import { icon, jelly, speedJelly } from './icons';
 import { C } from '../tokens';
 
@@ -26,7 +26,7 @@ export function hideAway(): void {
 /** Stage key "2-3" → its index, its label as players see it ("2-5", 3.24+), its place name (or a special stage's twist name). */
 export function stageLabel(id: string): { index: number; label: string; name: string } {
   const st = ALL_STAGES.find((s) => s.id === id)!;
-  return { index: st.index, label: st.label, name: st.twist ? st.twist.name : worldTheme(st.world).name };
+  return { index: st.index, label: st.label, name: st.twist ? st.twist.name : stageTheme(st).name };
 }
 
 /** One row: a Journey stage (Get it back!) or an Endless board (Play Endless, 2.8+). */

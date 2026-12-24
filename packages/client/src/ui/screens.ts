@@ -1240,7 +1240,7 @@ export function showStagePause(settings: Settings, id: string, onResume: () => v
   const st = ALL_STAGES.find((x) => x.id === id);
   show(`
     <h1 class="tab">Paused</h1>
-    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.rainbow ? `<small>Rainbow stage</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
+    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.rainbow ? `<small>Rainbow stage</small>` : st?.mirrorOf !== undefined ? `<small>Mirror ${st.world + 1}</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">${icon('play')}Resume</button>
     <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>

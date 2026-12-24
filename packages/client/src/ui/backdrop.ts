@@ -3,14 +3,15 @@
  * with a ring ripple, and the previous one is removed underneath. Reduced motion: a plain crossfade.
  */
 import { reducedMotion as rm } from '../tuning';
-import { worldTheme, type Theme } from './stages';
+import { MIRROR_THEME_BASE, worldTheme, type Theme } from './stages';
 
 const root = document.getElementById('backdrop')!;
 let current = -1;
 
-function layer(t: Theme): HTMLDivElement {
+function layer(t: Theme, mirror = false): HTMLDivElement {
   const el = document.createElement('div');
-  el.className = 'bd-layer';
+  // Mirror Manor (3.37+): the whole screen sits in a silver looking-glass frame
+  el.className = mirror ? 'bd-layer bd-mirror' : 'bd-layer';
   el.style.background = t.sky ?? `radial-gradient(ellipse at 50% 30%, ${t.top} 0%, ${t.bottom} 85%)`;
   const motif = document.createElement('div');
   motif.className = 'bd-motif';
@@ -21,7 +22,7 @@ function layer(t: Theme): HTMLDivElement {
 
 const reducedMotion = () => !!rm?.matches;
 
-/** Switch to theme `i` (10: Rainbow Ribbon). `animate` false snaps (first paint). Returns true if it changed. */
+/** Switch to theme `i` (10: Rainbow Ribbon, 11–20: Mirror Manor's worlds). `animate` false snaps (first paint). Returns true if it changed. */
 export function showTheme(i: number, animate = true): boolean {
   if (i === current) return false;
   current = i;
@@ -29,7 +30,7 @@ export function showTheme(i: number, animate = true): boolean {
   document.documentElement.style.setProperty('--accent', t.accent);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.bottom);
 
-  const el = layer(t);
+  const el = layer(t, i >= MIRROR_THEME_BASE);
   const old = [...root.querySelectorAll('.bd-layer')];
   const done = () => old.forEach((o) => o.remove());
   if (!animate || !old.length) {

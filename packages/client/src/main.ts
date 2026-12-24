@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -30,7 +30,7 @@ import { championKind, checkChampion, closeChampion, isRainbowKind, showChampion
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
-import { RAINBOW_THEME, THEMES, hexNum, stageInfo } from './ui/stages';
+import { RAINBOW_THEME, THEMES, hexNum, stageInfo, stageTheme, stageThemeIndex } from './ui/stages';
 import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showPracticePause, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
@@ -378,6 +378,7 @@ function tensionOf(g: Game): number {
 /** Backdrop, jar accent and music key for a level. Returns whether the theme changed. */
 function applyTheme(level: number, animate = true): boolean {
   const info = stageInfo(level);
+  jar.mirrorRim = false;
   jar.setAccent(hexNum(info.theme.accent), hexNum(info.theme.bottom), { n: info.themeIndex + 1, name: info.theme.name });
   audio.setKey(info.theme.key);
   audio.setStage(info.themeIndex, info.lap);
@@ -385,8 +386,20 @@ function applyTheme(level: number, animate = true): boolean {
 }
 applyTheme(settings.level, false);
 
-/** A Journey world's look (world n wears theme n; 10 is Rainbow Ribbon, which isn't one of Endless's ten). */
-function applyWorld(world: number): boolean {
+/**
+ * A Journey stage's look (world n wears theme n; 10 is Rainbow Ribbon, which isn't one of Endless's ten; Mirror
+ * Manor's stages, 3.37+, wear their world's theme seen in the mirror, with a silver jar).
+ */
+function applyStageLook(st: JourneyStage): boolean {
+  jar.mirrorRim = st.mirrorOf !== undefined;
+  if (st.mirrorOf !== undefined) {
+    const t = stageTheme(st);
+    jar.setAccent(hexNum(t.accent), hexNum(t.top), { n: `M${st.world + 1}`, name: t.name });
+    audio.setKey(t.key);
+    audio.setStage(st.world, 2); // the world's own tune, a lap up
+    return showTheme(stageThemeIndex(st), true);
+  }
+  const world = st.world;
   if (world < THEMES.length) return applyTheme(world);
   jar.setAccent(hexNum(RAINBOW_THEME.accent), hexNum(RAINBOW_THEME.bottom), { n: 'R', name: RAINBOW_THEME.name });
   audio.setKey(RAINBOW_THEME.key);
@@ -1019,7 +1032,7 @@ function startStage(index: number): void {
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   if (isDecember()) putOnSantaHats(game);
   hideOverlay();
-  const changed = applyWorld(st.world); // world n wears theme n
+  const changed = applyStageLook(st); // world n wears theme n
   const g = game;
   const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 + SPECIAL_HOLD : 0));
   introUntil = time + hold;
@@ -1029,7 +1042,7 @@ function startStage(index: number): void {
     showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), g.par));
   } else showJourneyCard(st, game.jellies, hold, game.par);
   beginRound(changed, !!st.toon);
-  if (index >= 3 && !st.rainbow) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
+  if (index >= 3 && !st.rainbow && st.mirrorOf === undefined) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
   shown.score = -1;
   updateHud(false);
 }

@@ -1,4 +1,4 @@
-import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, RAINBOW, TOON_KINDS, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, MIRROR_FIRST, RAINBOW, TOON_KINDS, mirrorRevealed, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -279,10 +279,24 @@ export function noteStage(id: string, score: number, stars: number): { newBest: 
   return { newBest: score > (old?.score ?? 0), firstClear: !old, oldStars: old?.stars ?? 0 };
 }
 
-/** Journey stars (out of 150): Rainbow Ribbon's stages ("R-1".."R-5") count on their own, in rainbowStars. */
-export const journeyStars = (p: JourneyProgress): number => Object.entries(p).reduce((n, [k, b]) => (isRainbowKey(k) ? n : n + (b.stars || 0)), 0);
+/**
+ * Journey stars (out of 150): Rainbow Ribbon's stages ("R-1".."R-5") count on their own, in rainbowStars, and
+ * Mirror Manor's ("M1-1".."M10-5", 3.37+) in mirrorStars.
+ */
+export const journeyStars = (p: JourneyProgress): number => Object.entries(p).reduce((n, [k, b]) => (isSecretKey(k) ? n : n + (b.stars || 0)), 0);
 export const rainbowStars = (p: JourneyProgress): number => RAINBOW.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
-const isRainbowKey = (k: string) => k.startsWith('R-');
+export const mirrorStars = (p: JourneyProgress): number => MIRROR.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
+const isSecretKey = (k: string) => k.startsWith('R-') || k.startsWith('M');
+
+/** Mirror Manor is on the map: R-5 has been cleared (Rainbow Legend, 3.37+). */
+export const mirrorShown = (p: JourneyProgress): boolean => mirrorRevealed((id) => !!p[id]);
+
+/** A Mirror Manor world opens the way a Journey world does, on Mirror stars and the Mirror world before it cleared. */
+export function mirrorWorldOpen(world: number, p: JourneyProgress): boolean {
+  if (!mirrorShown(p)) return false;
+  if (world <= 0) return true;
+  return !!p[MIRROR[world * JOURNEY_STAGES_PER_WORLD - 1].id] && mirrorStars(p) >= worldGate(world);
+}
 
 /**
  * Worlds that were open before 3.24 (five stages a world, so bigger star gates): worked out once, the first time
@@ -317,6 +331,13 @@ export function worldOpen(world: number, p: JourneyProgress): boolean {
  * open too: since 3.24 a new stage can sit before one you cleared in the three-a-world Journey.
  */
 export function stageOpen(index: number, p: JourneyProgress): boolean {
+  if (index >= MIRROR_FIRST) {
+    // Mirror Manor (3.37+): its own worlds, opened on its own stars
+    const k = index - MIRROR_FIRST;
+    const m = MIRROR[k];
+    if (!m || !mirrorWorldOpen(m.world, p)) return false;
+    return k === 0 || !!p[m.id] || !!p[MIRROR[k - 1].id];
+  }
   if (index >= JOURNEY.length) {
     // Rainbow Ribbon: its star gates (a stage once cleared stays open)
     const r = RAINBOW[index - JOURNEY.length];
@@ -338,4 +359,10 @@ export function nextStage(p: JourneyProgress): number {
   // Rainbow Ribbon (3.33+): once the Journey is all cleared, an open Rainbow stage not cleared yet comes next
   const rainbow = RAINBOW.find((s) => !p[s.id] && stageOpen(s.index, p));
   return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? rainbow ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
+}
+
+/** Where Play goes in Mirror Manor (3.37+): the first open Mirror stage not cleared, else the first short of 3 stars, else the last open. */
+export function nextMirror(p: JourneyProgress): number {
+  const open = MIRROR.filter((s) => stageOpen(s.index, p));
+  return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? MIRROR[0]).index;
 }

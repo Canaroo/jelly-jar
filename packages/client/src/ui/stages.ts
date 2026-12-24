@@ -105,8 +105,50 @@ export const RAINBOW_THEME: Theme = {
   sky: `radial-gradient(ellipse at 50% 22%, #ff9de255 0%, transparent 55%), radial-gradient(ellipse at 50% 30%, #5a2f9e 0%, #120a2e 85%)`,
 };
 
-/** A Journey world's theme: 0–9 the ten, 10 Rainbow Ribbon. */
-export const worldTheme = (world: number): Theme => (world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
+/**
+ * Mirror Manor (3.37+), the last secret world: an enchanted house of mirrors. Its silver glass shimmers through
+ * these, a cool lilac-to-mint sheen like light on an old looking-glass.
+ */
+export const MIRROR_COLORS = ['#ffffff', '#dfe6ff', '#c9a6ff', '#9ff3e0', '#a6b4ff', '#ffd6f0'];
+export const MIRROR_NAME = 'Mirror Manor';
+
+/** A drifting motif of mirror glints (four-point sparkles) and little oval looking-glasses in ornate frames. */
+const MIRROR_MOTIF = svg(
+  `<g fill='none' stroke='#fff' stroke-opacity='0.2' stroke-width='2'><ellipse cx='32' cy='38' rx='11' ry='15'/><ellipse cx='32' cy='38' rx='7' ry='11' stroke-opacity='0.12'/><path d='M32 53 v8 M26 61 h12'/></g>` +
+    `<path d='M24 30 l10 -6' stroke='#fff' stroke-opacity='0.22' stroke-width='2.5' stroke-linecap='round'/>` +
+    `<g ${a('#fff', 0.24)}><path d='M90 74 l2.5 8 8 2.5 -8 2.5 -2.5 8 -2.5 -8 -8 -2.5 8 -2.5z'/><path d='M100 20 l1.5 5 5 1.5 -5 1.5 -1.5 5 -1.5 -5 -5 -1.5 5 -1.5z'/></g>` +
+    `<g ${a('#e4dcff', 0.2)}><circle cx='64' cy='104' r='2'/><circle cx='14' cy='96' r='1.6'/></g>`,
+);
+
+/**
+ * A Mirror Manor world's look: the Journey world's own colors seen in the mirror, its sky turned upside down (the
+ * light below, the dark above), with a silvery sheen across it and the glints drifting by.
+ */
+export function mirrorTheme(world: number): Theme {
+  const t = THEMES[Math.max(0, Math.min(THEMES.length - 1, world))];
+  return {
+    name: t.name,
+    top: t.bottom,
+    bottom: t.top,
+    accent: t.accent,
+    motif: MIRROR_MOTIF,
+    key: (t.key + 12 - 5) % 12, // the world's tune, a fourth down: familiar, but turned around
+    sky:
+      `repeating-linear-gradient(115deg, #ffffff00 0 70px, #ffffff0d 70px 96px, #ffffff00 96px 120px, #ffffff08 120px 132px), ` +
+      `radial-gradient(ellipse at 50% 72%, ${t.top} 0%, ${t.bottom} 85%)`,
+  };
+}
+
+/** Theme numbers for the backdrop: 0–9 the ten worlds, 10 Rainbow Ribbon, 11–20 Mirror Manor's worlds. */
+export const MIRROR_THEME_BASE = THEMES.length + 1;
+
+/** A Journey world's theme: 0–9 the ten, 10 Rainbow Ribbon, 11–20 Mirror Manor's ten. */
+export const worldTheme = (world: number): Theme => (world >= MIRROR_THEME_BASE ? mirrorTheme(world - MIRROR_THEME_BASE) : world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
+
+/** A stage's theme number (for worldTheme and the backdrop): Mirror Manor's stages wear their mirror world's. */
+export const stageThemeIndex = (st: { world: number; mirrorOf?: number }): number => (st.mirrorOf !== undefined ? MIRROR_THEME_BASE + st.world : st.world);
+/** A stage's theme. */
+export const stageTheme = (st: { world: number; mirrorOf?: number }): Theme => worldTheme(stageThemeIndex(st));
 
 export interface StageInfo {
   /** 1-based, what the player sees. */
