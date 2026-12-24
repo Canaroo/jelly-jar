@@ -1,4 +1,4 @@
-import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, RAINBOW, TOON_KINDS, rainbowOpen, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, RAINBOW, TOON_KINDS, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -230,10 +230,37 @@ export type JourneyProgress = Record<string, StageBest>;
 export function loadJourney(): JourneyProgress {
   try {
     const v = JSON.parse(localStorage.getItem(JOURNEY_KEY) ?? '{}');
-    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    return v && typeof v === 'object' && !Array.isArray(v) ? recheckStars(v) : {};
   } catch {
     return {};
   }
+}
+
+const STAGE_BY_ID = new Map(ALL_STAGES.map((s) => [s.id, s]));
+/**
+ * Stars are saved when they're earned. When a stage's targets come down (3.36: 5-3, 8-1 and 9-5 were set too high),
+ * a saved best that already beats a target earns its stars here, so nobody has to replay for them. Only ever adds
+ * stars; saved back when anything changed.
+ */
+function recheckStars(p: JourneyProgress): JourneyProgress {
+  let changed = false;
+  for (const [id, b] of Object.entries(p)) {
+    const st = STAGE_BY_ID.get(id);
+    if (!st || !b || typeof b.score !== 'number') continue;
+    const due = starsFor(st, true, b.score);
+    if (due > (b.stars || 0)) {
+      p[id] = { ...b, stars: due };
+      changed = true;
+    }
+  }
+  if (changed) {
+    try {
+      localStorage.setItem(JOURNEY_KEY, JSON.stringify(p));
+    } catch {
+      /* storage blocked: re-checked again next time */
+    }
+  }
+  return p;
 }
 
 /**

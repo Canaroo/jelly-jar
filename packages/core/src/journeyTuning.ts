@@ -22,7 +22,7 @@ export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 4869618, par: 124, two: 4800, three: 9100 }, // 4-2: bot 9570 + bonus 1160 in 95 Drops
   { seed: 4869726, par: 75, two: 3200, three: 6100 }, // 4-3 (Fizz tower): bot 6584 + bonus 680 in 58 Drops
   { seed: 4869820, par: 200, two: 5000, three: 9500 }, // 5-1: bot 9428 + bonus 1840 in 154 Drops
-  { seed: 4869921, par: 343, two: 9500, three: 18000 }, // 5-2: bot 18126 + bonus 3160 in 264 Drops
+  { seed: 4869921, par: 343, two: 6300, three: 12000 }, // 5-2 (plays as 5-3): bot 18126 + bonus 3160 in 264 Drops; 3.36 hand-set (was 9500/18000): today's bot median 16220 over 16 runs, the best players about 13000
   { seed: 4870036, par: 75, two: 2800, three: 5300 }, // 5-3 (Checkerboard): bot 5598 + bonus 680 in 58 Drops
   { seed: 4870228, par: 156, two: 6200, three: 11000 }, // 6-1: bot 12558 + bonus 1440 in 120 Drops
   { seed: 4870308, par: 191, two: 5800, three: 11000 }, // 6-2: bot 11226 + bonus 1760 in 147 Drops
@@ -30,12 +30,12 @@ export const JOURNEY_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 4870426, par: 187, two: 6500, three: 12000 }, // 7-1: bot 12878 + bonus 1720 in 144 Drops
   { seed: 4870534, par: 196, two: 10000, three: 19000 }, // 7-2: bot 21462 + bonus 1800 in 151 Drops
   { seed: 4870628, par: 53, two: 3200, three: 6100 }, // 7-3 (Sweetheart): bot 6704 + bonus 480 in 41 Drops
-  { seed: 4870757, par: 316, two: 17000, three: 33000 }, // 8-1: bot 34863 + bonus 4380 in 243 Drops
+  { seed: 4870757, par: 316, two: 13000, three: 25000 }, // 8-1: bot 34863 + bonus 4380 in 243 Drops; 3.36 hand-set (was 17000/33000): today's bot wins 5 of 16 tries, 26430–31620, median 30276
   { seed: 4870949, par: 308, two: 11000, three: 21000 }, // 8-2: bot 21093 + bonus 4260 in 237 Drops
   { seed: 4871015, par: 209, two: 14000, three: 27000 }, // 8-3 (Solid and speedy): bot 29949 + bonus 2880 in 161 Drops
   { seed: 4871123, par: 176, two: 8500, three: 16000 }, // 9-1: bot 16584 + bonus 2460 in 135 Drops
   { seed: 4871154, par: 326, two: 16000, three: 31000 }, // 9-2: bot 32631 + bonus 4500 in 251 Drops
-  { seed: 4871276, par: 416, two: 12000, three: 23000 }, // 9-3 (Midnight tower): bot 21540 + bonus 5760 in 320 Drops
+  { seed: 4871276, par: 416, two: 9700, three: 18000 }, // 9-3 (Midnight tower, plays as 9-5): bot 21540 + bonus 5760 in 320 Drops; 3.36 hand-set (was 12000/23000): today's bot wins 9 of 16, median 21765
   { seed: 4871349, par: 304, two: 20000, three: 38000 }, // 10-1: bot 40635 + bonus 4200 in 234 Drops
   { seed: 4871478, par: 397, two: 13000, three: 25000 }, // 10-2: bot 24393 + bonus 5520 in 305 Drops
   { seed: 4871544, par: 358, two: 14000, three: 26000 }, // 10-3 (Grand finale): bot 26253 + bonus 4980 in 275 Drops
