@@ -5,6 +5,7 @@ import { Rng } from './rng';
 import { TOON_KINDS, TOON_MIN_LEVEL } from './toon';
 import type { Color, SpeedSetting, ToonKind } from './types';
 import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, RAINBOW_TUNING } from './journeyTuning';
+import { STAR_TARGETS } from './starTargets';
 import type { Cell } from './types';
 
 /**
@@ -164,7 +165,7 @@ export function journeyStage(index: number): JourneyStage {
       twist,
       toon: toonsFor(old, old),
       par: tune.par,
-      targets: [tune.two, tune.three],
+      targets: STAR_TARGETS[`${world + 1}-${slot.old + 1}`] ?? [tune.two, tune.three],
       pace: journeyPace(old, fast),
     };
   }
@@ -188,7 +189,7 @@ export function journeyStage(index: number): JourneyStage {
     twist: null,
     toon: toonsFor(a, OLD_STAGES + n),
     par: tune.par,
-    targets: [tune.two, tune.three],
+    targets: STAR_TARGETS[`${world + 1}-${OLD_PER_WORLD + 1 + slot.n}`] ?? [tune.two, tune.three],
     pace: { rows: Math.round(((pa.rows + pb.rows) / 2) * 100) / 100, hover: Math.round((pa.hover + pb.hover) / 2) },
   };
 }
@@ -227,7 +228,7 @@ export function rainbowStage(n: number): JourneyStage {
     twist: TWISTS[RAINBOW_TWISTS[k]],
     toon: toonsFor(RAINBOW_LEVEL, JOURNEY_STAGES + k),
     par: tune.par,
-    targets: [tune.two, tune.three],
+    targets: STAR_TARGETS[`R-${k + 1}`] ?? [tune.two, tune.three],
     pace: RAINBOW_PACE,
   };
 }

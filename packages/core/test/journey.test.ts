@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOURNEY_TUNING } from '../src/journeyTuning';
+import { STAR_TARGETS } from '../src/starTargets';
 import { Game, JOURNEY, journeyById, journeyByLabel, journeyOptions, journeyPace, stageLabelOf, starsFor, worldGate } from '../src';
 
 describe('Journey stages (2.0+)', () => {
@@ -22,7 +23,7 @@ describe('Journey stages (2.0+)', () => {
       expect(s.id).toBe(`${Math.floor(k / 3) + 1}-${(k % 3) + 1}`);
       expect(s.seed).toBe(JOURNEY_TUNING[k].seed);
       expect(s.par).toBe(JOURNEY_TUNING[k].par);
-      expect(s.targets).toEqual([JOURNEY_TUNING[k].two, JOURNEY_TUNING[k].three]);
+      expect(s.targets).toEqual(STAR_TARGETS[s.id] ?? [JOURNEY_TUNING[k].two, JOURNEY_TUNING[k].three]);
       expect(s.pace).toEqual(journeyPace(k, s.pace.rows > journeyPace(k, false).rows));
     });
     expect(stageLabelOf('1-3')).toBe('1-5');
@@ -68,6 +69,11 @@ describe('Journey stages (2.0+)', () => {
     expect(starsFor(s, true, 999)).toBe(1);
     expect(starsFor(s, true, 1000)).toBe(2);
     expect(starsFor(s, true, 2000)).toBe(3);
+  });
+
+  it('uses every hand-set star target, for a stage that exists (3.36)', () => {
+    for (const [id, t] of Object.entries(STAR_TARGETS)) expect(journeyById(id)?.targets, id).toEqual(t);
+    expect(journeyByLabel('5-3')?.targets).toEqual([6300, 12000]);
   });
 
   it('every stage has targets, ★★ below ★★★', () => {

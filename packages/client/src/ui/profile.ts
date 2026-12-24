@@ -238,7 +238,7 @@ export function loadJourney(): JourneyProgress {
 
 const STAGE_BY_ID = new Map(ALL_STAGES.map((s) => [s.id, s]));
 /**
- * Stars are saved when they're earned. When a stage's targets come down (3.36: 5-3, 8-1 and 9-5 were set too high),
+ * Stars are saved when they're earned. When a stage's targets come down (3.36: 15 stages were set too high),
  * a saved best that already beats a target earns its stars here, so nobody has to replay for them. Only ever adds
  * stars; saved back when anything changed.
  */
