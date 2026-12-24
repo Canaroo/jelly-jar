@@ -111,6 +111,20 @@ export const RAINBOW_THEME: Theme = {
  */
 export const MIRROR_COLORS = ['#ffffff', '#dfe6ff', '#c9a6ff', '#9ff3e0', '#a6b4ff', '#ffd6f0'];
 export const MIRROR_NAME = 'Mirror Manor';
+/** The silver of the looking-glass frames, corner to corner. */
+export const MIRROR_SILVER = ['#ffffff', '#c8d0ec', '#f4f1ff', '#9aa3c7', '#e4dcff', '#9ff3e0', '#ffffff'];
+/** The cool glass inside them. */
+export const MIRROR_GLASS = ['#eef2ff', '#b9c6ef', '#e4dcff', '#9ff3e0', '#cfd5f2'];
+/** A deep looking-glass at night (the party's big mirror, the share card's): indigo, violet, teal. */
+export const MIRROR_DEEP = ['#3a3f8a', '#6b5bb8', '#2a6a78'];
+/** Silver-white writing on the mirror's signs. */
+export const MIRROR_INK = '#dfe6ff';
+
+// Mirror Manor's colors as CSS variables, for the stylesheet's mirror touches
+if (typeof document !== 'undefined') {
+  const vars: Record<string, string> = { mv1: '#ffffff', mv2: '#c8d0ec', mv3: '#f4f1ff', mv4: '#9aa3c7', mv5: '#e4dcff', mlilac: '#c9a6ff', mmint: '#9ff3e0', md1: MIRROR_DEEP[0], md2: MIRROR_DEEP[1], md3: MIRROR_DEEP[2], md4: '#2a2466' };
+  for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(`--${k}`, v);
+}
 
 /** A drifting motif of mirror glints (four-point sparkles) and little oval looking-glasses in ornate frames. */
 const MIRROR_MOTIF = svg(

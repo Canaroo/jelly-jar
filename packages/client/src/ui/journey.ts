@@ -6,7 +6,7 @@ import { leaderboardOn, stageBoard } from '../net/leaderboard';
 import { beatenAlerts, takeYanked } from '../net/beaten';
 import { doorY, mapSvg, mirrorLock, mirrorMapSvg, rainbowLock, rainbowShown, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
 import { journeyStars, loadJourney, mirrorShown, mirrorStars, nextStage, stageOpen } from './profile';
-import { MIRROR_NAME } from './stages';
+import { MIRROR_INK, MIRROR_NAME } from './stages';
 import { stageTheme } from './stages';
 import { toast } from './toast';
 import { BADGE_NAME, badgeSvg, championKind } from './champion';
@@ -87,7 +87,7 @@ function playMirrorReveal(): void {
   map.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
   const banner = Object.assign(document.createElement('div'), {
     className: 'jreveal mirror',
-    innerHTML: `A mirror appeared at the end of the rainbow!<small>${MIRROR_NAME}: the whole Journey, through the looking-glass</small>`,
+    innerHTML: `A magic mirror appeared!<small>${MIRROR_NAME}: the whole Journey, mirrored</small>`,
   });
   banner.setAttribute('role', 'status');
   root.append(banner);
@@ -109,7 +109,7 @@ function swapView(h: JourneyHandlers, to: MapView): void {
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A small oval looking-glass, for the button that steps between the maps. */
-const MIRROR_ICON = `<svg viewBox="0 0 24 28" width="18" height="21" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="10.5" fill="#dfe6ff" stroke="currentColor" stroke-width="2.6"/><path d="M8 8 l4 -4" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M12 22.5 v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
+const MIRROR_ICON = `<svg viewBox="0 0 24 28" width="22" height="26" aria-hidden="true"><ellipse cx="12" cy="12" rx="8.5" ry="10.5" fill="${MIRROR_INK}" stroke="currentColor" stroke-width="2.6"/><path d="M8 8 l4 -4" stroke="${C.white}" stroke-width="2" stroke-linecap="round"/><path d="M12 22.5 v4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;
 
 /**
  * The secret world's reveal, once: the map glides up to the top, the rainbow band fades in with its arcs drawing,
@@ -170,18 +170,17 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
     <div class="jtop${mirror ? ' mirror' : ''}">
       <button class="jback" aria-label="Back">‹</button>
       <h1>${mirror ? MIRROR_NAME : 'Journey'}</h1>
-      ${mirrorShown(p) ? `<button class="jswap" aria-label="${mirror ? 'Back to the Journey map' : `Step through the mirror to ${MIRROR_NAME}`}">${mirror ? '★' : MIRROR_ICON}</button>` : ''}
       <button class="jsnd${h.musicOn() ? '' : ' off'}" aria-label="Map music">♪</button>
       ${
         mirror
           ? `<div class="jtot mirror" aria-label="Mirror stars">★ ${mirrorStars(p)} / ${MIRROR.length * 3}</div>`
           : champ // the badge rides in the stars pill, which then replays the celebration
-          ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : champ ? (champ === 'champ' ? '' : ' gold rainbow') : ''}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
+          ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : champ === 'mirror' || champ === 'monarch' ? ' mirror' : champ === 'champ' ? '' : ' gold rainbow'}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
           : `<div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>`
       }
     </div>
     <div class="jmap${mirror ? ' mirror' : ''}">${svg}</div>
-    <div class="jbottom"><button class="jplay${mirror ? ' mirror' : ''}" id="jplay">Play ${cur.label}<small>${esc(stageTheme(cur).name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
+    <div class="jbottom">${mirrorShown(p) ? `<button class="jswap${mirror ? ' back' : ''}" aria-label="${mirror ? 'Back to the Journey map' : `Step through the mirror to ${MIRROR_NAME}`}">${mirror ? '<b>★</b><small>Journey</small>' : `${MIRROR_ICON}<small>Mirror</small>`}</button>` : ''}<button class="jplay${mirror ? ' mirror' : ''}" id="jplay">Play ${cur.label}<small>${esc(stageTheme(cur).name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}</small></button></div>
     <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
   root.classList.remove('hidden');
   const map = root.querySelector<HTMLElement>('.jmap')!;
@@ -283,7 +282,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     <div class="jbar"><i></i></div>
     <details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>
     ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
-    <button class="jplay" id="jgo">${best ? 'Play again' : 'Play'} ${st.label}</button>`;
+    <button class="jplay${mirror ? ' mirror' : ''}" id="jgo">${best ? 'Play again' : 'Play'} ${st.label}</button>`;
   /** The Peak tile, the line under the targets and the bar, for the Peak known now. */
   const paint = (pk: Peak | null) => {
     const tile = card.querySelector<HTMLElement>('.jpeak');

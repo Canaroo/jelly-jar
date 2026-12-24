@@ -17,7 +17,7 @@ describe('Mirror Manor', () => {
       expect(journeyByLabel(s.label)).toBe(s);
       expect(s.mirrorOf).toBe(k);
       expect(s.world).toBe(o.world);
-      expect(s.twist).toBe(o.twist);
+      expect(s.twist?.kind).toBe(o.twist?.kind);
       expect(s.seed).not.toBe(o.seed); // new Drops
       expect(s.par).toBeGreaterThan(0);
       expect(s.targets[1]).toBeGreaterThan(s.targets[0]);
@@ -31,6 +31,10 @@ describe('Mirror Manor', () => {
     expect(MIRROR[MIRROR.length - 1].pace.rows).toBe(top);
     expect(Math.max(...MIRROR.map((s) => s.pace.rows))).toBeLessThanOrEqual(top);
     for (let k = 1; k < MIRROR.length; k++) if (!MIRROR[k].twist && !MIRROR[k - 1].twist) expect(MIRROR[k].pace.rows).toBeGreaterThanOrEqual(MIRROR[k - 1].pace.rows);
+  });
+
+  it('keys its speeds the way the scoreboard rules expect: M1-M7 Medium (M6-3 Fast), M8-M10 Fast', () => {
+    for (const s of MIRROR) expect(s.speed).toBe(s.world >= 7 || s.id === 'M6-3' ? 'hi' : 'med');
   });
 
   it('flips a jar left to right and upside down, and swaps red and blue', () => {

@@ -276,6 +276,8 @@ export function mirrorStage(n: number): JourneyStage {
     label: `M${o.label}`,
     speed: o.speed === 'low' ? 'med' : o.speed,
     seed: tune.seed,
+    // the Sweetheart says what the mirror did to it
+    twist: o.twist?.kind === 'heart' ? { ...o.twist, text: 'The Jellies are packed into a big heart, turned upside down.' } : o.twist,
     toon: o.toon ? [...o.toon].reverse() : null,
     par: tune.par,
     targets: STAR_TARGETS[id] ?? [tune.two, tune.three],

@@ -1,5 +1,5 @@
 import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
-import { MIRROR_COLORS, MIRROR_NAME, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
+import { MIRROR_COLORS, MIRROR_GLASS, MIRROR_INK, MIRROR_NAME, MIRROR_SILVER, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
 import { journeyStars, mirrorShown, mirrorStars, mirrorWorldOpen, nextMirror, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
 import { C } from '../tokens';
 
@@ -92,10 +92,10 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
     // every Mirror jar hangs in its own little oval looking-glass, a glint across its glass
     const dim = state === 'locked' ? ' opacity=".5"' : '';
     out +=
-      `<g${dim}><ellipse cx="${x}" cy="${y + 1}" rx="47" ry="55" fill="${INK}" filter="url(#jmk)"/>` +
-      `<ellipse cx="${x}" cy="${y + 1}" rx="42" ry="50" fill="url(#jmglass)" stroke="url(#jmsv)" stroke-width="6"/>` +
+      `<g${dim}><ellipse cx="${x}" cy="${y + 1}" rx="43" ry="53" fill="${INK}" filter="url(#jmk)"/>` +
+      `<ellipse cx="${x}" cy="${y + 1}" rx="38" ry="48" fill="url(#jmglass)" stroke="url(#jmsv)" stroke-width="6"/>` +
       `<path d="M${x - 30},${y - 22} l16,-18" stroke="${C.white}" stroke-width="4" stroke-linecap="round" opacity=".55"/>` +
-      `<circle cx="${x}" cy="${y - 55}" r="6" fill="url(#jmsv)" stroke="${INK}" stroke-width="3"/></g>`;
+      `<circle cx="${x}" cy="${y - 53}" r="6" fill="url(#jmsv)" stroke="${INK}" stroke-width="3"/></g>`;
   }
   if (special) {
     const dim = state === 'locked' ? ' opacity=".45"' : '';
@@ -129,9 +129,9 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
     const ry = y + h / 2 + 4;
     out +=
       `<g filter="url(#jmk)"${state === 'locked' ? ' opacity=".6"' : ''}>` +
-      `<path d="M${x - 58},${ry - 4} l-10,12 l10,12 h14 v-24 z" fill="${C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
-      `<path d="M${x + 58},${ry - 4} l10,12 l-10,12 h-14 v-24 z" fill="${C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
-      `<rect x="${x - 50}" y="${ry - 10}" width="100" height="26" rx="6" fill="${C.pink65}" stroke="${INK}" stroke-width="4"/></g>` +
+      `<path d="M${x - 58},${ry - 4} l-10,12 l10,12 h14 v-24 z" fill="${mirror ? C.indigo36 : C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
+      `<path d="M${x + 58},${ry - 4} l10,12 l-10,12 h-14 v-24 z" fill="${mirror ? C.indigo36 : C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
+      `<rect x="${x - 50}" y="${ry - 10}" width="100" height="26" rx="6" fill="${mirror ? C.indigo61 : C.pink65}" stroke="${INK}" stroke-width="4"/></g>` +
       `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">${st.rainbow ? 'RAINBOW!' : mirror ? 'MIRROR!' : 'SPECIAL!'}</text>`;
   }
   return out + '</g>';
@@ -426,8 +426,8 @@ function rainbowBanner(p: JourneyProgress): string {
 function mirrorDefs(): string {
   const stops = (cs: readonly string[]) => cs.map((c, i) => `<stop offset="${(i / (cs.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('');
   return (
-    `<linearGradient id="jmsv" x1="0" y1="0" x2="1" y2="1">${stops(['#ffffff', '#c8d0ec', '#f4f1ff', '#9aa3c7', '#e4dcff', '#ffffff'])}</linearGradient>` +
-    `<linearGradient id="jmglass" x1="0" y1="0" x2="1" y2="1">${stops(['#eef2ff', '#b9c6ef', '#e4dcff', '#9ff3e0', '#cfd5f2'])}</linearGradient>` +
+    `<linearGradient id="jmsv" x1="0" y1="0" x2="1" y2="1">${stops(MIRROR_SILVER)}</linearGradient>` +
+    `<linearGradient id="jmglass" x1="0" y1="0" x2="1" y2="1">${stops(MIRROR_GLASS)}</linearGradient>` +
     `<linearGradient id="jmiri" x1="0" y1="0" x2="1" y2="0">${stops(MIRROR_COLORS)}</linearGradient>` +
     THEMES.map((_, w) => {
       const t = mirrorTheme(w);
@@ -493,14 +493,14 @@ function mirrorDoor(p: JourneyProgress): string {
   out += `<path d="M${x - 24},${y - ry - 12} l-6,-26 l16,12 l14,-22 l14,22 l16,-12 l-6,26 z" fill="url(#jmsv)" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>`;
   out += `<circle cx="${x}" cy="${y - ry - 30}" r="5" fill="${C.indigo61}" stroke="${INK}" stroke-width="2.5"/>`;
   out += `<path d="M${x - 40},${y + ry + 6} q-10,22 -26,24 M${x + 40},${y + ry + 6} q10,22 26,24" fill="none" stroke="${INK}" stroke-width="8" stroke-linecap="round"/>`;
-  out += `<path d="M${x - 40},${y + ry + 6} q-10,22 -26,24 M${x + 40},${y + ry + 6} q10,22 26,24" fill="none" stroke="#dfe6ff" stroke-width="3.5" stroke-linecap="round"/>`;
+  out += `<path d="M${x - 40},${y + ry + 6} q-10,22 -26,24 M${x + 40},${y + ry + 6} q10,22 26,24" fill="none" stroke="${MIRROR_INK}" stroke-width="3.5" stroke-linecap="round"/>`;
   out += glint(x + 52, y - 60, 12) + glint(x - 58, y + 50, 8);
   // its sign
   const sy = y + ry + 46;
   const got = mirrorStars(p);
   out +=
     `<g transform="rotate(-2 ${x} ${sy})"><rect x="${x - 128}" y="${sy - 24}" width="256" height="50" rx="14" fill="${INK}" stroke="url(#jmsv)" stroke-width="5" filter="url(#jmk)"/>` +
-    `<text x="${x}" y="${sy - 2}" text-anchor="middle" class="jwt" fill="#dfe6ff">${MIRROR_NAME.toUpperCase()}</text>` +
+    `<text x="${x}" y="${sy - 2}" text-anchor="middle" class="jwt" fill="${MIRROR_INK}">${MIRROR_NAME.toUpperCase()}</text>` +
     `<text x="${x}" y="${sy + 17}" text-anchor="middle" class="jws" fill="${C.text}">${got ? `${got}/${MIRROR.length * 3} ★ · tap to step in` : 'Tap the mirror to step through!'}</text></g>`;
   return out + '</g>';
 }
@@ -589,13 +589,13 @@ export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> 
         `<g opacity=".2" transform="matrix(1,0,0,-1,0,${2 * (by + 30)})"><text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">${title}</text></g>` +
         `<rect x="64" y="${by - 26}" width="${W - 128}" height="52" rx="14" fill="${INK}" stroke="url(#jmsv)" stroke-width="5" filter="url(#jmk)"/>` +
         `<text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${t.accent}">${title}</text>` +
-        `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${lock ? '#dfe6ff' : C.text}">${lock ? `🔒 ${lock}` : `${WORLD_IDEAS[w]} · ${got}/${stages.length * 3} ★`}</text></g>`,
+        `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${lock ? MIRROR_INK : C.text}">${lock ? `🔒 ${lock}` : `${WORLD_IDEAS[w]} · ${got}/${stages.length * 3} ★`}</text></g>`,
     );
     for (const st of stages) {
       const state = stateOf(st, p, current);
       parts.push(jar(st, t.accent, state));
       const [x, y] = posOf(st);
-      const sx = st.twist ? x + (x > W / 2 ? -118 : 118) : x + (x > W / 2 ? 82 : -82);
+      const sx = st.twist ? x + (x > W / 2 ? -118 : 118) : x + (x > W / 2 ? 78 : -78);
       parts.push(starPill(sx, y + 4, p[st.id]?.stars ?? 0, !!p[st.id] && state !== 'locked'));
     }
   }

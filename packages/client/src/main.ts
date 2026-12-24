@@ -26,7 +26,7 @@ import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, playReveal, journeyShown, showJourney, stageAfter } from './ui/journey';
-import { championKind, checkChampion, closeChampion, isRainbowKind, showChampion, type ChampKind } from './ui/champion';
+import { checkChampion, closeChampion, rainbowEarned, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
@@ -306,7 +306,7 @@ function applySettings(s: Settings): void {
   // "Buttons under the jar": the dock (not with the controller strip, which has its own Drop button)
   jar.setDockRoom(eff().dock && !buttonsOn ? DOCK_H : 0);
   // the Rainbow Legend's prize (3.33+): a jar whose rim shifts through the rainbow
-  jar.rainbowRim = s.rainbowJar && isRainbowKind(championKind());
+  jar.rainbowRim = s.rainbowJar && rainbowEarned();
   if (document.body.classList.contains('buttons') !== buttonsOn) {
     document.body.classList.toggle('buttons', buttonsOn);
     relayout(true);
@@ -677,7 +677,7 @@ function startLevel(level: number, saved: Game | null = null): void {
 
 /** The shared start of a solo level or Journey stage, once the game, theme and stage card are set up. */
 function beginRound(changed: boolean, toon: boolean): void {
-  jar.rainbowRim = settings.rainbowJar && isRainbowKind(championKind()); // a title earned since the last round
+  jar.rainbowRim = settings.rainbowJar && rainbowEarned(); // a title earned since the last round
   if (changed) {
     audio.stageIn();
     jar.jiggle(0.08);
@@ -2638,7 +2638,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __journey: (o?: { focus?: number; card?: number }) => openJourney(o), __champ: (k: ChampKind) => openChampion(k), __stage: (i: number) => startStage(i), __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries
