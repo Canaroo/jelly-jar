@@ -5,13 +5,14 @@ import {
   COUNTDOWN_MS,
   OVERTIME_MS,
   PROTOCOL_VERSION,
+  ROUND_BREAK_MS,
   decodeBoard,
   encodeBoard,
   type ClientMsg,
   type RoomState,
   type ServerMsg,
 } from '@jelly/protocol';
-import { LATE_START_MS, REJOIN_GRACE_MS, ROUND_BREAK_MS, Referee, attachRelay, sameNetwork, type Clock, type Conn } from '../src/index.ts';
+import { LATE_START_MS, REJOIN_GRACE_MS, Referee, attachRelay, sameNetwork, type Clock, type Conn } from '../src/index.ts';
 
 /** Manual clock: timers fire only when the test advances time. */
 class FakeClock implements Clock {
@@ -168,7 +169,7 @@ describe('rooms', () => {
     a.say({ t: 'result', outcome: 'cleared' }); // too late
     expect(a.room).toMatchObject({ phase: 'roundOver', roundWinner: b.id, roundReason: 'cleared' });
     expect(a.room.players.map((p) => p.wins)).toEqual([0, 1]);
-    clock.advance(4000);
+    clock.advance(ROUND_BREAK_MS);
     expect(a.room.phase).toBe('countdown');
     expect(a.room.round).toBe(2);
     expect(a.last('countdown')!.seed).not.toBe(seed1);
@@ -188,7 +189,7 @@ describe('rooms', () => {
     for (let round = 0; round < 2; round++) {
       clock.advance(COUNTDOWN_MS);
       a.say({ t: 'result', outcome: 'cleared' });
-      if (round === 0) clock.advance(4000);
+      if (round === 0) clock.advance(ROUND_BREAK_MS);
     }
     expect(b.room).toMatchObject({ phase: 'matchOver', matchWinner: a.id });
     b.say({ t: 'rematch' });
@@ -201,12 +202,12 @@ describe('rooms', () => {
     expect(a.room.phase).toBe('countdown');
   });
 
-  it('the next round counts down ROUND_BREAK_MS after the last one ends (3.8+: 2.5 s)', () => {
+  it('the next round counts down ROUND_BREAK_MS after the last one ends (4.1+: 7 s)', () => {
     const { clock, a, b } = duel();
     readyUp(a, b);
     clock.advance(COUNTDOWN_MS);
     a.say({ t: 'result', outcome: 'cleared' });
-    expect(ROUND_BREAK_MS).toBe(2500);
+    expect(ROUND_BREAK_MS).toBe(7000);
     clock.advance(ROUND_BREAK_MS - 1);
     expect(b.last('countdown')!.round).toBe(1);
     clock.advance(1);
@@ -296,6 +297,50 @@ describe('rooms', () => {
     a.say({ t: 'settings', bestOf: 5 });
     expect(b.room.settings.bestOf).toBe(5);
     expect(b.room.players.every((p) => !p.ready)).toBe(true);
+  });
+
+  it('the host sets level and speed for everyone; nobody else can (4.1+)', () => {
+    const { ref, a, b, code } = duel();
+    b.say({ t: 'set', ready: true });
+    a.say({ t: 'settings', level: 6, speed: 'hi' });
+    expect(b.room.settings).toMatchObject({ level: 6, speed: 'hi', bestOf: 3 });
+    expect(b.room.players.map((p) => [p.level, p.speed, p.ready])).toEqual([[6, 'hi', false], [6, 'hi', false]]);
+    // the other player: refused, by the new message and by an older game's
+    b.say({ t: 'settings', speed: 'low' });
+    expect(b.last('error')?.code).toBe('not_host');
+    b.say({ t: 'set', level: 0, speed: 'low' });
+    expect(a.room.players.map((p) => [p.level, p.speed])).toEqual([[6, 'hi'], [6, 'hi']]);
+    // a late joiner gets the same rules
+    const c = new FakeClient(ref).hello('Cy');
+    c.say({ t: 'join', code });
+    expect(c.room.players[2]).toMatchObject({ level: 6, speed: 'hi' });
+    // an unchanged setting leaves everyone ready
+    b.say({ t: 'set', ready: true });
+    a.say({ t: 'settings', speed: 'hi' });
+    expect(a.room.players[1].ready).toBe(true);
+    // the host leaves: the rules stay, and the new host can change them
+    a.say({ t: 'leave' });
+    expect(b.room.settings).toMatchObject({ level: 6, speed: 'hi' });
+    b.say({ t: 'settings', level: 99 });
+    expect(c.room.players.map((p) => p.level)).toEqual([20, 20]);
+  });
+
+  it('the rules are locked once the match starts, and open again after a rematch (4.1+)', () => {
+    const { clock, a, b } = duel(3);
+    readyUp(a, b);
+    a.say({ t: 'settings', level: 9 });
+    a.say({ t: 'set', level: 9 });
+    clock.advance(COUNTDOWN_MS);
+    a.say({ t: 'result', outcome: 'cleared' });
+    a.say({ t: 'settings', level: 9, bestOf: 7 });
+    expect(b.room.settings).toMatchObject({ level: 0, bestOf: 3 });
+    clock.advance(ROUND_BREAK_MS + COUNTDOWN_MS);
+    a.say({ t: 'result', outcome: 'cleared' });
+    expect(b.room.phase).toBe('matchOver');
+    b.say({ t: 'rematch' });
+    a.say({ t: 'settings', level: 9 });
+    expect(b.room.settings.level).toBe(9);
+    expect(b.room.players.some((p) => p.ready)).toBe(false); // the rematcher agrees to the new rules first
   });
 
   it('lists open rooms on the same network only', () => {

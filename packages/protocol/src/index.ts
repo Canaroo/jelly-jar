@@ -20,11 +20,13 @@ export const MAX_LEVEL_VERSUS = 20;
 export const MAX_PLAYERS = 4;
 export const COUNTDOWN_MS = 3000;
 export const OVERTIME_MS = 180_000;
+/** From a round's end to the next countdown: how it ended, then the standings (7 s since 4.1; 2.5 s in 3.8–4.0). */
+export const ROUND_BREAK_MS = 7000;
 
 export interface PlayerInfo {
   id: string;
   name: string;
-  /** 0-based Jelly Level, the player's own handicap. */
+  /** 0-based Jelly Level and speed. Since 4.1 always the room's (RoomSettings); kept here for older clients. */
   level: number;
   speed: Speed;
   ready: boolean;
@@ -41,8 +43,12 @@ export const BEST_OF: readonly BestOf[] = [3, 5, 7];
 /** Anything else (an old client, a bad value) falls back to best of 3. */
 export const toBestOf = (n: unknown): BestOf => (BEST_OF.includes(n as BestOf) ? (n as BestOf) : 3);
 
+/** The match's rules, the same for everyone. Only the host sets them, and only in the lobby (level and speed since 4.1). */
 export interface RoomSettings {
   bestOf: BestOf;
+  /** 0-based Jelly Level every player starts each round on. */
+  level: number;
+  speed: Speed;
   maxPlayers: number;
 }
 
@@ -77,8 +83,9 @@ export type ClientMsg =
   | { t: 'create'; bestOf?: BestOf }
   | { t: 'join'; code: string }
   | { t: 'list' }
+  /** level and speed: only from the host, as games before 4.1 send them (now 'settings'). */
   | { t: 'set'; name?: string; level?: number; speed?: Speed; ready?: boolean }
-  | { t: 'settings'; bestOf: BestOf }
+  | { t: 'settings'; bestOf?: BestOf; level?: number; speed?: Speed }
   | { t: 'board'; b: string; jellies: number; danger: boolean }
   | { t: 'attack'; colors: number[]; columns: number[] }
   | { t: 'result'; outcome: 'cleared' | 'toppedOut' }
