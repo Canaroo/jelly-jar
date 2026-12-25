@@ -6,7 +6,7 @@ import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
-import { encodeBoard, winsNeeded, type BestOf, type RoomState, type ServerMsg } from '@jelly/protocol';
+import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
 import { reloadIfStale, reloading, startUpdateChecks } from './update';
 import { hideTip, placeTip, tip } from './ui/tip';
@@ -29,7 +29,7 @@ import { hideJourney, playReveal, journeyShown, showJourney, stageAfter } from '
 import { checkChampion, closeChampion, rainbowEarned, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
-import { lobbyClosed, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby } from './ui/lobby';
+import { lobbyClosed, rulesOf, rulesText, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby, type CardOptions } from './ui/lobby';
 import { RAINBOW_THEME, THEMES, hexNum, stageInfo, stageTheme, stageThemeIndex } from './ui/stages';
 import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showPracticePause, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
@@ -2429,10 +2429,11 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
     hitAt: -9,
   }));
   audio.unlock();
-  game = new Game({ level: me.level, speed: me.speed, seed });
+  const rules = rulesOf(r); // the host's, the same for everyone (4.1+; each player picked their own before)
+  game = new Game({ level: rules.level, speed: rules.speed, seed });
   game.step();
   const hold = inMs / 1000;
-  applyTheme(me.level);
+  applyTheme(rules.level);
   jar.reset(game, true, hold);
   introUntil = time + hold;
   introPending = true;
@@ -2441,7 +2442,7 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
   const need = winsNeeded(r.settings.bestOf);
   const vs = others.length === 1 ? `vs ${others[0].name}` : `${others.length + 1}-player free-for-all`;
   const score = others.length === 1 ? `You ${me.wins} – ${others[0].wins}` : `Your wins: ${me.wins}`;
-  showRoundCard(round, vs, [score, `First to ${need}`], hold);
+  showRoundCard(round, vs, [score, `First to ${need}`, rulesText(rules)], hold);
   sent.v = -1;
   wasDanger = false;
   setMood(null);
@@ -2542,6 +2543,14 @@ function opponentCleared(r: RoomState): void {
   haptic('lose');
   window.setTimeout(() => winBurst.classList.add('hidden'), 1500);
 }
+/** 4.1+: the score card's timing between rounds: when the next countdown starts, and the card waiting to show. */
+let nextAt: number | undefined;
+let pendingCard: ((o: CardOptions) => void) | null = null;
+function pointLanded(last: boolean): void {
+  if (last) audio.prize(room?.matchWinner === myId() ? 1 : 3);
+  else audio.plip(3, 4);
+  haptic(last ? 'win' : 'lock');
+}
 function clearBeaten(): void {
   document.body.classList.remove('beaten');
   winBurst.classList.add('hidden');
@@ -2577,8 +2586,8 @@ function onRoom(r: RoomState): void {
     if (r.players.length === 2) showRoundOver({ ...r, phase: 'roundOver', roundWinner: othersIn(r)[0]?.id, roundReason: 'toppedOut' }, myId());
   }
   const actions = {
-    set: (p: { level?: number; speed?: 'low' | 'med' | 'hi'; ready?: boolean }) => net.send({ t: 'set', ...p }),
-    bestOf: (n: BestOf) => net.send({ t: 'settings', bestOf: n }),
+    set: (p: { ready?: boolean }) => net.send({ t: 'set', ...p }),
+    rules: (p: Partial<ReturnType<typeof rulesOf>>) => net.send({ t: 'settings', ...p }),
     leave: leaveVersus,
   };
   switch (r.phase) {
@@ -2592,18 +2601,28 @@ function onRoom(r: RoomState): void {
       return showRoom(r, myId(), actions);
     case 'roundOver':
     case 'matchOver': {
+      const showScore = (o: CardOptions) =>
+        r.phase === 'roundOver' ? showRoundOver(r, myId(), o) : showMatchOver(r, myId(), { rematch: () => net.send({ t: 'rematch' }), leave: leaveVersus }, o);
       if (prev?.phase === r.phase) {
-        if (r.phase === 'matchOver') showMatchOver(r, myId(), { rematch: () => net.send({ t: 'rematch' }), leave: leaveVersus });
+        // someone left or dropped off while the score is up: same card, new list. Not up yet: the timer below shows it
+        if (!cardTimer) showScore({ nextAt });
+        else pendingCard = showScore;
         return;
       }
       haltRound();
       if (r.roundReason === 'cleared' && r.roundWinner && r.roundWinner !== myId()) opponentCleared(r);
       clearTimeout(cardTimer);
+      // back from a dropped connection mid-break: no telling how much of it is left
+      nextAt = prev && r.phase === 'roundOver' ? performance.now() + ROUND_BREAK_MS : undefined;
+      const had = prev?.players.find((p) => p.id === r.roundWinner)?.wins;
+      const fresh = had !== undefined && had < (r.players.find((p) => p.id === r.roundWinner)?.wins ?? 0);
+      pendingCard = showScore;
+      // a beat to see how the round ended (the winner's banner runs 1.5 s), then the score
       cardTimer = window.setTimeout(() => {
-        if (room !== r) return;
-        if (r.phase === 'roundOver') showRoundOver(r, myId());
-        else showMatchOver(r, myId(), { rematch: () => net.send({ t: 'rematch' }), leave: leaveVersus });
-      }, 1300);
+        cardTimer = 0;
+        if (room?.phase !== r.phase) return;
+        pendingCard?.({ fresh, nextAt, onPoint: pointLanded });
+      }, 1500);
       return;
     }
   }

@@ -1,12 +1,14 @@
 /**
- * Versus screens: find a room (create / code / nearby), the room lobby (code + QR, handicaps, ready),
+ * Versus screens: find a room (create / code / nearby), the room lobby (code + QR, the host's rules, ready),
  * and the between-round and end-of-match cards. Pure UI: main.ts owns the connection and the game.
  */
 import qrcode from 'qrcode-generator';
-import { MAX_LEVEL_VERSUS, ROOM_CODE_LENGTH, normalizeCode, toBestOf, winsNeeded, type BestOf, type PlayerInfo, type RoomState, type RoomSummary, type Speed } from '@jelly/protocol';
+import { MAX_LEVEL_VERSUS, ROOM_CODE_LENGTH, normalizeCode, toBestOf, winsNeeded, type PlayerInfo, type RoomSettings, type RoomState, type RoomSummary, type Speed } from '@jelly/protocol';
 import { NATIVE, webBase } from '../net/net';
+import { icon } from './icons';
 import { panel, show, showSheet } from './screens';
 import { stageInfo } from './stages';
+import { beforeWin, headline, needsText, standings, type Standing } from './versusStandings';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const levelLabel = (l: number) => `${l + 1}, ${stageInfo(l).theme.name}`;
@@ -21,6 +23,7 @@ export function lobbyClosed(): void {
   screen = null;
   roomCode = '';
   clearInterval(pollTimer);
+  stopCard();
 }
 
 /** Link a second phone can open (the QR code). On the dev PC itself, swap localhost for the LAN address. */
@@ -130,25 +133,38 @@ export function setLobbyError(msg: string): void {
 // ------------------------------------------------------------------ the room
 
 export interface RoomActions {
-  set(p: { level?: number; speed?: Speed; ready?: boolean }): void;
-  bestOf(n: BestOf): void;
+  set(p: { ready?: boolean }): void;
+  /** Host only: level, speed and match length, for everyone. */
+  rules(p: Partial<Rules>): void;
   leave(): void;
 }
 
+type Rules = Pick<RoomSettings, 'bestOf' | 'level' | 'speed'>;
+
+/** The match's rules. A room server older than 4.1 has no room-wide level and speed: the host's own stand in. */
+export function rulesOf(room: RoomState): Rules {
+  const host = room.players.find((p) => p.host);
+  return { bestOf: room.settings.bestOf, level: room.settings.level ?? host?.level ?? 0, speed: room.settings.speed ?? host?.speed ?? 'med' };
+}
+export const rulesText = (r: Rules): string => `Level ${r.level + 1} · ${speedLabel(r.speed)}`;
+
 let roomActions: RoomActions | null = null;
+/** The rules this screen last showed, and whether you'd said ready to them: to point out a change by the host. */
+let shownRules: { key: string; ready: boolean } | null = null;
 
 /** Build the room screen (first time) or patch it with the latest state. */
 export function showRoom(room: RoomState, myId: string, a: RoomActions): void {
   roomActions = a;
-  if (screen !== 'room' || roomCode !== room.code) buildRoom(room, myId);
+  if (screen !== 'room' || roomCode !== room.code) buildRoom(room);
   patchRoom(room, myId);
 }
 
-function buildRoom(room: RoomState, myId: string): void {
+function buildRoom(room: RoomState): void {
   lobbyClosed();
   screen = 'room';
   roomCode = room.code;
-  const me = room.players.find((p) => p.id === myId);
+  shownRules = null;
+  const rules = rulesOf(room);
   const url = joinUrl(room.code);
   const qr = qrcode(0, 'M');
   qr.addData(url);
@@ -164,26 +180,31 @@ function buildRoom(room: RoomState, myId: string): void {
       <a class="qr" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Join link">${qr.createSvgTag({ cellSize: 3, margin: 2, scalable: true })}</a>
     </div>
     <div id="rm-players" class="players"></div>
+    <div class="rules-h"><b id="rm-rules-h"></b><span id="rm-rules-sub"></span></div>
+    <div id="rm-rules-view" class="rules-view hidden"></div>
+    <div id="rm-rules-edit">
     <div class="field">
-      <label for="rm-lvl"><span>Your level</span><span id="rm-lvl-val">${levelLabel(me?.level ?? 0)}</span></label>
+      <label for="rm-lvl"><span>Level</span><span id="rm-lvl-val">${levelLabel(rules.level)}</span></label>
       <div class="stepper">
         <button class="step" id="rm-lvl-dn" aria-label="Lower level">−</button>
-        <input id="rm-lvl" type="range" min="0" max="${MAX_LEVEL_VERSUS}" value="${me?.level ?? 0}" />
+        <input id="rm-lvl" type="range" min="0" max="${MAX_LEVEL_VERSUS}" value="${rules.level}" />
         <button class="step" id="rm-lvl-up" aria-label="Raise level">+</button>
       </div>
     </div>
     <div class="field">
-      <label><span>Your speed</span></label>
+      <label><span>Speed</span></label>
       <div class="seg" id="rm-speed">
         ${(['low', 'med', 'hi'] as const).map((v) => `<button data-v="${v}">${speedLabel(v)}</button>`).join('')}
       </div>
     </div>
     <div class="field">
-      <label><span>Match</span><span id="rm-bo-note" class="muted"></span></label>
+      <label><span>Match</span></label>
       <div class="seg" id="rm-bo">
         <button data-v="3">Best of 3</button><button data-v="5">Best of 5</button><button data-v="7">Best of 7</button>
       </div>
     </div>
+    </div>
+    <div class="rules-note" id="rm-rules-note" role="status"></div>
     <div class="vs-error" id="vs-error"></div>
     <button class="btn primary" id="rm-ready">I'm ready</button>
     <button class="btn" id="rm-leave">Leave room</button>
@@ -192,14 +213,14 @@ function buildRoom(room: RoomState, myId: string): void {
   lvl.addEventListener('input', () => {
     panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(Number(lvl.value));
   });
-  lvl.addEventListener('change', () => roomActions?.set({ level: Number(lvl.value) }));
+  lvl.addEventListener('change', () => roomActions?.rules({ level: Number(lvl.value) }));
   // −/+ for dialing in an exact handicap without fiddling with the slider
   const step = (d: number) => {
     const v = Math.max(0, Math.min(MAX_LEVEL_VERSUS, Number(lvl.value) + d));
     if (v === Number(lvl.value)) return;
     lvl.value = String(v);
     panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(v);
-    roomActions?.set({ level: v });
+    roomActions?.rules({ level: v });
   };
   panel.querySelector('#rm-lvl-dn')!.addEventListener('click', () => step(-1));
   panel.querySelector('#rm-lvl-up')!.addEventListener('click', () => step(1));
@@ -211,10 +232,10 @@ function buildRoom(room: RoomState, myId: string): void {
   panel.querySelector('#rm-code')!.addEventListener('click', share);
   panel.querySelector('.qr')!.addEventListener('click', share);
   panel.querySelectorAll<HTMLButtonElement>('#rm-speed button').forEach((b) =>
-    b.addEventListener('click', () => roomActions?.set({ speed: b.dataset.v as Speed })),
+    b.addEventListener('click', () => roomActions?.rules({ speed: b.dataset.v as Speed })),
   );
   panel.querySelectorAll<HTMLButtonElement>('#rm-bo button').forEach((b) =>
-    b.addEventListener('click', () => roomActions?.bestOf(toBestOf(Number(b.dataset.v)))),
+    b.addEventListener('click', () => roomActions?.rules({ bestOf: toBestOf(Number(b.dataset.v)) })),
   );
   panel.querySelector('#rm-ready')!.addEventListener('click', () => {
     const ready = panel.querySelector('#rm-ready')!.classList.contains('on');
@@ -252,7 +273,6 @@ function playerRow(p: PlayerInfo, myId: string): string {
   const state = !p.connected ? '<span class="muted">reconnecting…</span>' : p.ready ? '<span class="ready">Ready</span>' : '<span class="muted">not ready</span>';
   return `<div class="player ${p.ready ? 'is-ready' : ''}">
     <div class="pname">${esc(p.name)}${tags}</div>
-    <div class="pmeta"><span>Level ${p.level + 1}</span><span>${speedLabel(p.speed)}</span></div>
     <div class="pstate">${state}</div>
   </div>`;
 }
@@ -270,23 +290,44 @@ function patchRoom(room: RoomState, myId: string): void {
         : '';
   panel.querySelector('#rm-players')!.innerHTML = list + waiting;
 
+  const rules = rulesOf(room);
+  const host = room.players.find((p) => p.host);
+  const hostName = host?.name ?? 'The host';
+  // the host gets the controls; everyone else sees the same rules, plainly, and can't change them
+  panel.querySelector('#rm-rules-edit')!.classList.toggle('hidden', !me.host);
+  panel.querySelector('#rm-rules-view')!.classList.toggle('hidden', me.host);
+  panel.querySelector('#rm-rules-h')!.textContent = 'Match rules';
+  panel.querySelector('#rm-rules-sub')!.textContent = me.host ? 'You set them for everyone' : `Set by ${hostName}, same for everyone`;
+  panel.querySelector('#rm-rules-view')!.innerHTML = [
+    ['Level', String(rules.level + 1), stageInfo(rules.level).theme.name],
+    ['Speed', speedLabel(rules.speed), ''],
+    ['Match', `Best of ${rules.bestOf}`, `First to ${winsNeeded(rules.bestOf)}`],
+  ]
+    .map(([k, v, sub]) => `<div><span>${k}</span><b>${esc(v)}</b><small>${esc(sub)}</small></div>`)
+    .join('');
+
+  const key = `${rules.bestOf}/${rules.level}/${rules.speed}`;
+  const note = panel.querySelector<HTMLElement>('#rm-rules-note')!;
+  if (shownRules && shownRules.key !== key) {
+    note.textContent = me.host ? (room.players.length > 1 ? 'Changed for everyone. All players tap ready again.' : '') : `${hostName} changed the rules.${shownRules.ready ? ' Tap ready again.' : ''}`;
+    if (!me.host) {
+      const view = panel.querySelector<HTMLElement>('#rm-rules-view')!;
+      view.classList.remove('changed');
+      void view.offsetWidth; // restart the flash
+      view.classList.add('changed');
+    }
+  } else if (me.ready) note.textContent = '';
+  shownRules = { key, ready: me.ready || (shownRules?.key !== key && !!shownRules?.ready) };
+
   const lvl = panel.querySelector<HTMLInputElement>('#rm-lvl')!;
   if (document.activeElement !== lvl) {
-    lvl.value = String(me.level);
-    panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(me.level);
+    lvl.value = String(rules.level);
+    panel.querySelector('#rm-lvl-val')!.textContent = levelLabel(rules.level);
   }
-  lvl.disabled = me.ready;
-  panel.querySelector<HTMLButtonElement>('#rm-lvl-dn')!.disabled = me.ready || me.level <= 0;
-  panel.querySelector<HTMLButtonElement>('#rm-lvl-up')!.disabled = me.ready || me.level >= MAX_LEVEL_VERSUS;
-  panel.querySelectorAll<HTMLButtonElement>('#rm-speed button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.v === me.speed);
-    b.disabled = me.ready;
-  });
-  panel.querySelectorAll<HTMLButtonElement>('#rm-bo button').forEach((b) => {
-    b.classList.toggle('on', Number(b.dataset.v) === room.settings.bestOf);
-    b.disabled = !me.host;
-  });
-  panel.querySelector('#rm-bo-note')!.textContent = me.host ? '' : 'host picks';
+  panel.querySelector<HTMLButtonElement>('#rm-lvl-dn')!.disabled = rules.level <= 0;
+  panel.querySelector<HTMLButtonElement>('#rm-lvl-up')!.disabled = rules.level >= MAX_LEVEL_VERSUS;
+  panel.querySelectorAll<HTMLButtonElement>('#rm-speed button').forEach((b) => b.classList.toggle('on', b.dataset.v === rules.speed));
+  panel.querySelectorAll<HTMLButtonElement>('#rm-bo button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === rules.bestOf));
   const ready = panel.querySelector<HTMLButtonElement>('#rm-ready')!;
   ready.classList.toggle('on', me.ready);
   const alone = room.players.length < 2;
@@ -295,24 +336,82 @@ function patchRoom(room: RoomState, myId: string): void {
 
 // ------------------------------------------------------------------ between rounds / end of match
 
-function tally(room: RoomState, myId: string): string {
-  const need = winsNeeded(room.settings.bestOf);
-  const pips = (n: number) => Array.from({ length: need }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
-  const me = room.players.find((p) => p.id === myId);
-  const others = room.players.filter((p) => p.id !== myId);
-  if (others.length <= 1) {
-    const them = others[0];
-    return `<div class="tally">
-    <div><span class="tname">${esc(me?.name ?? 'You')}</span><span class="pips">${pips(me?.wins ?? 0)}</span></div>
-    <div class="tscore">${me?.wins ?? 0} – ${them?.wins ?? 0}</div>
-    <div><span class="tname">${esc(them?.name ?? '—')}</span><span class="pips">${pips(them?.wins ?? 0)}</span></div>
+/** The score card's beats, in ms after it opens: the point lands, the rows change places, the line that sums it up. */
+const POINT_AT = 700;
+const MOVE_AT = 1500;
+const SUM_AT = 1900;
+/** End of match: the buttons wait until the final standings are in, so a quick Rematch can't take them off the screen. */
+const BUTTONS_AT = 2900;
+
+let cardTimers: number[] = [];
+function stopCard(): void {
+  cardTimers.forEach((t) => (clearTimeout(t), clearInterval(t)));
+  cardTimers = [];
+}
+const later = (ms: number, fn: () => void) => cardTimers.push(window.setTimeout(fn, ms));
+
+export interface CardOptions {
+  /** This round's win was just counted: show it land (else the card opens on the final numbers). */
+  fresh?: boolean;
+  /** When the next round's countdown starts (performance.now() time). */
+  nextAt?: number;
+  /** The point landed (for the sound and buzz). `last`: it won the match. */
+  onPoint?: (last: boolean) => void;
+}
+
+function standRow(s: Standing, need: number, over: boolean): string {
+  const pips = Array.from({ length: need }, (_, i) => `<i class="${i < s.wins ? 'on' : ''}"></i>`).join('');
+  return `<div class="srow ${s.me ? 'me' : ''} ${s.leader ? 'lead' : ''}" data-id="${esc(s.id)}">
+    <span class="scrown">${s.leader ? icon('crown') : ''}</span>
+    <span class="sname"><b class="tname">${esc(s.name)}${s.me ? ' (you)' : ''}</b><span class="sneeds ${s.needs === 1 && !over ? 'hot' : ''}">${needsText(s, over)}</span></span>
+    <span class="pips">${pips}</span>
+    <b class="swins" aria-label="${s.wins} wins">${s.wins}</b>
   </div>`;
+}
+
+/** The standings table, its summary line under it. Fresh wins play out: point, then places, then the summary. */
+function playStandings(room: RoomState, myId: string, o: CardOptions): void {
+  const box = panel.querySelector<HTMLElement>('.standings')!;
+  const sum = panel.querySelector<HTMLElement>('.ssum');
+  const need = winsNeeded(room.settings.bestOf);
+  const draw = (r: RoomState) => (box.innerHTML = standings(r, myId).map((s) => standRow(s, need, r.phase === 'matchOver')).join(''));
+  const sumUp = () => {
+    if (!sum) return;
+    const h = headline(room, myId);
+    sum.textContent = h.text;
+    sum.className = `ssum in ${h.hot ? 'hot' : ''}`;
+  };
+  const winner = room.players.find((p) => p.id === room.roundWinner);
+  if (!o.fresh || !winner) {
+    draw(room);
+    return sumUp();
   }
-  // free-for-all: standings
-  const rows = [...room.players].sort((x, y) => y.wins - x.wins);
-  return `<div class="standings">${rows
-    .map((p) => `<div class="srow ${p.id === myId ? 'me' : ''}"><span class="tname">${esc(p.name)}${p.id === myId ? ' (you)' : ''}</span><span class="pips">${pips(p.wins)}</span></div>`)
-    .join('')}</div>`;
+  const rowOf = (id: string) => [...box.querySelectorAll<HTMLElement>('.srow')].find((e) => e.dataset.id === id);
+  draw(beforeWin(room));
+  later(POINT_AT, () => {
+    const row = rowOf(winner.id);
+    if (!row) return;
+    row.classList.add('scored');
+    row.querySelectorAll('.pips i')[winner.wins - 1]?.classList.add('on', 'new');
+    row.querySelector('.swins')!.textContent = String(winner.wins);
+    const s = standings(room, myId).find((x) => x.id === winner.id)!;
+    const needs = row.querySelector<HTMLElement>('.sneeds')!;
+    needs.textContent = needsText(s);
+    needs.classList.toggle('hot', s.needs === 1);
+    o.onPoint?.(room.phase === 'matchOver');
+  });
+  later(MOVE_AT, () => {
+    // slide each row from its old place to its new one
+    const from = new Map([...box.querySelectorAll<HTMLElement>('.srow')].map((e) => [e.dataset.id, e.getBoundingClientRect().top]));
+    draw(room);
+    rowOf(winner.id)?.classList.add('scored');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    box.querySelectorAll<HTMLElement>('.srow').forEach((e) => {
+      const d = (from.get(e.dataset.id) ?? 0) - e.getBoundingClientRect().top;
+      if (d) e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 450, easing: 'cubic-bezier(0.3, 1.3, 0.5, 1)' });
+    });
+  });
+  later(SUM_AT, sumUp);
 }
 
 function reasonText(room: RoomState, iWon: boolean): string {
@@ -334,17 +433,29 @@ function reasonText(room: RoomState, iWon: boolean): string {
 
 const nameOf = (room: RoomState, id?: string) => room.players.find((p) => p.id === id)?.name ?? 'Someone';
 
-export function showRoundOver(room: RoomState, myId: string): void {
+export function showRoundOver(room: RoomState, myId: string, o: CardOptions = {}): void {
   lobbyClosed();
   screen = 'card';
   const iWon = room.roundWinner === myId;
   show(`
     <h1 class="tab ${iWon ? 'win' : 'loss'}">${iWon ? 'You take it!' : !room.roundWinner ? 'No winner' : room.players.length > 2 ? `${esc(nameOf(room, room.roundWinner))}'s round` : 'Their round'}</h1>
     <div class="round-k">Round ${room.round}</div>
-    <p>${reasonText(room, iWon)}</p>
-    ${tally(room, myId)}
-    <p class="muted next-round">Next round in a moment…</p>
+    <p class="r-why">${reasonText(room, iWon)}</p>
+    <div class="srace">First to ${winsNeeded(room.settings.bestOf)} wins takes the match</div>
+    <div class="standings"></div>
+    <div class="ssum" role="status"></div>
+    <p class="next-round">Next round coming up…</p>
   `);
+  playStandings(room, myId, o);
+  const { nextAt } = o;
+  if (nextAt === undefined) return;
+  const next = panel.querySelector('.next-round')!;
+  const tick = () => {
+    const left = Math.ceil((nextAt - performance.now()) / 1000);
+    next.innerHTML = left > 0 ? `Next round in <b>${left}</b>` : 'Here we go!';
+  };
+  tick();
+  cardTimers.push(window.setInterval(tick, 200));
 }
 
 export interface MatchActions {
@@ -352,24 +463,34 @@ export interface MatchActions {
   leave(): void;
 }
 
-export function showMatchOver(room: RoomState, myId: string, a: MatchActions): void {
+export function showMatchOver(room: RoomState, myId: string, a: MatchActions, o: CardOptions = {}): void {
   lobbyClosed();
   screen = 'card';
   const iWon = room.matchWinner === myId;
   const solo = room.players.length < 2;
   show(`
     <h1 class="tab ${iWon ? 'win' : 'loss'}">${iWon ? 'You win the match!' : room.players.length > 2 ? `${esc(nameOf(room, room.matchWinner))} wins the match` : 'They win the match'}</h1>
-    <p>${reasonText(room, iWon)}</p>
-    ${tally(room, myId)}
+    <p class="r-why">${reasonText(room, iWon)}</p>
+    <div class="srace">Final standings</div>
+    <div class="standings"></div>
+    <div class="mo-actions">
     ${solo ? '' : '<button class="btn primary" id="mo-rematch">Rematch</button>'}
     <button class="btn" id="mo-leave">${solo ? 'Back' : 'Leave room'}</button>
+    </div>
   `);
+  playStandings(room, myId, o);
+  if (o.fresh) {
+    const box = panel.querySelector<HTMLElement>('.mo-actions')!;
+    box.classList.add('wait');
+    later(BUTTONS_AT, () => box.classList.remove('wait'));
+  }
   panel.querySelector('#mo-rematch')?.addEventListener('click', a.rematch);
   panel.querySelector('#mo-leave')!.addEventListener('click', a.leave);
 }
 
 /** In-match menu: the round keeps running underneath (there is no pausing a duel). */
 export function showLeaveConfirm(onStay: () => void, onLeave: () => void, ffa = false): void {
+  stopCard();
   screen = 'card';
   show(`
     <h1 class="tab">Leave match?</h1>

@@ -12,10 +12,12 @@ import {
   PROTOCOL_VERSION,
   ROOM_CODE_LENGTH,
   ROOM_CODE_LETTERS,
+  ROUND_BREAK_MS,
   normalizeCode,
   winsNeeded,
   type ClientMsg,
   type PlayerInfo,
+  type RoomSettings,
   type RoomState,
   type RoomSummary,
   type ServerMsg,
@@ -62,8 +64,6 @@ interface Room {
 
 /** How long a dropped player keeps their seat before they forfeit. */
 export const REJOIN_GRACE_MS = 15_000;
-/** The pause between a round's end and the next countdown (3.8+: 2.5 s; 3.5 s before, 6.5 s from end to play). */
-export const ROUND_BREAK_MS = 2500;
 /**
  * A player who rejoins this soon after play starts (having dropped during the countdown, so they never got the
  * seed) is sent the round's start again and plays it; any later, a missing board is a lost round as before
@@ -120,7 +120,7 @@ export class Referee {
         if (this.rooms.size >= MAX_ROOMS) return conn.send({ t: 'error', code: 'full', message: 'The server is busy. Try again soon.' });
         const code = this.newCode();
         const room: Room = {
-          state: { code, phase: 'lobby', settings: { bestOf: toBestOf(msg.bestOf), maxPlayers: MAX_PLAYERS }, players: [], round: 0 },
+          state: { code, phase: 'lobby', settings: { bestOf: toBestOf(msg.bestOf), level: 0, speed: 'med', maxPlayers: MAX_PLAYERS }, players: [], round: 0 },
           players: [],
           hostIp: conn.ip,
           timers: [],
@@ -153,9 +153,8 @@ export class Referee {
     switch (msg.t) {
       case 'set': {
         if (msg.name !== undefined) p.name = cleanName(msg.name);
-        const editable = room.state.phase === 'lobby' || room.state.phase === 'matchOver';
-        if (editable && Number.isFinite(msg.level)) p.level = clamp(Math.round(msg.level!), 0, MAX_LEVEL_VERSUS);
-        if (editable && (msg.speed === 'low' || msg.speed === 'med' || msg.speed === 'hi')) p.speed = msg.speed;
+        // a host on a game before 4.1 still sends level and speed here; anyone else's are ignored
+        if (p.host) this.setRules(room, { level: msg.level, speed: msg.speed });
         if (room.state.phase === 'lobby' && typeof msg.ready === 'boolean') p.ready = msg.ready;
         this.broadcast(room);
         this.maybeStart(room);
@@ -163,9 +162,7 @@ export class Referee {
       }
       case 'settings': {
         if (!p.host) return conn.send({ t: 'error', code: 'not_host', message: 'Only the host can change that.' });
-        if (room.state.phase !== 'lobby') return;
-        room.state.settings.bestOf = toBestOf(msg.bestOf);
-        room.players.forEach((q) => (q.ready = false)); // everyone re-confirms new terms
+        this.setRules(room, msg);
         return this.broadcast(room);
       }
       case 'board':
@@ -216,13 +213,30 @@ export class Referee {
 
   // ------------------------------------------------------------------ internals
 
+  /** The host's rules, for everyone. In the lobby only: a match keeps the rules it started with. */
+  private setRules(room: Room, want: Partial<Pick<RoomSettings, 'bestOf' | 'level' | 'speed'>>): void {
+    if (room.state.phase !== 'lobby') return;
+    const now = room.state.settings;
+    const next = { ...now };
+    if (want.bestOf !== undefined) next.bestOf = toBestOf(want.bestOf);
+    if (Number.isFinite(want.level)) next.level = clamp(Math.round(want.level!), 0, MAX_LEVEL_VERSUS);
+    if (want.speed === 'low' || want.speed === 'med' || want.speed === 'hi') next.speed = want.speed;
+    if (next.bestOf === now.bestOf && next.level === now.level && next.speed === now.speed) return;
+    room.state.settings = next;
+    for (const q of room.players) {
+      q.level = next.level;
+      q.speed = next.speed;
+      q.ready = false; // everyone re-confirms new terms
+    }
+  }
+
   private seat(conn: Conn, s: { name: string; player?: Player; room?: Room }, room: Room): void {
     const p: Player = {
       id: this.randomId(8),
       token: this.randomId(16),
       name: s.name,
-      level: 0,
-      speed: 'med',
+      level: room.state.settings.level,
+      speed: room.state.settings.speed,
       ready: false,
       wins: 0,
       host: room.players.length === 0,

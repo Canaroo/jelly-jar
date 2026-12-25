@@ -1106,7 +1106,7 @@ body.versus.topbar #hud .stat { display: none; }
   font-weight: 900;
 }
 .room-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
-/* level slider with −/+ for exact handicaps */
+/* level slider with −/+ for an exact level */
 .stepper { display: grid; grid-template-columns: 40px 1fr 40px; gap: 10px; align-items: center; }
 .stepper .step { width: 40px; height: 40px; border-radius: var(--r-12); border: 1px solid var(--line); background: var(--candy); color: var(--text); font: inherit; font-size: 22px; font-weight: 900; line-height: 1; }
 .stepper .step:active { transform: translateY(1px); background: var(--blue-22); }
@@ -1139,15 +1139,13 @@ body.versus.topbar #hud .stat { display: none; }
 
 .round-k { font-size: 12px; font-weight: 900; letter-spacing: 0.2em; color: var(--muted); }
 .panel h1.win { color: var(--yellow); }
-.panel h1.loss { color: var(--text); }
-.tally { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin: 4px 0 18px; }
-.tally > div { display: grid; gap: 6px; justify-items: center; }
-.tname { font-weight: 800; font-size: 14px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tscore { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.panel h1.loss { color: var(--white); }
+.tname { font-weight: 800; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pips { display: flex; gap: 5px; }
 .pips i { width: 11px; height: 11px; border-radius: var(--r-round); border: 2px solid var(--muted); }
 .pips i.on { background: var(--yellow); border-color: var(--yellow); }
-.next-round { margin: 0; font-size: 13px; }
+.panel .next-round { margin: 12px 0 0; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.next-round b { display: inline-block; min-width: 1.1em; font-size: 20px; }
 
 #netbadge {
   position: fixed;
@@ -1165,11 +1163,6 @@ body.versus.topbar #hud .stat { display: none; }
 }
 #netbadge.hidden { display: none; }
 
-/* free-for-all */
-.standings { display: grid; gap: 6px; margin: 4px 0 18px; }
-.srow { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: var(--r-12); background: var(--panel); border: 1px solid var(--line); }
-.srow.me { border-color: var(--blue); }
-.srow .tname { max-width: 170px; }
 #specbadge {
   position: fixed;
   left: 50%;
@@ -3055,6 +3048,44 @@ svg.b-star { width: 15px; height: 15px; }
 .home-panel .iconbar button, .home-panel .me-chip { box-shadow: 0 0 0 3px var(--white), 0 6px 0 3px var(--ink); }
 .home-panel .home-actions { gap: 18px; }
 #journey .jpts summary span { color: var(--ink); }
+
+/* Versus: the host's rules in the room, and the standings between rounds and at the end (4.1+) */
+.rules-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 0 2px 8px; text-align: left; color: var(--ink); }
+.rules-h b { font-size: 15px; font-weight: 900; }
+.rules-h span { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+#rm-rules-edit.hidden, #rm-rules-view.hidden { display: none; }
+.rules-view { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--white); border: 3px solid var(--ink); border-radius: var(--r-12); overflow: hidden; }
+.rules-view > div { display: grid; gap: 1px; align-content: start; padding: 8px 4px; color: var(--ink); text-align: center; }
+.rules-view > div + div { border-left: 2px solid var(--ink); }
+.rules-view span, .rules-view small { font-size: 12px; font-weight: 700; }
+.rules-view b { font-size: 18px; font-weight: 900; }
+.rules-view.changed { animation: rules-changed 1.2s ease-out; }
+@keyframes rules-changed { 0%, 45% { background: var(--gold); transform: scale(1.03); } }
+.rules-note { min-height: 20px; margin: 6px 0 0; font-size: 13px; font-weight: 800; color: var(--ink); }
+.panel .r-why { color: var(--ink); font-weight: 700; margin: 4px 0 10px; }
+.srace { margin: 2px 0 8px; font-size: 13px; font-weight: 800; color: var(--ink); }
+.standings { display: grid; gap: 8px; margin: 0 0 12px; }
+.srow { display: grid; grid-template-columns: 26px 1fr auto 24px; gap: 8px; align-items: center; padding: 8px 10px; border-radius: var(--r-12); background: var(--white); border: 3px solid var(--ink); color: var(--ink); text-align: left; }
+.srow.me { background: color-mix(in srgb, var(--blue) 16%, var(--white)); }
+.srow.lead { background: color-mix(in srgb, var(--gold) 45%, var(--white)); }
+.scrown { display: grid; place-items: center; height: 26px; }
+.scrown .ic { width: 26px; height: 26px; }
+.sname { display: grid; min-width: 0; }
+.sneeds { font-size: 13px; font-weight: 700; }
+.sneeds.hot { font-weight: 900; color: var(--red-35); }
+.swins { font-size: 24px; font-weight: 900; text-align: right; font-variant-numeric: tabular-nums; }
+.srow .pips i { width: 14px; height: 14px; border: 2.5px solid var(--ink); background: var(--white); }
+.srow .pips i.on { background: var(--yellow); }
+.srow.scored { box-shadow: 0 0 0 3px var(--gold); }
+.srow .pips i.new { animation: pip-land 0.6s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes pip-land { 0% { transform: scale(3.4); opacity: 0; } 55% { opacity: 1; } }
+.ssum { min-height: 26px; font-size: 18px; font-weight: 900; color: var(--ink); opacity: 0; overflow-wrap: anywhere; }
+.ssum.in { opacity: 1; animation: ssum-in 0.35s ease-out; }
+.ssum.hot { color: var(--red-35); }
+@keyframes ssum-in { from { opacity: 0; transform: scale(0.8); } }
+.mo-actions { transition: opacity 0.3s; }
+.mo-actions.wait { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .rules-view.changed, .srow .pips i.new, .ssum.in { animation: none; } }
 
 /* Versus room rows, the podium's cheer, and the little toast and tip, as stickers */
 .panel .player { background: var(--white); border: 3px solid var(--ink); }
