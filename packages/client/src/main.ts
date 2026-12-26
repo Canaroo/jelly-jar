@@ -24,7 +24,7 @@ import { installTunePanel } from './dev/tunePanel';
 import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
-import { hideStageCard, hurrySpecial, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
+import { hideStageCard, hurrySpecial, leaveStageCard, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
 import { hideJourney, playReveal, journeyShown, showJourney, stageAfter } from './ui/journey';
 import { checkChampion, closeChampion, rainbowEarned, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
@@ -282,6 +282,10 @@ let injected: Cmd[] = [];
 /** Simulation is held until this time while the level intro plays. */
 let introUntil = 0;
 let introPending = false;
+/** 4.2+: a Journey stage's card is up and the round waits for a tap; since when (`time`), else null. */
+let startWait: number | null = null;
+/** The card's first moments ignore taps, so a double tap on Next stage can't send it off unread. */
+const START_GUARD = 0.5;
 /** Tips that wait for the stage card to go (2.9+: they used to be drawn on top of it). Cleared with each new round. */
 let afterIntro: (() => void)[] = [];
 /** Run `fn` once the stage card has gone and the first Drop is in (`delay` seconds later), if it's still this round. */
@@ -426,6 +430,7 @@ function stage(id: string): void {
   hideStageCard();
   introUntil = 0;
   introPending = false;
+  startWait = null;
   firstLanding = false;
   setMood(null);
   shown.score = shown.jellies = -1;
@@ -671,6 +676,7 @@ function startLevel(level: number, saved: Game | null = null): void {
   const changed = applyTheme(level);
   const hold = jar.reset(game, true, CARD_HOLD);
   introUntil = time + hold;
+  startWait = null;
   showStageCard(stageInfo(level), hold, game.par);
   beginRound(changed, !!toon);
 }
@@ -731,7 +737,7 @@ function openPoints(kicker = '', label = 'Got it!'): void {
       hideOverlay();
       audio.ui();
       if (game !== shownFor) return;
-      if (introPending && time < introUntil) {
+      if (introPending && startWait === null && time < introUntil) {
         introUntil = time;
         hideStageCard();
         jar.skipIntro();
@@ -789,6 +795,7 @@ function practiceJar(): void {
   hideStageCard();
   introUntil = 0;
   introPending = false;
+  startWait = null;
   firstLanding = false;
   afterIntro = [];
   setMood(null);
@@ -1034,13 +1041,18 @@ function startStage(index: number): void {
   hideOverlay();
   const changed = applyStageLook(st); // world n wears theme n
   const g = game;
-  const hold = jar.reset(game, true, CARD_HOLD + (st.twist ? 0.6 + SPECIAL_HOLD : 0));
-  introUntil = time + hold;
+  jar.reset(game, true);
+  startWait = null;
+  introUntil = Infinity; // until the card's Start (4.2+; it left on its own after CARD_HOLD before)
+  const goalsCard = () => {
+    showJourneyCard(st, g.jellies, g.par, loadJourney()[st.id]);
+    startWait = time;
+  };
   if (st.twist) {
-    // the special stage's party card first, then the stage card for the rest of the intro
+    // the special stage's party card first, then the stage card
     audio.toonEarned();
-    showSpecialCard(st, SPECIAL_HOLD, () => game === g && showJourneyCard(st, g.jellies, Math.max(0.8, introUntil - time), g.par));
-  } else showJourneyCard(st, game.jellies, hold, game.par);
+    showSpecialCard(st, SPECIAL_HOLD, () => game === g && goalsCard());
+  } else goalsCard();
   beginRound(changed, !!st.toon);
   if (index >= 3 && !st.rainbow && st.mirrorOf === undefined) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
   shown.score = -1;
@@ -2127,6 +2139,16 @@ function skipCinematic(): void {
     touch.release();
     return;
   }
+  if (startWait !== null && introPending) {
+    if (paused || time - startWait < START_GUARD) return;
+    startWait = null;
+    introUntil = time;
+    leaveStageCard();
+    jar.skipIntro();
+    audio.ui();
+    touch.release(); // the tap only starts the round; it doesn't also turn the Drop
+    return;
+  }
   if (!paused && introPending && time < introUntil && cineSeen(CINE_INTRO)) {
     introUntil = time;
     hideStageCard();
@@ -2151,9 +2173,13 @@ function skipCinematic(): void {
     touch.release();
   }
 }
-document.getElementById('app')!.addEventListener('pointerdown', skipCinematic);
+document.getElementById('app')!.addEventListener('pointerdown', (e) => {
+  // a stage waiting to start: the pause button (and the score card, which pauses too) isn't a Start
+  if (startWait !== null && (e.target as Element).closest('#hud, #pause-btn')) return;
+  skipCinematic();
+});
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') skipCinematic();
+  if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) skipCinematic();
 });
 
 /** Frame-rate cap off the play screen (see the ticker below). */
@@ -2182,6 +2208,7 @@ app.ticker.add((ticker) => {
   if (game && !paused && introPending && !inIntro) {
     // stage card gone: the first Drop hops out of the Next box into the jar
     introPending = false;
+  startWait = null;
     cineMark(CINE_INTRO);
     for (const fn of afterIntro.splice(0)) fn();
     parSpotlight();
@@ -2436,6 +2463,7 @@ function startVersusRound(seed: number, inMs: number, round: number): void {
   applyTheme(rules.level);
   jar.reset(game, true, hold);
   introUntil = time + hold;
+  startWait = null;
   introPending = true;
   readyUntil = 0;
   firstLanding = false;
