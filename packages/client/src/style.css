@@ -3005,13 +3005,24 @@ svg.b-star { width: 15px; height: 15px; }
 #stagecard .par-u { font: 700 15px var(--display), Fredoka, system-ui, sans-serif; }
 #stagecard .par-t { flex-basis: 100%; font: 600 12.5px Fredoka, system-ui, sans-serif; text-align: center; white-space: nowrap; opacity: 0.8; }
 #stagecard .par + .pts { margin-top: 10px; }
+/* a Journey stage's star goals (4.2+): what ★, ★★ and ★★★ take, your best, par in one line, and Start */
+#stagecard:has(.goals) { top: 14%; width: min(300px, calc(100% - 60px)); box-sizing: border-box; padding: 8px 14px 14px; }
+#stagecard .goals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; animation: par-in 0.5s 0.35s cubic-bezier(0.34, 1.7, 0.5, 1) both; }
+#stagecard .goals > div { display: grid; gap: 2px; padding: 6px 2px 7px; border: 2px solid var(--ink); border-radius: var(--r-12); background: var(--white); box-shadow: 0 3px 0 var(--ink); }
+#stagecard .goals > div.got { background: var(--yellow); }
+#stagecard .goals span { font-size: 19px; line-height: 1; letter-spacing: -1px; color: var(--ink); }
+#stagecard .goals b { font: 700 18px/1.1 var(--display), Fredoka, system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#stagecard .gbest { margin-top: 10px; font-size: 13.5px; font-weight: 800; }
+#stagecard .gpar { margin-top: 8px; font-size: 13px; font-weight: 600; }
+#stagecard .go { pointer-events: auto; display: block; width: 100%; height: 46px; margin-top: 10px; border: 3px solid var(--ink); border-radius: var(--r-14); background: var(--red); color: var(--white); font: 700 19px var(--display), Fredoka, system-ui, sans-serif; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+#stagecard .go:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 @keyframes par-in {
   0% { transform: scale(0.4); opacity: 0; }
   70% { transform: scale(1.08); opacity: 1; }
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #stagecard .par, #parbar.spot { animation: none; }
+  #stagecard .par, #stagecard .goals, #parbar.spot { animation: none; }
 }
 #stagecard .pts b { background: var(--yellow); color: var(--ink); }
 

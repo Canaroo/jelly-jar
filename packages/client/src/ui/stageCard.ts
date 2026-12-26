@@ -2,6 +2,7 @@ import type { JourneyStage } from '@jelly/core';
 import { stageTheme, type StageInfo } from './stages';
 import { C } from '../tokens';
 import { icon } from './icons';
+import { bestLine, starGoals } from './starGoals';
 
 const card = document.getElementById('stagecard')!;
 let timers: number[] = [];
@@ -24,15 +25,25 @@ export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
   showCard('LEVEL', String(info.display), info.theme.name, [`${info.jellies} Jellies`, `Speed ×${info.speed.toFixed(2)}`], holdSec, lap, par);
 }
 
-/** Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist. */
-export function showJourneyCard(st: JourneyStage, jellies: number, holdSec: number, par = 0): void {
+/**
+ * Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist and (4.2+) what each star takes and your best so
+ * far. It stays up until leaveStageCard: main.ts holds the round for a tap, so nobody starts without the goals.
+ */
+export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
   const kicker = st.rainbow ? 'RAINBOW STAGE' : st.mirrorOf !== undefined ? 'MIRROR STAGE' : st.twist ? 'SPECIAL STAGE' : 'STAGE';
   // a Drop Budget's par is its limit: the card says so instead of offering a bonus
-  const parText = st.twist?.kind === 'dropBudget' ? 'Your whole budget: run out and the stage ends' : undefined;
+  const parText = st.twist?.kind === 'dropBudget' ? 'your whole budget' : 'finish in fewer for a bonus';
   const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
-  showCard(kicker, st.label, stageTheme(st).name, meta, holdSec, twist, par, parText);
+  const line = bestLine(st.targets, best);
+  const goals = `
+    <div class="goals">${starGoals(st.targets, best?.stars ?? 0)
+      .map((g) => `<div class="${g.got ? 'got' : ''}" aria-label="${g.stars} star${g.stars > 1 ? 's' : ''}: ${g.text}${g.got ? ', earned' : ''}"><span aria-hidden="true">${'★'.repeat(g.stars)}</span><b>${g.text}</b></div>`)
+      .join('')}</div>
+    ${line ? `<div class="gbest">${line}</div>` : ''}
+    ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>: ${parText}</div>` : ''}`;
+  showCard(kicker, st.label, stageTheme(st).name, meta, null, twist, par, goals);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */
@@ -42,9 +53,10 @@ export function showRoundCard(round: number, sub: string, meta: string[], holdSe
 
 /**
  * `par` (3.15+): the level's par gets its own big row on the card, "PAR 12 Drops", with what it's for, so it
- * can't be missed (it used to be a small "Par 12" at the end of the How points work chip).
+ * can't be missed (it used to be a small "Par 12" at the end of the How points work chip). A Journey stage has its star
+ * `goals` there instead, with par as a line under them (4.2+). `holdSec` null: it waits for leaveStageCard.
  */
-function showCard(kicker: string, num: string, name: string, meta: string[], holdSec: number, extra = '', par = 0, parText = 'Clear the jar in fewer for a bonus'): void {
+function showCard(kicker: string, num: string, name: string, meta: string[], holdSec: number | null, extra = '', par = 0, goals = ''): void {
   hideStageCard();
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   card.innerHTML = `
@@ -52,12 +64,20 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     <div class="num">${num}</div>
     <div class="name">${e(name)}</div>
     <div class="meta">${meta.map((m) => `<span>${e(m)}</span>`).join('')}${extra}</div>
-    ${par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">${e(parText)}</span></div>` : ''}
-    ${par > 0 ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}`;
+    ${goals || (par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">Clear the jar in fewer for a bonus</span></div>` : '')}
+    ${par > 0 ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}
+    ${holdSec === null ? '<button class="go" type="button">Start</button>' : ''}`;
   card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : '';
   void card.offsetWidth; // restart the entrance animation
+  if (holdSec === null) return;
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
   timers.push(window.setTimeout(() => card.classList.add('hidden'), (holdSec + 0.1) * 1000));
+}
+
+/** Send off a card that waits for a tap. */
+export function leaveStageCard(): void {
+  card.classList.add('out');
+  timers.push(window.setTimeout(() => card.classList.add('hidden'), 350));
 }
 
 export function hideStageCard(): void {
