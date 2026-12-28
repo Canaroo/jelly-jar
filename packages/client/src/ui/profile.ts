@@ -1,4 +1,4 @@
-import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, MIRROR_FIRST, RAINBOW, TOON_KINDS, mirrorRevealed, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, MIRROR_FIRST, RAINBOW, TOON_KINDS, mirrorRevealed, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind, DUET, DUET_FIRST, duetRevealed } from '@jelly/core';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -286,7 +286,12 @@ export function noteStage(id: string, score: number, stars: number): { newBest: 
 export const journeyStars = (p: JourneyProgress): number => Object.entries(p).reduce((n, [k, b]) => (isSecretKey(k) ? n : n + (b.stars || 0)), 0);
 export const rainbowStars = (p: JourneyProgress): number => RAINBOW.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
 export const mirrorStars = (p: JourneyProgress): number => MIRROR.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
-const isSecretKey = (k: string) => k.startsWith('R-') || k.startsWith('M');
+/** Duet Hall's stars (4.3+), out of 33. */
+export const duetStars = (p: JourneyProgress): number => DUET.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
+const isSecretKey = (k: string) => k.startsWith('R-') || k.startsWith('M') || k.startsWith('D-');
+
+/** Duet Hall is there to see: M10-5 has been cleared (4.3+). */
+export const duetShown = (p: JourneyProgress): boolean => duetRevealed((id) => !!p[id]);
 
 /** Mirror Manor is on the map: R-5 has been cleared (Rainbow Legend, 4.0+). */
 export const mirrorShown = (p: JourneyProgress): boolean => mirrorRevealed((id) => !!p[id]);
@@ -331,6 +336,11 @@ export function worldOpen(world: number, p: JourneyProgress): boolean {
  * open too: since 3.24 a new stage can sit before one you cleared in the three-a-world Journey.
  */
 export function stageOpen(index: number, p: JourneyProgress): boolean {
+  if (index >= DUET_FIRST) {
+    // Duet Hall (4.3+): one after the other, no star gates
+    const k = index - DUET_FIRST;
+    return !!DUET[k] && duetShown(p) && (k === 0 || !!p[DUET[k].id] || !!p[DUET[k - 1].id]);
+  }
   if (index >= MIRROR_FIRST) {
     // Mirror Manor (4.0+): its own worlds, opened on its own stars
     const k = index - MIRROR_FIRST;
@@ -359,6 +369,12 @@ export function nextStage(p: JourneyProgress): number {
   // Rainbow Ribbon (3.33+): once the Journey is all cleared, an open Rainbow stage not cleared yet comes next
   const rainbow = RAINBOW.find((s) => !p[s.id] && stageOpen(s.index, p));
   return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? rainbow ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
+}
+
+/** Where Play goes in Duet Hall (4.3+): the first open Duet not cleared, else the first short of 3 stars, else the last. */
+export function nextDuet(p: JourneyProgress): number {
+  const open = DUET.filter((s) => stageOpen(s.index, p));
+  return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? DUET[0]).index;
 }
 
 /** Where Play goes in Mirror Manor (4.0+): the first open Mirror stage not cleared, else the first short of 3 stars, else the last open. */

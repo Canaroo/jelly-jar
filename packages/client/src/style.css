@@ -3536,3 +3536,42 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #champ.ch-mirror, #champ .ch-glass, #champ .ch-glass::after, .mglint { animation: none !important; }
 }
+
+/* ---------- Duet Hall (4.3+): the little theatre behind the last mirror ---------- */
+#journey .jswap.duet { background: linear-gradient(115deg, var(--du1), var(--du3) 50%, var(--du2)); }
+#journey .jswap svg.ic { width: 28px; height: 28px; }
+#journey .jbottom:has(.jswap + .jswap) .jswap { flex-basis: 58px; }
+#journey .jbottom:has(.jswap + .jswap) { gap: 7px; }
+#journey .jtop.duet h1 { color: var(--du4); white-space: nowrap; font-size: clamp(22px, 7vw, 30px); }
+#journey .jtot.duet { border-color: var(--du3); color: var(--du4); }
+#journey .jplay.duet { background: linear-gradient(100deg, var(--red), var(--rose-62) 48%, var(--blue)); color: var(--white); text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink); }
+#journey .jflag.duet { background: linear-gradient(100deg, var(--du1), var(--du3) 50%, var(--du2)); }
+#journey .jbadge.duet { background: linear-gradient(115deg, var(--du1), var(--du3) 50%, var(--du2)) !important; font-size: 20px; white-space: nowrap; }
+#journey .jhall { cursor: pointer; }
+#journey .jcard .dstatus { margin: 8px 0 2px; font: 600 14px/1.3 Fredoka; text-align: center; }
+#journey .jcard .dredo { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+#journey .jcard .dredo button { flex: 1; min-height: 44px; border: 3px solid var(--ink); border-radius: var(--r-14); background: var(--white); color: var(--ink); font: 700 15px Fredoka; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+#journey .jcard .dredo svg { width: 18px; height: 18px; }
+#journey .jmap.dreveal .jhall, #journey .jmap.dreveal .jhallroom { animation: mr-in 2.2s ease-out both; }
+.jreveal.duet { background: linear-gradient(100deg, var(--du1), var(--du3) 50%, var(--du2)); }
+#stagecard.duet { border-color: var(--du3); box-shadow: 0 8px 0 color-mix(in srgb, var(--black) 25%, transparent), 0 0 34px color-mix(in srgb, var(--du1) 45%, transparent); }
+#stagecard.duet .gbest { line-height: 1.4; }
+#specialcard.duet .sp-rib { background: linear-gradient(100deg, var(--du1), var(--du3) 50%, var(--du2)); color: var(--ink); }
+.dpair { display: flex; justify-content: center; align-items: flex-end; gap: 4px; margin: 4px 0; }
+.dpair .jic { width: 58px; height: 60px; }
+.dpair .ic { width: 34px; height: 34px; }
+.dpair .dflip { scale: -1 1; }
+.panel .dhead { margin: 10px 0 6px; font: 700 18px var(--display), Fredoka, sans-serif; text-align: center; }
+.panel .dnone { font-size: 14px; }
+.dgifts { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-height: 216px; overflow-y: auto; }
+.dgifts li { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; row-gap: 4px; align-items: center; padding: 6px 8px; border: 2px solid var(--ink); border-radius: var(--r-12); background: var(--white); color: var(--ink); text-align: left; }
+.dgifts i { width: 22px; height: 22px; border: 2px solid var(--ink); border-radius: var(--r-6); position: relative; box-sizing: border-box; }
+.dgifts i::before, .dgifts i::after { content: ''; position: absolute; background: var(--gold-90); }
+.dgifts i::before { left: 7px; width: 4px; top: 0; bottom: 0; }
+.dgifts i::after { top: 7px; height: 4px; left: 0; right: 0; }
+.dgifts b { font: 700 14px Fredoka; }
+.dgifts .dcol { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.dgifts u { height: 6px; border-radius: var(--r-4); background: var(--cream-deep); }
+#champ.ch-duet { background: radial-gradient(60% 60% at 15% 35%, color-mix(in srgb, var(--du1) 45%, transparent), transparent), radial-gradient(60% 60% at 85% 35%, color-mix(in srgb, var(--du2) 45%, transparent), transparent), radial-gradient(110% 70% at 50% 34%, var(--du5), var(--du6)); }
+#champ.ch-duet .ch-kicker { color: var(--ink); background: linear-gradient(100deg, var(--du1), var(--du3) 50%, var(--du2)); }
+@media (prefers-reduced-motion: reduce) { #journey .jmap.dreveal * { animation: none !important; } }

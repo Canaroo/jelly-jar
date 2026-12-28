@@ -1,6 +1,6 @@
-import { JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
-import { MIRROR_COLORS, MIRROR_GLASS, MIRROR_INK, MIRROR_NAME, MIRROR_SILVER, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
-import { journeyStars, mirrorShown, mirrorStars, mirrorWorldOpen, nextMirror, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
+import { DUET, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
+import { DUET_COLORS, DUET_GOLD, DUET_INK, DUET_NAME, DUET_THEME, MIRROR_COLORS, MIRROR_GLASS, MIRROR_INK, MIRROR_NAME, MIRROR_SILVER, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
+import { duetShown, duetStars, journeyStars, mirrorShown, mirrorStars, mirrorWorldOpen, nextDuet, nextMirror, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
 import { C } from '../tokens';
 
 /**
@@ -9,7 +9,7 @@ import { C } from '../tokens';
  */
 
 /** What each world is about, under its banner. */
-export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale', 'The ultimate challenge'];
+export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale', 'The ultimate challenge', 'Two jars, one score'];
 export const SPEED_LABEL = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
 
 const INK = C.ink;
@@ -35,8 +35,13 @@ const xOf = (w: number, s: number) => (w % 2 === 0 ? [118, 296, 118, 296, 128] :
 const MIRROR_H = BAND * JOURNEY_WORLDS + 170;
 /** Room above the Journey's top band for the mirror at the end of the rainbow, once it's there. */
 const DOOR_ROOM = 330;
+/** Duet Hall's map (4.3+): one tall theatre, its eleven jars climbing from the footlights to the Grand Trio. */
+const DUET_GAP = 158;
+const DUET_H = 330 + DUET.length * DUET_GAP + 120;
 const posOf = (st: JourneyStage): [number, number] =>
-  st.mirrorOf !== undefined ? [W - xOf(st.world, st.stage), mTopOf(st.world) + 175 + st.stage * 160 + (st.stage === SPECIAL ? 25 : 0)] : [xOf(st.world, st.stage), yOf(st.world, st.stage)];
+  st.duet
+    ? [st.twist ? W / 2 : st.stage % 2 ? 292 : 120, DUET_H - 330 - st.stage * DUET_GAP - (st.twist ? 30 : 0)]
+    : st.mirrorOf !== undefined ? [W - xOf(st.world, st.stage), mTopOf(st.world) + 175 + st.stage * 160 + (st.stage === SPECIAL ? 25 : 0)] : [xOf(st.world, st.stage), yOf(st.world, st.stage)];
 /** The top edge of Mirror world w's band: the Journey's band bottom, seen upside down. */
 const mTopOf = (w: number) => 110 + w * BAND;
 
@@ -88,6 +93,13 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   out += `<circle cx="${x}" cy="${y}" r="${62 * k}" fill="transparent"/>`; // a big, forgiving tap target
   if (state === 'current') out += `<circle cx="${x}" cy="${y}" r="${48 * k}" fill="${accent}" opacity=".35" class="jpulse"/>`;
   const mirror = st.mirrorOf !== undefined;
+  if (st.duet && !special) {
+    // a Duet's second jar peeks out behind the first, in your reflection's blue
+    const dim = state === 'locked' ? ' opacity=".5"' : '';
+    out +=
+      `<g${dim} transform="rotate(9 ${x + 14} ${y})"><g filter="url(#jmk)"><rect x="${x - 10}" y="${y - 44}" width="44" height="13" rx="6" fill="${INK}"/>` +
+      `<rect x="${x - 15}" y="${y - 32}" width="56" height="54" rx="18" fill="${state === 'locked' ? C.candy : C.blue77}" stroke="${INK}" stroke-width="5"/></g></g>`;
+  }
   if (mirror && !special) {
     // every Mirror jar hangs in its own little oval looking-glass, a glint across its glass
     const dim = state === 'locked' ? ' opacity=".5"' : '';
@@ -99,8 +111,8 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   }
   if (special) {
     const dim = state === 'locked' ? ' opacity=".45"' : '';
-    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, st.rainbow ? 'url(#jrbw)' : mirror ? 'url(#jmsv)' : C.pink)}</g>`;
-    out += `<g${dim}>${burst(x, y + 2, 46, 10, st.rainbow ? C.white : mirror ? C.indigo61 : GOLD)}</g>`;
+    out += `<g class="jspin" style="transform-origin:${x}px ${y + 2}px"${dim}>${burst(x, y + 2, 58, 14, st.rainbow ? 'url(#jrbw)' : st.duet ? 'url(#jdgd)' : mirror ? 'url(#jmsv)' : C.pink)}</g>`;
+    out += `<g${dim}>${burst(x, y + 2, 46, 10, st.rainbow ? C.white : st.duet ? C.rose62 : mirror ? C.indigo61 : GOLD)}</g>`;
   }
   const w = 60 * k;
   const h = 56 * k;
@@ -132,7 +144,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
       `<path d="M${x - 58},${ry - 4} l-10,12 l10,12 h14 v-24 z" fill="${mirror ? C.indigo36 : C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
       `<path d="M${x + 58},${ry - 4} l10,12 l-10,12 h-14 v-24 z" fill="${mirror ? C.indigo36 : C.pink49}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>` +
       `<rect x="${x - 50}" y="${ry - 10}" width="100" height="26" rx="6" fill="${mirror ? C.indigo61 : C.pink65}" stroke="${INK}" stroke-width="4"/></g>` +
-      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">${st.rainbow ? 'RAINBOW!' : mirror ? 'MIRROR!' : 'SPECIAL!'}</text>`;
+      `<text x="${x}" y="${ry + 9}" text-anchor="middle" class="jrib">${st.rainbow ? 'RAINBOW!' : st.duet ? 'FINALE!' : mirror ? 'MIRROR!' : 'SPECIAL!'}</text>`;
   }
   return out + '</g>';
 }
@@ -184,6 +196,11 @@ function road(points: [number, number][], lead = 0): string {
 }
 
 export function stateOf(st: JourneyStage, p: JourneyProgress, current: number): JarState {
+  if (st.duet) {
+    if (st.index === current) return 'current';
+    if (p[st.id]) return 'done';
+    return stageOpen(st.index, p) ? 'open' : 'locked';
+  }
   if (st.mirrorOf !== undefined) {
     if (!mirrorWorldOpen(st.world, p)) return 'locked';
     if (st.index === current) return 'current';
@@ -539,10 +556,11 @@ function mirrorMotif(w: number, accent: string): string {
  */
 export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, yanked: string[] = []): { svg: string; height: number; focusY: number; current: number } {
   const current = nextMirror(p);
-  H = MIRROR_H;
+  const hall = duetShown(p);
+  H = MIRROR_H + (hall ? HALL_ROOM : 0);
   const pts = MIRROR.map(posOf);
   const k0 = current - MIRROR[0].index;
-  const parts: string[] = [`<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>${mirrorDefs()}</defs>`];
+  const parts: string[] = [`<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="11"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>${mirrorDefs()}${duetDefs()}</defs>`];
   // the hall's top: where you stepped in
   parts.push(`<rect x="0" y="0" width="${W}" height="${mTopOf(0) + 2}" fill="url(#jm0)"/>`);
   for (let w = 0; w < JOURNEY_WORLDS; w++) {
@@ -552,6 +570,16 @@ export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> 
     parts.push(`<ellipse cx="${W / 2}" cy="${top + BAND / 2 - 10}" rx="188" ry="350" fill="${t.accent}" opacity=".12"/>`);
   }
   parts.push(`<rect x="0" y="${mTopOf(JOURNEY_WORLDS)}" width="${W}" height="${H - mTopOf(JOURNEY_WORLDS)}" fill="url(#jm9)"/>`);
+  if (hall) {
+    // past the last jar (4.3+): the silver road runs on to a little theatre
+    const [x0, y0] = pts[pts.length - 1];
+    const d = road([[x0, y0], [W / 2, HALL_Y - 110]]);
+    parts.push(
+      `<g class="jhallroom"><rect x="0" y="${HALL_Y - 196}" width="${W}" height="${H - HALL_Y + 196}" fill="url(#jdsky)"/>` +
+        `<path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linecap="round" filter="url(#jmk)"/>` +
+        `<path d="${d}" fill="none" stroke="url(#jdgd)" stroke-width="20" stroke-linecap="round"/></g>`,
+    );
+  }
   // the hall's silver frame, down both edges
   for (const x of [7, W - 7]) parts.push(`<path d="M${x},0 V${H}" stroke="${INK}" stroke-width="12" filter="url(#jmk)"/><path d="M${x},0 V${H}" stroke="url(#jmsv)" stroke-width="6"/>`);
   // the silver road: the walked part bright, the road ahead paler; it comes in from the top
@@ -603,6 +631,7 @@ export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> 
     if (flags[st.id] && mirrorWorldOpen(st.world, p)) parts.push(skullFlag(st, flags[st.id], false));
     else if (yanked.includes(st.id)) parts.push(skullFlag(st, null, true));
   }
+  if (hall) parts.push(hallDoor(p));
   // "Next up!" and your reflection hopping on the current jar
   const [cx, cy] = posOf(MIRROR[Math.max(0, k0)]);
   const left = cx > W / 2;
@@ -618,6 +647,126 @@ export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> 
           `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`),
   );
   return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" class="jmirror">${parts.join('')}</svg>`, height: H, focusY: cy, current };
+}
+
+/* ---------------------------------------------------------------- Duet Hall (4.3+) ------------------------------------------------------------ */
+
+/** Room below Mirror Manor's last band for the theatre, and where its stage's middle sits. */
+const HALL_ROOM = 400;
+const HALL_Y = MIRROR_H + 130;
+/** Where the theatre stands on Mirror Manor's map (map units), for the reveal's scroll. */
+export const hallY = HALL_Y;
+
+function duetDefs(): string {
+  const stops = (cs: readonly string[]) => cs.map((c, i) => `<stop offset="${(i / (cs.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('');
+  return (
+    `<linearGradient id="jdgd" x1="0" y1="0" x2="1" y2="1">${stops(DUET_GOLD)}</linearGradient>` +
+    `<linearGradient id="jdsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${DUET_THEME.top}"/><stop offset="1" stop-color="${DUET_THEME.bottom}"/></linearGradient>` +
+    `<linearGradient id="jdcur" x1="0" y1="0" x2="1" y2="0">${stops([C.rose44, C.red50, C.rose44, C.red50, C.rose44])}</linearGradient>`
+  );
+}
+
+/** One velvet curtain, gathered to its side with a gold tie. `d` 1: hangs on the left, -1: on the right. */
+function curtain(x: number, y: number, w: number, h: number, d: 1 | -1): string {
+  const X = (k: number) => f1(x + d * w * k);
+  return (
+    `<path d="M${X(0)},${y} L${X(1)},${y} Q${X(0.95)},${y + h * 0.42} ${X(0.36)},${y + h * 0.6} Q${X(0.6)},${y + h * 0.8} ${X(0.5)},${y + h} L${X(0)},${y + h} Z" fill="url(#jdcur)" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>` +
+    `<path d="M${X(0)},${y + h * 0.58} L${X(0.4)},${y + h * 0.6}" stroke="${GOLD}" stroke-width="6" stroke-linecap="round"/>`
+  );
+}
+
+/** The two of you on stage: your Jelly and its reflection, hopping in turn. */
+function pair(x: number, y: number, k = 1): string {
+  return `<g transform="translate(${x},${y}) scale(${k})">${jelly(-27, 0)}<g transform="translate(27,0)"><g class="jhop" style="animation-delay:-.35s">${reflectedJelly(0, 0)}</g></g></g>`;
+}
+
+/** The little theatre at the foot of Mirror Manor: your reflection has stepped out of the glass. Tap it to go in. */
+function hallDoor(p: JourneyProgress): string {
+  const x = W / 2;
+  const y = HALL_Y;
+  const got = duetStars(p);
+  const sy = y + 138;
+  return (
+    `<g class="jhall" role="button" aria-label="Go in to ${DUET_NAME}"><rect x="${x - 150}" y="${y - 110}" width="300" height="290" fill="transparent"/>` +
+    `<g filter="url(#jmk)"><path d="M${x - 132},${y + 98} V${y - 30} Q${x - 132},${y - 104} ${x},${y - 104} Q${x + 132},${y - 104} ${x + 132},${y - 30} V${y + 98} Z" fill="url(#jdgd)" stroke="${INK}" stroke-width="6"/></g>` +
+    `<path d="M${x - 116},${y + 84} V${y - 26} Q${x - 116},${y - 88} ${x},${y - 88} Q${x + 116},${y - 88} ${x + 116},${y - 26} V${y + 84} Z" fill="${DUET_THEME.bottom}" stroke="${INK}" stroke-width="4"/>` +
+    `<path d="M${x - 50},${y - 80} L${x - 84},${y + 82} H${x + 10} Z" fill="${C.red}" opacity=".3"/><path d="M${x + 50},${y - 80} L${x + 84},${y + 82} H${x - 10} Z" fill="${C.blue}" opacity=".3"/>` +
+    pair(x, y + 46, 1.3) +
+    curtain(x - 114, y - 50, 62, 134, 1) +
+    curtain(x + 114, y - 50, 62, 134, -1) +
+    Array.from({ length: 9 }, (_, i) => `<circle class="jtwinkle" style="animation-delay:-${(i * 0.3).toFixed(1)}s" cx="${x - 104 + i * 26}" cy="${y + 91}" r="5" fill="${C.gold97}" stroke="${INK}" stroke-width="2.5"/>`).join('') +
+    `<g transform="rotate(-2 ${x} ${sy})"><rect x="${x - 128}" y="${sy - 24}" width="256" height="50" rx="14" fill="${INK}" stroke="url(#jdgd)" stroke-width="5" filter="url(#jmk)"/>` +
+    `<text x="${x}" y="${sy - 2}" text-anchor="middle" class="jwt" fill="${DUET_INK}">${DUET_NAME.toUpperCase()}</text>` +
+    `<text x="${x}" y="${sy + 17}" text-anchor="middle" class="jws" fill="${C.text}">${got ? `${got}/${DUET.length * 3} ★ · tap to go in` : 'Your reflection wants to play!'}</text></g></g>`
+  );
+}
+
+/** Duet Hall's whole map (4.3+). Same shape as mapSvg's result. */
+export function duetMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, yanked: string[] = []): { svg: string; height: number; focusY: number; current: number } {
+  const current = nextDuet(p);
+  H = DUET_H;
+  const cur = current - DUET[0].index;
+  const pts = DUET.map(posOf);
+  const parts: string[] = [
+    `<defs><filter id="jmk" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>${duetDefs()}${mirrorDefs()}</defs>`,
+    `<rect x="0" y="0" width="${W}" height="${H}" fill="url(#jdsky)"/>`,
+  ];
+  // two spotlights, swaying: red for you, blue for your reflection
+  for (const [x, col, dl] of [[70, C.red, 0], [W - 70, C.blue, 3]] as const)
+    for (let y = 0; y < H; y += 620) parts.push(`<g class="jsway" style="animation-delay:-${dl}s;transform-origin:${x}px ${y}px"><path d="M${x - 14},${y} h28 L${W / 2 + (x < W / 2 ? 150 : 20)},${y + 560} H${W / 2 - (x < W / 2 ? 20 : 150)} Z" fill="${col}" opacity=".13"/></g>`);
+  // music notes and hearts drifting up from the footlights
+  const r = rand(77);
+  for (let i = 0; i < 30; i++) {
+    const x = 34 + r() * (W - 68);
+    const y = 60 + r() * (H - 200);
+    const col = DUET_COLORS[i % DUET_COLORS.length];
+    const s = 0.7 + r() * 0.6;
+    const art = i % 3
+      ? `<path d="M-4,8 v-20 l13,-4 v19" fill="none" stroke="${col}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="-8" cy="8" rx="5" ry="4" fill="${col}"/><ellipse cx="5" cy="4" rx="5" ry="4" fill="${col}"/>`
+      : `<path d="M0,10 C-15,-1 -8,-13 0,-5 C8,-13 15,-1 0,10 Z" fill="${col}"/>`;
+    parts.push(`<g transform="translate(${f1(x)},${f1(y)}) scale(${s.toFixed(2)})" opacity=".34"><g class="jdrift" style="animation-delay:-${(r() * 9).toFixed(1)}s">${art}</g></g>`);
+  }
+  // velvet curtains down both sides, and the stage's gold edge
+  for (const [x, d] of [[0, 1], [W, -1]] as const) {
+    let e = `M${x},0 `;
+    for (let y = 0; y < H; y += 90) e += `Q${x + d * 34},${y + 45} ${x + d * 20},${y + 90} `;
+    parts.push(`<path d="${e}L${x},${H} Z" fill="url(#jdcur)" stroke="${INK}" stroke-width="4"/>`);
+  }
+  // the road: gold, the walked part bright
+  for (const [d, op] of [
+    [road(pts.slice(0, cur + 1), 150), 1],
+    [cur < pts.length - 1 ? road(pts.slice(cur)) : '', 0.6],
+  ] as const) {
+    if (!d) continue;
+    parts.push(
+      `<g opacity="${op}"><path d="${d}" fill="none" stroke="${INK}" stroke-width="30" stroke-linecap="round" filter="url(#jmk)"/>` +
+        `<path d="${d}" fill="none" stroke="${C.red}" stroke-width="20" stroke-linecap="round"/>` +
+        `<path d="${d}" fill="none" stroke="${C.blue}" stroke-width="20" stroke-dasharray="14 14"/>` +
+        `<path d="${d}" fill="none" stroke="${C.gold90}" stroke-width="4" stroke-linecap="round" opacity=".8"/></g>`,
+    );
+  }
+  // the banner over the footlights, the two of you beside it
+  const by = H - 92;
+  parts.push(
+    `<g transform="rotate(-1.5 ${W / 2} ${by})"><rect x="54" y="${by - 26}" width="${W - 108}" height="52" rx="14" fill="${INK}" stroke="url(#jdgd)" stroke-width="5" filter="url(#jmk)"/>` +
+      `<text x="${W / 2}" y="${by - 3}" text-anchor="middle" class="jwt" fill="${DUET_INK}">${DUET_NAME.toUpperCase()}</text>` +
+      `<text x="${W / 2}" y="${by + 17}" text-anchor="middle" class="jws" fill="${C.text}">${WORLD_IDEAS[DUET[0].world]} · ${duetStars(p)}/${DUET.length * 3} ★</text></g>`,
+  );
+  for (let i = 0; i < 12; i++) parts.push(`<circle class="jtwinkle" style="animation-delay:-${(i * 0.25).toFixed(2)}s" cx="${28 + i * 32.4}" cy="${H - 26}" r="8" fill="${C.gold97}" stroke="${INK}" stroke-width="3"/>`);
+  for (const st of DUET) {
+    parts.push(jar(st, DUET_THEME.accent, stateOf(st, p, current)));
+    const [x, y] = posOf(st);
+    if (st.twist) parts.push(starPill(x, y + 78, p[st.id]?.stars ?? 0, !!p[st.id]));
+    else {
+      parts.push(starPill(x + (x > W / 2 ? -92 : 100), y + 4, p[st.id]?.stars ?? 0, !!p[st.id]));
+      parts.push(`<text x="${x}" y="${y + 50}" text-anchor="middle" class="jws" fill="${DUET_INK}" stroke="${INK}" stroke-width="4" stroke-linejoin="round" paint-order="stroke">${st.duet!.name}</text>`);
+    }
+    if (flags[st.id] && stageOpen(st.index, p)) parts.push(skullFlag(st, flags[st.id], false));
+    else if (yanked.includes(st.id)) parts.push(skullFlag(st, null, true));
+  }
+  const [cx, cy] = pts[Math.max(0, cur)];
+  parts.push(pair(cx, cy - (DUET[cur]?.twist ? 84 : 72), 0.8));
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" class="jduet">${parts.join('')}</svg>`, height: H, focusY: cy, current };
 }
 
 /** Where the mirror hangs on the Journey's map (map units), for the reveal's scroll. */

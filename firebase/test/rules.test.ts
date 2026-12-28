@@ -229,6 +229,11 @@ describe('Journey stage boards (2.0+)', () => {
     await assertSucceeds(postBest('kim', { stage: 'M6-3', score: 180000 }));
     await assertSucceeds(postBest('lee', { stage: 'M10-5', score: 180000 }));
     await assertFails(postBest('max', { stage: 'M10-5', score: 180001 }));
+    // 4.3: Duet Hall, two jars a stage and three in the finale
+    await assertSucceeds(postBest('ned', { stage: 'D-10', score: 360000 }));
+    await assertFails(postBest('ona', { stage: 'D-10', score: 360001 }));
+    await assertSucceeds(postBest('pam', { stage: 'D-11', score: 540000 }));
+    await assertFails(postBest('quin', { stage: 'D-12', score: 100 }));
     await assertFails(postBest('ned', { stage: 'M11-1', score: 100 }));
     await assertFails(postBest('olga', { stage: 'M1-6', score: 100 }));
     await assertFails(postBest('carol', { stage: '6-4', score: 120001 })); // added to World 6: medium, not fast
