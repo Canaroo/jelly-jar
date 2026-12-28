@@ -12,6 +12,8 @@ export interface Cell {
   garbage?: boolean;
   /** A Toon Blob (kind 'half', always loose): colorless, never part of a match; color is meaningless. */
   toon?: ToonKind;
+  /** Cosmetic only: this half came as a Duet gift (4.3+), so it wears a ribbon. */
+  gift?: boolean;
   /** Cosmetic only (December, solo): this Jelly wears a Santa hat. Travels with the Jelly and is saved with it. */
   hat?: boolean;
 }
@@ -52,6 +54,13 @@ export interface FrameInput {
    * Drop falls fast; on reaching it, it waits once (see GUIDE_WAIT_FRAMES). Null/absent: no guide.
    */
   guide?: number | null;
+}
+
+/** A Duet gift (4.3+): the chain made on Drop `drop` of one jar sends a loose half of its color to column `x` of the next. */
+export interface Gift {
+  drop: number;
+  color: Color;
+  x: number;
 }
 
 export interface Attack {

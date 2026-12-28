@@ -7,3 +7,4 @@ dist-pub
 !.claude/skills/
 packages/core/sim/journey-results.jsonl
 packages/core/sim/mirror-*.json
+packages/core/sim/duet-*.json

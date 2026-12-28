@@ -3,8 +3,8 @@ import { generateLevel, jellyCount, maxJellyRow, type LevelShape } from './level
 import type { DropColors } from './randomizer';
 import { Rng } from './rng';
 import { TOON_KINDS, TOON_MIN_LEVEL } from './toon';
-import type { Color, SpeedSetting, ToonKind } from './types';
-import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, MIRROR_TUNING, RAINBOW_TUNING } from './journeyTuning';
+import type { Color, Gift, SpeedSetting, ToonKind } from './types';
+import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, DUET_TUNING, MIRROR_TUNING, RAINBOW_TUNING } from './journeyTuning';
 import { Board } from './board';
 import { W } from './constants';
 import { mixSeed } from './rng';
@@ -38,7 +38,9 @@ const SLOTS: readonly ({ old: number } | { after: number; n: number })[] = [{ ol
 export type TwistKind =
   | 'rushStart' | 'towers' | 'solid' | 'tall' | 'checker' | 'faster' | 'heart' | 'solidFast' | 'tallFast' | 'finale'
   // Rainbow Ribbon (3.33+)
-  | 'stripes' | 'peakParade' | 'dropBudget' | 'chameleon' | 'relay';
+  | 'stripes' | 'peakParade' | 'dropBudget' | 'chameleon' | 'relay'
+  // Duet Hall's finale (4.3+)
+  | 'trio';
 
 /** Chameleon Jellies shift every this many Drops. */
 export const CHAMELEON_EVERY = 8;
@@ -69,6 +71,7 @@ export const TWISTS: Record<TwistKind, Twist> = {
   dropBudget: { kind: 'dropBudget', name: 'Drop Budget', text: 'Clear the jar within par Drops, or the stage ends.' },
   chameleon: { kind: 'chameleon', name: 'Chameleon Jellies', text: `Every ${CHAMELEON_EVERY} Drops, each Jelly turns the next flavor: red to blue to yellow.` },
   relay: { kind: 'relay', name: 'Ribbon Relay', text: 'Three jars, back to back, each with a full Sugar Rush. Clear all three.' },
+  trio: { kind: 'trio', name: 'The Grand Trio', text: 'Three jars, one score: you and two of your past selves. Every chain sends its gift to every jar after it.' },
 };
 
 /** The twist of each world's special stage, world by world. */
@@ -107,6 +110,8 @@ export interface JourneyStage {
   rainbow?: boolean;
   /** A Mirror Manor stage (4.0+, the last secret world; see MIRROR): the Journey stage it reflects, 0–49. */
   mirrorOf?: number;
+  /** A Duet Hall stage (4.3+; see DUET): its name, and its jars, played one after the other. */
+  duet?: Duet;
   /**
    * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
    * three-a-world Journey (the same keys as before 3.24), "w-4" and "w-5" the two added in 3.24.
@@ -287,8 +292,104 @@ export function mirrorStage(n: number): JourneyStage {
 
 export const MIRROR: readonly JourneyStage[] = Array.from({ length: MIRROR_STAGES }, (_, k) => mirrorStage(k));
 
-/** Every stage there is, by index: the Journey's 50, Rainbow Ribbon's 5, then Mirror Manor's 50. */
-export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW, ...MIRROR];
+/*
+ * Duet Hall (4.3+): past Mirror Manor. Once M10-5 is cleared your reflection steps out of the glass and plays with
+ * you. A Duet is two jars played one after the other, for one score. Every chain (2 pops or more) in the first jar
+ * becomes a gift: a loose half of the color of its last pop, which falls into the same column of the second jar just
+ * before the same Drop. So the first jar is also a plan for the second. Gifts go by Drop number, never by the clock.
+ * Ten Duets, then a finale with three jars. Each stage opens once the one before it is cleared; there are no star
+ * gates. Its stars (out of 33) are its own. Keys and labels are both "D-1".."D-11".
+ */
+export interface DuetJar {
+  /** The jar's layout or rule, borrowed from the Journey's twists (null: a plain jar). */
+  kind: TwistKind | null;
+  /** Jellies, for a jar with no layout of its own. */
+  jellies?: number;
+  /** This jar is the first jar seen in the mirror (its own Drops). */
+  reflects?: boolean;
+  /** Upside down and flipped, from its own seed. */
+  flip?: boolean;
+  seed: number;
+  par: number;
+}
+export interface Duet {
+  name: string;
+  /** One line on the cards. */
+  text: string;
+  jars: readonly DuetJar[];
+}
+type JarPlan = Omit<DuetJar, 'seed' | 'par'>;
+const DUET_PLANS: readonly { name: string; text: string; jars: readonly JarPlan[] }[] = [
+  { name: 'First Dance', text: 'Two easy jars, to learn the steps.', jars: [{ kind: null, jellies: 28 }, { kind: null, jellies: 32 }] },
+  { name: 'Peak to Peak', text: 'Two tall peaks in each jar.', jars: [{ kind: 'towers' }, { kind: 'towers' }] },
+  { name: 'Checkmates', text: 'Both jars sit on a checkerboard.', jars: [{ kind: 'checker' }, { kind: 'checker' }] },
+  { name: 'Sweethearts', text: 'A heart, then its upside-down half.', jars: [{ kind: 'heart' }, { kind: 'heart', flip: true }] },
+  { name: 'Sugar for Two', text: 'Each jar starts with a full Sugar Rush.', jars: [{ kind: 'rushStart', jellies: 44 }, { kind: 'rushStart', jellies: 48 }] },
+  { name: 'Costume Change', text: `Jar B's Jellies turn the next flavor every ${CHAMELEON_EVERY} Drops.`, jars: [{ kind: null, jellies: 40 }, { kind: 'chameleon' }] },
+  { name: 'Solid Partners', text: 'Every Drop is one flavor, in both jars.', jars: [{ kind: 'solid', jellies: 40 }, { kind: 'solid', jellies: 44 }] },
+  { name: 'Rainbow Waltz', text: 'Rainbow stripes, twice around the floor.', jars: [{ kind: 'stripes' }, { kind: 'stripes' }] },
+  { name: 'Opposites Attract', text: 'A tall jar, then the same jar in the mirror.', jars: [{ kind: 'tall' }, { kind: 'tall', reflects: true }] },
+  { name: 'The Last Dance', text: 'A tall stack, then two peaks with one-flavor Drops.', jars: [{ kind: 'tall' }, { kind: 'peakParade' }] },
+  { name: 'The Grand Trio', text: TWISTS.trio.text, jars: [{ kind: 'rushStart', jellies: 44 }, { kind: 'heart' }, { kind: 'finale' }] },
+];
+export const DUET_STAGES = DUET_PLANS.length;
+export const DUET_WORLD = RAINBOW_WORLD + 1;
+/** Index of the first Duet stage in ALL_STAGES (after Mirror Manor). */
+export const DUET_FIRST = MIRROR_FIRST + MIRROR_STAGES;
+/** Journey level whose rules each Duet uses (timings, Jelly counts): 5-3's up to 10-5's. */
+const duetLevel = (k: number) => Math.round(13 + ((OLD_STAGES - 1 - 13) * k) / (DUET_STAGES - 1));
+
+export function duetStage(n: number): JourneyStage {
+  const k = Math.max(0, Math.min(DUET_STAGES - 1, Math.floor(n)));
+  const plan = DUET_PLANS[k];
+  const tune = DUET_TUNING[k];
+  const level = duetLevel(k);
+  const id = `D-${k + 1}`;
+  return {
+    index: DUET_FIRST + k,
+    duet: { name: plan.name, text: plan.text, jars: plan.jars.map((j, i) => ({ ...j, seed: tune.jars[i].seed, par: tune.jars[i].par })) },
+    id,
+    label: id,
+    world: DUET_WORLD,
+    stage: k,
+    added: false,
+    level,
+    speed: k < 5 ? 'med' : 'hi',
+    seed: tune.jars[0].seed,
+    twist: k === DUET_STAGES - 1 ? TWISTS.trio : null,
+    toon: toonsFor(level, DUET_FIRST + k),
+    par: tune.jars.reduce((a, j) => a + j.par, 0),
+    targets: STAR_TARGETS[id] ?? [tune.two, tune.three],
+    pace: journeyPace(level, false),
+  };
+}
+
+export const DUET: readonly JourneyStage[] = Array.from({ length: DUET_STAGES }, (_, k) => duetStage(k));
+
+/** Duet Hall is there to see: Mirror Manor's last stage has been cleared. */
+export function duetRevealed(cleared: (id: string) => boolean): boolean {
+  return cleared(MIRROR[MIRROR.length - 1].id);
+}
+
+/** "A", "B", "C": what players call a Duet's jars. */
+export const jarName = (jar: number): string => 'ABC'[jar] ?? '?';
+
+/** Everything to start jar `jar` (0-based) of a Duet, with the gifts the jars before it made. */
+export function duetOptions(s: JourneyStage, jar: number, gifts: readonly Gift[] = []): GameOptions {
+  const jars = s.duet!.jars;
+  const j = jars[jar];
+  const asStage = (d: DuetJar): JourneyStage => ({ ...s, duet: undefined, twist: d.kind ? TWISTS[d.kind] : null, jellies: d.jellies, seed: d.seed, par: d.par });
+  const base = journeyOptions(asStage(j));
+  const from = j.reflects ? jars[0] : j;
+  const board = () => {
+    const o = journeyOptions(asStage(from));
+    return mirrorBoard(o.board ?? generateLevel(s.level, mixSeed(from.seed, s.level)));
+  };
+  return { ...base, ...(j.reflects || j.flip ? { board: board() } : {}), gifts };
+}
+
+/** Every stage there is, by index: the Journey's 50, Rainbow Ribbon's 5, Mirror Manor's 50, then Duet Hall's 11. */
+export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW, ...MIRROR, ...DUET];
 
 /** Mirror Manor is there to see: Rainbow Ribbon's last stage has been cleared (Rainbow Legend). */
 export function mirrorRevealed(cleared: (id: string) => boolean): boolean {

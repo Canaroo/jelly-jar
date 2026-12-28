@@ -48,6 +48,7 @@ export function jellySwitch(color: string): string {
 }
 
 const ICONS = {
+  gift: `<rect x="4" y="12" width="20" height="13" rx="2" fill="${C.pink}" ${S}/><rect x="2.5" y="8" width="23" height="6" rx="2" fill="${C.red}" ${S}/><path d="M14 8 v17" stroke="${C.gold}" stroke-width="4"/><path d="M14 8 C8 8 6 2 10 2 C13 2 14 6 14 8 C14 6 15 2 18 2 C22 2 20 8 14 8z" fill="${C.gold}" ${S}/>`,
   note: `<path d="M10 22 V6 l12 -3 v15" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><ellipse cx="7" cy="22" rx="5" ry="4" fill="${C.pink}" ${S}/><ellipse cx="19" cy="19" rx="5" ry="4" fill="${C.pink}" ${S}/>`,
   flame: `<path d="M14 3 C20 10 24 13 24 19 a10 9 0 0 1 -20 0 c0 -5 3 -7 5 -10 c1 3 2 4 4 5 c0 -4 0 -7 1 -11z" fill="${C.orange66}" ${S}/><path d="M14 15 c3 3 5 4 5 7 a5 4 0 0 1 -10 0 c0 -2 2 -3 2 -5 c1 1 2 1 3 -2z" fill="${C.yellow}"/>`,
   speaker: `<path d="M4 11 h6 l7 -6 v18 l-7 -6 h-6z" fill="${C.mint}" ${S}/><path d="M20 10 q3 4 0 8 M23 7 q6 7 0 14" fill="none" ${S}/>`,

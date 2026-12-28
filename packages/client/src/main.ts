@@ -4,7 +4,7 @@ import '@fontsource/fredoka/latin-600.css';
 import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
-import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, duetOptions, jarName, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { drawToon } from './render/toon';
 import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -25,12 +25,14 @@ import { STAGES } from './dev/stages';
 import { onTune } from './tuning';
 import { showTheme } from './ui/backdrop';
 import { hideStageCard, hurrySpecial, leaveStageCard, onPointsTap, showJourneyCard, showRoundCard, showSpecialCard, showStageCard, specialLeft } from './ui/stageCard';
+import { COLOR_NAME, giftsFrom, loadDuet, noteTake, takesTotal, useBest, type Take } from './ui/duetStore';
+import { showBetween } from './ui/duet';
 import { hideJourney, playReveal, journeyShown, showJourney, stageAfter } from './ui/journey';
 import { checkChampion, closeChampion, rainbowEarned, showChampion, type ChampKind } from './ui/champion';
 import { beatenAlerts, checkBeaten, devAlert, endlessAlerts, markSeen, setBests, setEndlessSpeeds, unseen } from './net/beaten';
 import { awayShown, hideAway, showAway } from './ui/awayCard';
 import { lobbyClosed, rulesOf, rulesText, setLobbyError, showLeaveConfirm, showMatchOver, showRoom, showRoundOver, showVersusHome, updateNearby, type CardOptions } from './ui/lobby';
-import { RAINBOW_THEME, THEMES, hexNum, stageInfo, stageTheme, stageThemeIndex } from './ui/stages';
+import { DUET_NAME, DUET_THEME, RAINBOW_THEME, THEMES, hexNum, stageInfo, stageTheme, stageThemeIndex } from './ui/stages';
 import { hideOverlay, overlayUp, loadSettings, saveSettings, showMenu, showPause, showPoints, showPracticePause, showResult, showRushIntro, showShakeIntro, showStagePause, showStageResult, showToonIntro, type Settings } from './ui/screens';
 import { POINTS_SEEN, pointsInfo, type PointsInfo } from './ui/points';
 import { PLAYED_KEY, teach } from './ui/tipBudget';
@@ -403,6 +405,12 @@ function applyStageLook(st: JourneyStage): boolean {
     audio.setStage(st.world, 2); // the world's own tune, a lap up
     return showTheme(stageThemeIndex(st), true);
   }
+  if (st.duet) {
+    jar.setAccent(hexNum(DUET_THEME.accent), hexNum(DUET_THEME.bottom), { n: `D${st.stage + 1}`, name: DUET_NAME });
+    audio.setKey(DUET_THEME.key);
+    audio.setStage(6, 2); // Cotton Candy's tune, a lap up: the sweetest one to dance to
+    return showTheme(stageThemeIndex(st), true);
+  }
   const world = st.world;
   if (world < THEMES.length) return applyTheme(world);
   jar.setAccent(hexNum(RAINBOW_THEME.accent), hexNum(RAINBOW_THEME.bottom), { n: 'R', name: RAINBOW_THEME.name });
@@ -638,11 +646,12 @@ function saveMidLevel(): 'saved' | 'failed' | false {
   return saveRun(run) ? 'saved' : 'failed';
 }
 
-const runTotal = () => (mode === 'solo' && run && journeyIdx === null && !practice ? run.banked : 0) + (game?.score ?? 0);
+const runTotal = () => (mode === 'solo' && run && journeyIdx === null && !practice ? run.banked : 0) + (journeyIdx !== null && duet ? takesTotal(duet.before) : 0) + (game?.score ?? 0);
 
 function startLevel(level: number, saved: Game | null = null): void {
   audio.unlock();
   journeyIdx = null;
+  endDuet();
   setHudLabel('Level');
   settings.level = level;
   staged = false;
@@ -950,6 +959,33 @@ function practiceNudge(): void {
 
 /** The Journey stage being played (null: Endless, versus or a dev stage). */
 let journeyIdx: number | null = null;
+/** Duet Hall (4.3+): the jar being played (0-based), the ones cleared before it, and this one's film so far. */
+let duet: { jar: number; before: Take[]; film: string[]; sent: number } | null = null;
+function endDuet(): void {
+  duet = null;
+  jar.setEcho(0);
+}
+/** The settled jar, as the little replay beside the next one shows it after this many Drops. */
+function filmJar(g: Game): void {
+  if (!duet) return;
+  duet.film[g.drops] = encodeBoard((x, y) => {
+    const c = g.board.get(x, y);
+    return c && !c.toon ? { kind: c.kind, color: c.color } : null;
+  });
+}
+/** Keep the replays in step with this jar's Drops, and say so when a chain has sent a gift on. */
+function duetTick(g: Game): void {
+  if (!duet) return;
+  jar.echo.boards = duet.before.map((t, i) => ({ name: jarName(i), board: t.film[Math.min(g.drops, t.film.length - 1)] ?? '' }));
+  const jars = ALL_STAGES[journeyIdx!].duet!.jars.length;
+  if (g.giftsMade.length > duet.sent && g.phase === 'falling') {
+    duet.sent = g.giftsMade.length;
+    if (duet.jar === jars - 1) return;
+    const made = g.giftsMade[duet.sent - 1];
+    jar.celebrate(`${COLOR_NAME[made.color]} gift for Jar ${jarName(duet.jar + 1)}!`, [0xffe27a, 0xffffff]);
+    audio.plip(6, 8);
+  }
+}
 const MAP_MUSIC_KEY = 'jellyjar.mapMusic';
 const mapMusicOn = () => {
   try {
@@ -969,6 +1005,7 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
   hideTip();
   roundOnScreen = false;
   journeyIdx = null;
+  endDuet();
   clearBeaten();
   paused = true;
   setInputEnabled(false);
@@ -983,10 +1020,10 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
   showJourney(
     {
       onChamp: () => openChampion(),
-      onPlay: (i) => {
+      onPlay: (i, jarNo) => {
         hideJourney();
         audio.mapMode(false);
-        startStage(i);
+        startStage(i, jarNo);
       },
       onBack: () => {
         hideJourney();
@@ -1025,7 +1062,7 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
 }
 
 /** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
-function startStage(index: number): void {
+function startStage(index: number, jarNo = 0): void {
   const st = ALL_STAGES[index];
   closeChampion();
   audio.unlock();
@@ -1034,9 +1071,20 @@ function startStage(index: number): void {
   staged = false;
   abandoned = null;
   roundOnScreen = true;
-  setHudLabel('Stage');
-  game = new Game(journeyOptions(st));
+  endDuet();
+  if (st.duet) {
+    const before = loadDuet(st.id, st.duet.jars.length).takes.slice(0, jarNo);
+    duet = { jar: before.length, before, film: [], sent: 0 };
+    setHudLabel(st.label);
+    game = new Game(duetOptions(st, duet.jar, giftsFrom(before)));
+    jar.setEcho(before.filter((t) => t.film.length).length === before.length ? before.length : 0);
+  } else {
+    setHudLabel('Stage');
+    game = new Game(journeyOptions(st));
+  }
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
+  filmJar(game);
+  duetTick(game);
   if (isDecember()) putOnSantaHats(game);
   hideOverlay();
   const changed = applyStageLook(st); // world n wears theme n
@@ -1045,16 +1093,16 @@ function startStage(index: number): void {
   startWait = null;
   introUntil = Infinity; // until the card's Start (4.2+; it left on its own after CARD_HOLD before)
   const goalsCard = () => {
-    showJourneyCard(st, g.jellies, g.par, loadJourney()[st.id]);
+    showJourneyCard(st, g.jellies, g.par, loadJourney()[st.id], duet ? { jar: duet.jar, banked: takesTotal(duet.before), gifts: g.gifts.length } : undefined);
     startWait = time;
   };
-  if (st.twist) {
+  if (st.twist && !duet?.jar) {
     // the special stage's party card first, then the stage card
     audio.toonEarned();
     showSpecialCard(st, SPECIAL_HOLD, () => game === g && goalsCard());
   } else goalsCard();
   beginRound(changed, !!st.toon);
-  if (index >= 3 && !st.rainbow && st.mirrorOf === undefined) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
+  if (index >= 3 && !st.rainbow && st.mirrorOf === undefined && !st.duet) practiceNudge(); // stage 1-4 on (not in the secret world: they know)
   shown.score = -1;
   updateHud(false);
 }
@@ -1062,27 +1110,45 @@ function startStage(index: number): void {
 /** A stage is over: stars, best and its world top 50, then the result card. */
 function stageOver(g: Game, won: boolean, quit = false): void {
   const st = ALL_STAGES[journeyIdx!];
-  const stars = starsFor(st, won, g.score);
+  const du = duet;
+  const jars = st.duet?.jars.length ?? 1;
+  if (du && won) {
+    const saved = noteTake(st.id, jars, du.before, { score: g.score, drops: g.drops, gifts: g.giftsMade, film: du.jar < jars - 1 ? Array.from(du.film, (f) => f ?? '') : [] });
+    if (du.jar < jars - 1) {
+      const on = du.jar + 1;
+      const between = (d = saved) =>
+        showBetween(d, {
+          onNext: () => startStage(st.index, on),
+          onRedo: (j) => startStage(st.index, j),
+          onBest: () => between(useBest(st.id, jars, on)),
+          onMap: () => openJourney({ focus: st.index }),
+        });
+      return between();
+    }
+  }
+  const score = g.score + (du ? takesTotal(du.before) : 0);
+  const stars = starsFor(st, won, score);
   let oldStars = 0;
   let newBest = false;
   let posted = false;
   if (won) {
-    ({ oldStars, newBest } = noteStage(st.id, g.score, stars));
+    ({ oldStars, newBest } = noteStage(st.id, score, stars));
     if (newBest && settings.worldScores) {
-      posted = queueStageBest(st.id, displayName(loadName()), g.score, Math.max(stars, oldStars));
+      posted = queueStageBest(st.id, displayName(loadName()), score, Math.max(stars, oldStars));
       if (posted && loadName()) void flushStageBests();
     }
   }
   const after = won ? stageAfter(st.index) : null;
-  const best = won ? Math.max(g.score, loadJourney()[st.id]?.score ?? 0) : 0;
+  const best = won ? Math.max(score, loadJourney()[st.id]?.score ?? 0) : 0;
   const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
   askToKeepData(); // 3.30+: once, on the first result card
   showStageResult(
-    { id: st.id, won, quit, outOfDrops: !won && g.outOfDrops, score: g.score, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
+    { id: st.id, won, quit, outOfDrops: !won && g.outOfDrops, score: won ? score : g.score, duet: du ? { jar: du.jar, of: jars, before: du.before.map((t) => t.score) } : null, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won ? firstClearPoints() : null, champ },
     {
       onChamp: () => openChampion(champ),
       onNext: () => (after ? startStage(after.index) : openJourney()),
-      onRetry: () => startStage(st.index),
+      onRetry: () => startStage(st.index, du?.jar),
+      onRedo: (j) => startStage(st.index, j),
       onMap: () => openJourney({ focus: after?.index ?? st.index }),
       onName: (name) => renameStageBests(name),
       onTick: (k) => audio.tally(k),
@@ -1298,7 +1364,8 @@ function togglePause(): void {
     hideTip();
     if (journeyIdx !== null) {
       const i = journeyIdx;
-      showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
+      const jarNo = duet?.jar;
+      showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i, jarNo)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
     } else showPause(settings, resume, quitLevel, applySettings, saveAndExit, curPoints());
   }
 }
@@ -1626,7 +1693,7 @@ function bump(el: HTMLElement): void {
 
 function updateHud(animate = true): void {
   if (!game) return;
-  hud.level.textContent = practice ? '' : journeyIdx !== null ? ALL_STAGES[journeyIdx].label : String(game.level + 1);
+  hud.level.textContent = practice ? '' : duet ? `Jar ${jarName(duet.jar)}` : journeyIdx !== null ? ALL_STAGES[journeyIdx].label : String(game.level + 1);
   // solo: the whole run's score. It rolls up as each pop's points fly in (rollScore, every frame); a new
   // level or run (animate false) snaps straight to it
   if (!animate || mode !== 'solo') setScoreShown(runTotal());
@@ -1761,6 +1828,10 @@ function onGameEvents(events: GameEvent[]): void {
       case 'squishLand':
         audio.squishLand(e.rows);
         audio.boing(0.05);
+        haptic('garbageLand');
+        break;
+      case 'giftIn':
+        if (e.cells.length) audio.toonEarned();
         haptic('garbageLand');
         break;
       case 'garbageIn':
@@ -2247,7 +2318,12 @@ app.ticker.add((ticker) => {
       if (rushPending) cmds.push('rush');
       rushPending = false;
       injected = [];
-      onGameEvents(game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft, guide: touch.guide }));
+      const ev = game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft, guide: touch.guide });
+      onGameEvents(ev);
+      if (duet && game) {
+        if (ev.some((e) => e.type === 'settled' || e.type === 'spawn' || e.type === 'pop')) filmJar(game);
+        duetTick(game);
+      }
     }
     const danger = game.dangerous;
     audio.setRush(game.rushing);
@@ -2685,7 +2761,7 @@ function putOnSantaHats(g: Game): void {
 }
 
 // dev-only handle for debugging from the console: __jj().board, __jj().active …
-if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __journey: (o?: { focus?: number; card?: number }) => openJourney(o), __champ: (k: ChampKind) => openChampion(k), __stage: (i: number) => startStage(i), __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
+if (import.meta.env.DEV) Object.assign(window, { __jj: () => game, __journey: (o?: { focus?: number; card?: number }) => openJourney(o), __champ: (k: ChampKind) => openChampion(k), __stage: (i: number, jarNo?: number) => startStage(i, jarNo), __net: net, __audio: audio, __events: (ev: GameEvent[]) => onGameEvents(ev), __jar: jar, __touch: touch, __stageOver: (won: boolean) => game && journeyIdx !== null && stageOver(game, won), __beaten: { devAlert, check: lookForBeaten, show: maybeShowAway } });
 
 /**
  * Installed app on a phone: fill the whole screen. The manifest asks for fullscreen (start_url carries

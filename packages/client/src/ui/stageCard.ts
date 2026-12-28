@@ -1,4 +1,4 @@
-import type { JourneyStage } from '@jelly/core';
+import { jarName, type JourneyStage } from '@jelly/core';
 import { stageTheme, type StageInfo } from './stages';
 import { C } from '../tokens';
 import { icon } from './icons';
@@ -29,21 +29,29 @@ export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
  * Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist and (4.2+) what each star takes and your best so
  * far. It stays up until leaveStageCard: main.ts holds the round for a tap, so nobody starts without the goals.
  */
-export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }): void {
+export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }, duet?: { jar: number; banked: number; gifts: number }): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
-  const kicker = st.rainbow ? 'RAINBOW STAGE' : st.mirrorOf !== undefined ? 'MIRROR STAGE' : st.twist ? 'SPECIAL STAGE' : 'STAGE';
+  const jars = st.duet?.jars.length ?? 0;
+  const kicker = duet ? `${jars > 2 ? 'TRIO' : 'DUET'} · JAR ${jarName(duet.jar)}` : st.rainbow ? 'RAINBOW STAGE' : st.mirrorOf !== undefined ? 'MIRROR STAGE' : st.twist ? 'SPECIAL STAGE' : 'STAGE';
   // a Drop Budget's par is its limit: the card says so instead of offering a bonus
   const parText = st.twist?.kind === 'dropBudget' ? 'your whole budget' : 'finish in fewer for a bonus';
   const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
-  const line = bestLine(st.targets, best);
+  // a Duet's stars are for all its jars together, so the card says what's in the bank and what each jar is for
+  const line = !duet
+    ? bestLine(st.targets, best)
+    : [
+        duet.jar > 0 ? `${duet.banked.toLocaleString('en-US')} so far, ${duet.gifts} ${duet.gifts === 1 ? 'gift' : 'gifts'} coming` : `Stars are for ${jars > 2 ? 'all three jars' : 'both jars'} together`,
+        duet.jar < jars - 1 ? `Chains send gifts to Jar ${jarName(duet.jar + 1)}${duet.jar + 2 < jars ? ` and ${jarName(duet.jar + 2)}` : ''}!` : '',
+        bestLine(st.targets, best),
+      ].filter(Boolean).join('<br>');
   const goals = `
     <div class="goals">${starGoals(st.targets, best?.stars ?? 0)
       .map((g) => `<div class="${g.got ? 'got' : ''}" aria-label="${g.stars} star${g.stars > 1 ? 's' : ''}: ${g.text}${g.got ? ', earned' : ''}"><span aria-hidden="true">${'★'.repeat(g.stars)}</span><b>${g.text}</b></div>`)
       .join('')}</div>
     ${line ? `<div class="gbest">${line}</div>` : ''}
     ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>: ${parText}</div>` : ''}`;
-  showCard(kicker, st.label, stageTheme(st).name, meta, null, twist, par, goals);
+  showCard(kicker, st.label, st.duet ? st.duet.name : stageTheme(st).name, meta, null, twist, par, goals);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */
@@ -67,7 +75,7 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     ${goals || (par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">Clear the jar in fewer for a bonus</span></div>` : '')}
     ${par > 0 ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}
     ${holdSec === null ? '<button class="go" type="button">Start</button>' : ''}`;
-  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : '';
+  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : /^(DUET|TRIO) /.test(kicker) ? 'duet' : '';
   void card.offsetWidth; // restart the entrance animation
   if (holdSec === null) return;
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
@@ -105,6 +113,7 @@ const TWIST_ICON: Record<string, string> = {
   dropBudget: icon('budget'),
   chameleon: icon('chameleon'),
   relay: icon('relay'),
+  trio: icon('gift') + icon('gift'),
 };
 const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];
 
@@ -124,7 +133,8 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   special = document.createElement('div');
   special.id = 'specialcard';
-  if (st.rainbow) special.className = 'rainbow';
+  if (st.duet) special.className = 'duet';
+  else if (st.rainbow) special.className = 'rainbow';
   else if (st.mirrorOf !== undefined) special.className = 'mirror';
   special.setAttribute('role', 'status');
   special.setAttribute('aria-live', 'polite');
@@ -137,7 +147,7 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
     <div class="sp-fx" aria-hidden="true">${bits}</div>
     <div class="sp-card">
       <div class="sp-burst" aria-hidden="true"></div>
-      <div class="sp-rib">${st.rainbow ? 'RAINBOW STAGE!' : st.mirrorOf !== undefined ? 'MIRROR SPECIAL!' : 'SPECIAL STAGE!'}</div>
+      <div class="sp-rib">${st.duet ? 'THE FINALE!' : st.rainbow ? 'RAINBOW STAGE!' : st.mirrorOf !== undefined ? 'MIRROR SPECIAL!' : 'SPECIAL STAGE!'}</div>
       <div class="sp-id">${e(st.label)}</div>
       <div class="sp-ic" aria-hidden="true">${TWIST_ICON[st.twist.kind] ?? icon('star')}</div>
       <div class="sp-name">${e(st.twist.name)}</div>

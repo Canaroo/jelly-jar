@@ -153,16 +153,44 @@ export function mirrorTheme(world: number): Theme {
   };
 }
 
-/** Theme numbers for the backdrop: 0–9 the ten worlds, 10 Rainbow Ribbon, 11–20 Mirror Manor's worlds. */
+/**
+ * Duet Hall (4.3+): the little theatre behind the last mirror, where your reflection steps out to play with you. Plum
+ * velvet, footlight gold, and two spotlights crossing: a red one for you, a blue one for your reflection.
+ */
+export const DUET_NAME = 'Duet Hall';
+export const DUET_COLORS = ['#ff5a7c', '#ffb3c8', '#ffe27a', '#ffffff', '#9fd3ff', '#3aa4ff'];
+/** The gold of its frames and signs, corner to corner. */
+export const DUET_GOLD = ['#fff6d0', '#ffd34d', '#e59b00', '#ffe27a', '#fff0b8'];
+export const DUET_INK = '#ffe9b8';
+if (typeof document !== 'undefined') {
+  const vars: Record<string, string> = { du1: '#ff5a7c', du2: '#3aa4ff', du3: '#ffe27a', du4: '#fff6d0', du5: '#5c1f4a', du6: '#1d0d2b' };
+  for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(`--${k}`, v);
+}
+export const DUET_THEME: Theme = {
+  name: DUET_NAME,
+  top: '#7a2a5c',
+  bottom: '#1d0d2b',
+  accent: '#ffc2d4',
+  motif: svg(
+    `<g fill='none' stroke='#ffe27a' stroke-opacity='0.24' stroke-width='3' stroke-linecap='round'><path d='M26 44 v-22 l16 -4 v22'/><path d='M84 96 v-20'/></g>` +
+      `<g ${a('#ffe27a', 0.26)}><ellipse cx='22' cy='45' rx='5' ry='4'/><ellipse cx='38' cy='41' rx='5' ry='4'/><ellipse cx='80' cy='97' rx='5' ry='4'/></g>` +
+      `<g ${a('#ff5a7c', 0.24)}><path d='M92 34 c-6 -9 -16 -1 0 10 c16 -11 6 -19 0 -10z'/></g><g ${a('#9fd3ff', 0.24)}><path d='M34 88 c-5 -8 -14 -1 0 9 c14 -10 5 -17 0 -9z'/></g>`,
+  ),
+  key: 5,
+  sky: `radial-gradient(ellipse 60% 75% at 18% 40%, #ff5a7c55 0%, transparent 70%), radial-gradient(ellipse 60% 75% at 82% 40%, #3aa4ff4d 0%, transparent 70%), radial-gradient(ellipse at 50% 30%, #7a2a5c 0%, #1d0d2b 85%)`,
+};
+
+/** Theme numbers for the backdrop: 0–9 the ten worlds, 10 Rainbow Ribbon, 11–20 Mirror Manor's worlds, 21 Duet Hall. */
 export const MIRROR_THEME_BASE = THEMES.length + 1;
+export const DUET_THEME_INDEX = MIRROR_THEME_BASE + THEMES.length;
 
 /** A Journey world's theme: 0–9 the ten, 10 Rainbow Ribbon, 11–20 Mirror Manor's ten. */
-export const worldTheme = (world: number): Theme => (world >= MIRROR_THEME_BASE ? mirrorTheme(world - MIRROR_THEME_BASE) : world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
+export const worldTheme = (world: number): Theme => (world === DUET_THEME_INDEX ? DUET_THEME : world >= MIRROR_THEME_BASE ? mirrorTheme(world - MIRROR_THEME_BASE) : world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
 
 /** A stage's theme number (for worldTheme and the backdrop): Mirror Manor's stages wear their mirror world's. */
-export const stageThemeIndex = (st: { world: number; mirrorOf?: number }): number => (st.mirrorOf !== undefined ? MIRROR_THEME_BASE + st.world : st.world);
+export const stageThemeIndex = (st: { world: number; mirrorOf?: number; duet?: unknown }): number => (st.duet ? DUET_THEME_INDEX : st.mirrorOf !== undefined ? MIRROR_THEME_BASE + st.world : st.world);
 /** A stage's theme. */
-export const stageTheme = (st: { world: number; mirrorOf?: number }): Theme => worldTheme(stageThemeIndex(st));
+export const stageTheme = (st: { world: number; mirrorOf?: number; duet?: unknown }): Theme => worldTheme(stageThemeIndex(st));
 
 export interface StageInfo {
   /** 1-based, what the player sees. */

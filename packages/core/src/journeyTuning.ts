@@ -127,3 +127,18 @@ export const MIRROR_TUNING: readonly { seed: number; par: number; two: number; t
   { seed: 7152176, par: 235, two: 11000, three: 22000 }, // M10-4 (key M10-5): bot 28710 + bonus 3240 in 181 Drops
   { seed: 7152273, par: 129, two: 5200, three: 10000 }, // M10-5 (key M10-3): bot 13014 + bonus 1800 in 99 Drops
 ];
+
+/** Duet Hall's stages, D-1 to D-11 (4.3+), written by sim/duet.sim.ts: each jar's seed and par, and the targets for all of them together. */
+export const DUET_TUNING: readonly { jars: readonly { seed: number; par: number }[]; two: number; three: number }[] = [
+  { jars: [{ seed: 13691633, par: 117 }, { seed: 13691664, par: 103 }], two: 2700, three: 5100 }, // D-1: bot 7418
+  { jars: [{ seed: 13692739, par: 94 }, { seed: 13691761, par: 83 }], two: 7400, three: 14000 }, // D-2: bot 21420
+  { jars: [{ seed: 13694854, par: 68 }, { seed: 13692867, par: 81 }], two: 9000, three: 17000 }, // D-3: bot 24476
+  { jars: [{ seed: 13693942, par: 55 }, { seed: 13692964, par: 59 }], two: 4500, three: 8600 }, // D-4: bot 12410
+  { jars: [{ seed: 13696057, par: 60 }, { seed: 13691043, par: 42 }], two: 7900, three: 15000 }, // D-5: bot 22300
+  { jars: [{ seed: 13704226, par: 135 }, { seed: 13692149, par: 74 }], two: 10000, three: 19000 }, // D-6: bot 27909
+  { jars: [{ seed: 13695242, par: 107 }, { seed: 13691237, par: 101 }], two: 5200, three: 10000 }, // D-7: bot 14757
+  { jars: [{ seed: 13692312, par: 98 }, { seed: 13715550, par: 122 }], two: 10000, three: 20000 }, // D-8: bot 29967
+  { jars: [{ seed: 13693418, par: 100 }, { seed: 13694458, par: 100 }], two: 10000, three: 20000 }, // D-9: bot 28617
+  { jars: [{ seed: 13698560, par: 94 }, { seed: 13692537, par: 87 }], two: 10000, three: 19000 }, // D-10: bot 27600
+  { jars: [{ seed: 13692603, par: 57 }, { seed: 13692634, par: 83 }, { seed: 13693674, par: 46 }], two: 21000, three: 40000 }, // D-11: bot 57960
+];

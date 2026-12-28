@@ -55,6 +55,7 @@ import {
   RUSH_PER_LINE,
   RUSH_RUN,
   RUSH_SCORE_MULT,
+  GIFT_MAX_Y,
 } from './constants';
 import { buildAttack, placeGarbage } from './garbage';
 import { generateLevel } from './levelgen';
@@ -85,7 +86,7 @@ import {
   unlinkAll,
   squishLandings,
 } from './toon';
-import type { ActiveDrop, Attack, Cell, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind } from './types';
+import type { ActiveDrop, Attack, Cell, Cmd, Color, FrameInput, Pos, SpeedSetting, ToonKind, Gift } from './types';
 
 export type Phase = 'falling' | 'clearing' | 'settling' | 'won' | 'lost';
 
@@ -143,6 +144,8 @@ export type GameEvent =
   | { type: 'chameleon'; cells: Pos[] }
   /** Rainbow Ribbon's Relay: a jar was cleared and jar `jar` (1-based) of `of` dropped in. */
   | { type: 'relayJar'; jar: number; of: number }
+  /** Duet: gifts from an earlier jar just dropped in (`cells`), or found no room in their column (`missed`). */
+  | { type: 'giftIn'; cells: Pos[]; missed: Gift[] }
   | { type: 'won' }
   /** `outOfDrops`: a Drop Budget stage ran out of Drops (the jar didn't overflow). */
   | { type: 'lost'; outOfDrops?: boolean };
@@ -206,6 +209,8 @@ export interface GameOptions {
   relay?: (Cell | null)[][];
   /** Relay: each new jar starts with a full Sugar Rush meter. */
   relayRush?: boolean;
+  /** Duet (4.3+): gifts on their way from the jars played before this one. Each lands just before its Drop comes in. */
+  gifts?: readonly Gift[];
 }
 
 /** Bumped when the saved shape changes; an older save is dropped instead of loaded wrongly. */
@@ -329,6 +334,10 @@ export class Game {
   relayOf = 1;
   relayJar = 1;
   relayRush = false;
+  /** Duet: gifts still to come, soonest first; how many landed; and the ones this jar's own chains made, in order. */
+  gifts: Gift[] = [];
+  giftsGot = 0;
+  giftsMade: Gift[] = [];
 
   private queue: DropQueue;
   private garbageRng: Rng;
@@ -413,6 +422,8 @@ export class Game {
     this.relayJars = (opts.relay ?? []).map((cells) => cells.map((c) => (c ? { ...c } : null)));
     this.relayOf = 1 + this.relayJars.length;
     this.relayRush = this.rushEnabled && !!opts.relayRush;
+    // the first Drop is already in when a stage starts, so the soonest a gift can land is before the second
+    this.gifts = (opts.gifts ?? []).map((g) => ({ ...g, drop: Math.max(2, g.drop) })).sort((a, b) => a.drop - b.drop);
   }
 
   /** Drop Budget: Drops still allowed (null when there's no limit). */
@@ -429,6 +440,41 @@ export class Game {
   toonKindAt(n: number): ToonKind | undefined {
     const k = this.toonKinds;
     return k.length && n >= 0 ? k[n % k.length] : undefined;
+  }
+
+  /**
+   * Duet (4.3+): every chain of 2 or more makes one gift, in the color of its last pop, at the middle of that pop. A
+   * chain that keeps going updates its gift, so the longer chain decides what is sent.
+   */
+  private noteGift(color: Color, x: number): void {
+    if (this.chain < 2) return;
+    const g = { drop: Math.max(1, this.drops), color, x };
+    if (this.chain === 2) this.giftsMade.push(g);
+    else this.giftsMade[this.giftsMade.length - 1] = g;
+  }
+
+  /** Duet: drop in the gifts due before the next Drop. Returns false if none are due. */
+  private landGifts(): boolean {
+    if (!this.gifts.length || this.gifts[0].drop > this.drops + 1) return false;
+    const cells: Pos[] = [];
+    const missed: Gift[] = [];
+    while (this.gifts.length && this.gifts[0].drop <= this.drops + 1) {
+      const g = this.gifts.shift()!;
+      const y = this.board.get(g.x, H - 2) ? H - 1 : H - 2;
+      if (this.board.get(g.x, GIFT_MAX_Y) || this.board.get(g.x, y)) missed.push(g);
+      else {
+        this.board.set(g.x, y, { kind: 'half', color: g.color, link: null, gift: true });
+        cells.push({ x: g.x, y });
+      }
+    }
+    this.giftsGot += cells.length;
+    this.chain = 0; // whatever a gift sets off is a chain of its own
+    this.toonSkipChain = false;
+    this.phase = 'settling';
+    this.timer = FALL_FRAMES;
+    this.version++;
+    this.emit({ type: 'giftIn', cells, missed });
+    return true;
   }
 
   /** Freeze the game as JSON-safe data (see GameSnapshot). Best taken between steps. */
@@ -848,6 +894,8 @@ export class Game {
         }
       }
       this.cycleLines.push(...m.lines.map((l) => l.color));
+      const last = m.lines[m.lines.length - 1];
+      this.noteGift(last.color, last.cells[Math.floor(last.cells.length / 2)].x);
       if (this.rushing) this.rushPops += m.cells.length;
       const scoreWas = this.score;
       let jellies = 0;
@@ -895,6 +943,7 @@ export class Game {
     }
     this.chain++;
     this.cycleLines.push(trig.color);
+    this.noteGift(trig.color, t.x);
     if (this.rushing) this.rushPops += cells.length;
     const scoreWas = this.score;
     let jellies = 0;
@@ -1074,6 +1123,7 @@ export class Game {
       this.emit({ type: 'garbageIn', cells });
       return;
     }
+    if (this.landGifts()) return;
     // Chameleon Jellies shift once the board is still, before the next Drop (a match it makes pops as a chain step)
     if (this.chameleonEvery && this.drops > 0 && this.drops % this.chameleonEvery === 0 && this.chameleonAt !== this.drops) {
       this.chameleonShift();

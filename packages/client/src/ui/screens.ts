@@ -1099,6 +1099,8 @@ export interface StageResult {
   points?: PointsInfo | null;
   /** This clear finished the Journey (or made it perfect): its party is due (3.24+). */
   champ?: ChampKind | null;
+  /** Duet Hall (4.3+): which jar this was (0-based) of how many, and the jars before it. */
+  duet?: { jar: number; of: number; before: number[] } | null;
 }
 
 /**
@@ -1122,15 +1124,19 @@ export function starGoalsHtml(score: number, targets: readonly [number, number],
  * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
  * on a clear the next stage is, with Retry beside it for more stars.
  */
-export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void; onChamp?: () => void }): void {
+export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void; onChamp?: () => void; onRedo?: (jar: number) => void }): void {
   const needName = r.posted && !loadName();
-  const rows = r.won ? tallyRows(r.score, r.bonus) : [];
+  const du = r.duet;
+  const J = 'ABC';
+  // a Duet's score is all its jars: the ones before get a line each, then this one's own
+  const before = du?.before.reduce((a, v) => a + v, 0) ?? 0;
+  const rows = r.won ? [...(du?.before.map((v, i) => ({ label: `Jar ${J[i]}`, value: v, cls: 'djar' })) ?? []), ...tallyRows(r.score - before, r.bonus)] : [];
   // the stars stamp in once the score has counted up
   const tallyLen = reduceMotion() ? 0 : rows.length ? 0.25 + rows.length * 0.62 : 0.7;
   const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
   const starsHtml = [0, 1, 2].map((i) => `<span class="rstar${i < r.stars ? ' on' : ''}${i < r.stars && i >= r.oldStars ? ' new' : ''}" style="--d:${starAt(i)}s">${STAR}</span>`).join('');
   show(`
-    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${stageLabelOf(r.id)} cleared!` : r.quit ? `Stage ${stageLabelOf(r.id)}` : r.outOfDrops ? 'Out of Drops!' : 'Overflow!'}</h1>
+    <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${stageLabelOf(r.id)} cleared!` : r.quit ? `Stage ${stageLabelOf(r.id)}` : r.outOfDrops ? 'Out of Drops!' : du ? `Jar ${J[du.jar]} overflowed!` : 'Overflow!'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
@@ -1138,9 +1144,16 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : r.outOfDrops ? `The Drop Budget ran out. ${lossLine(r.popped)}` : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it', mirror: 'Mirror Master! Claim your badge', monarch: 'Every Mirror star! Claim it' }[r.champ]}</button>` : ''}
-    ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}Retry</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
+    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it', mirror: 'Mirror Master! Claim your badge', monarch: 'Every Mirror star! Claim it', duo: 'Dynamic Duo! Claim your badge', harmony: 'Every Duet star! Claim it' }[r.champ]}</button>` : ''}
+    ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}${du ? `Redo ${J[du.jar]}` : 'Retry'}</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${du ? `Jar ${J[du.jar]}` : stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
+    ${du && du.jar > 0 ? `<div class="row2">${Array.from({ length: du.jar }, (_, i) => `<button class="btn dredo-b" data-jar="${i}">${icon('gift')}Redo Jar ${J[i]}</button>`).join('')}</div><p class="note">Better gifts, or a better ${J[du.jar]}? Your best total is safe either way.</p>` : ''}
   `);
+  panel.querySelectorAll<HTMLElement>('.dredo-b').forEach((b) =>
+    b.addEventListener('click', () => {
+      hideOverlay();
+      h.onRedo?.(Number(b.dataset.jar));
+    }),
+  );
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
   nameInput?.addEventListener('input', () => {
     saveName(nameInput.value);
@@ -1240,7 +1253,7 @@ export function showStagePause(settings: Settings, id: string, onResume: () => v
   const st = ALL_STAGES.find((x) => x.id === id);
   show(`
     <h1 class="tab">Paused</h1>
-    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.rainbow ? `<small>Rainbow stage</small>` : st?.mirrorOf !== undefined ? `<small>Mirror ${st.world + 1}</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
+    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.duet ? `<small>${st.duet.jars.length > 2 ? 'Trio' : 'Duet'}</small>` : st?.rainbow ? `<small>Rainbow stage</small>` : st?.mirrorOf !== undefined ? `<small>Mirror ${st.world + 1}</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">${icon('play')}Resume</button>
     <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>

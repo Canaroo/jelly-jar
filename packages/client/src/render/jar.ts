@@ -6,6 +6,7 @@ import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon
 import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
+import { EchoView } from './echo';
 import { hitstopFor, popPose } from './pop';
 import { renderRes } from './resolution';
 import { INK, OUTLINE, OUTLINE_W, PALETTE, drawHalf, drawJelly, easeOutBack, mix, pillShape, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
@@ -72,6 +73,10 @@ const TOP_STATS_W = 2.2;
 /** Versus: the stats box becomes the opponents' mini-jars, so it gets wider (by opponent count). */
 const TOP_OPP_W = [0, 3.2, 3.5, 4.3];
 const TOP_GAP = 0.15;
+/** Duet Hall: each tiny replay jar in the strip. */
+const TOP_ECHO_W = 1.1;
+/** Duet Hall: a gift hangs over its column from this many Drops before it lands. */
+const GIFT_SEEN = 5;
 /** Portrait: cells may stretch sideways (up to this) so the jar reaches the screen edges. */
 const MAX_STRETCH = 1.35;
 /** The falling Drop (3.9+): drawn this much larger than the stack, with a shadow this far below it (in cells) and this dark, and a light edge. */
@@ -437,7 +442,10 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.worldTab.addChild(this.worldTabG, this.worldTabText);
     this.worldTabText.anchor.set(0.5, 0.5);
-    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.bubble);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.echo, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.giftPill, this.bubble);
+    this.echo.visible = this.giftPill.visible = false;
+    this.giftPillText.anchor.set(0, 0.5);
+    this.giftPill.addChild(this.giftPillBg, this.giftPillText);
     this.twistPillText.anchor.set(0, 0.5);
     this.twistPill.addChild(this.twistPillBg, this.twistPillText);
     this.twistPill.visible = false;
@@ -464,6 +472,17 @@ export class JarView extends Container {
   private worldTab = new Container();
   private worldTabG = new Graphics();
   private worldTabText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 13, fill: OUTLINE } });
+
+  /** Duet Hall (4.3+): the jars played before this one, replaying tiny beside the Jelly counts. */
+  readonly echo = new EchoView();
+  private echoN = 0;
+  setEcho(jars: number): void {
+    if (jars === this.echoN) return;
+    this.echoN = jars;
+    this.echo.visible = jars > 0;
+    if (!jars) this.echo.boards = [];
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
 
   /** Versus mode: show the opponent view (in the strip's stats box in portrait, under the trio otherwise). */
   setVersus(opponents: number): void {
@@ -534,7 +553,9 @@ export class JarView extends Container {
       const y0 = -(BAR_H + BAR_GAP) * c;
       const tx = (TOP_NEXT_W + TOP_GAP) * c;
       const sw = this.versus ? TOP_OPP_W[this.versus] : TOP_STATS_W;
-      const tw = viewW - tx - (TOP_GAP + sw) * c;
+      const ew = this.echoN && !this.versus ? (this.echoN * TOP_ECHO_W + TOP_GAP) * c : 0;
+      const tw = viewW - tx - (TOP_GAP + sw) * c - ew;
+      if (ew) this.echo.layout(tx + tw + TOP_GAP * c, y0, ew - TOP_GAP * c, BAR_H * c);
       const room = this.parRoom && !this.versus;
       const parH = room ? Math.round(Math.max(22, BAR_H * c * 0.3)) : 0;
       this.trio.layout(tx, y0, tw, c, BAR_H * c, parH);
@@ -545,6 +566,10 @@ export class JarView extends Container {
       this.trio.layout(jarW + c * 0.5, c * 2.75, c * 2.1, c);
       this.statsRect = null;
       this.parRect = this.parRoom && !this.versus ? { x: jarW + c * 0.5, y: c * 2.75 + this.trio.panelH + c * 0.2, w: c * 2.1, h: Math.max(40, c * 1.1) } : null;
+      if (this.echoN) {
+        const ey = this.parRect ? this.parRect.y + this.parRect.h + c * 0.25 : c * 2.75 + this.trio.panelH + c * 0.4;
+        this.echo.layout(jarW + c * 0.5, ey, c * 2.1, Math.max(c * 2, Math.min(c * (this.echoN > 1 ? 2.4 : 4.2), jarH - ey)));
+      }
       const oy = c * 2.75 + this.trio.panelH + c * 0.4;
       this.opp.layout(jarW + c * 0.5, oy, c * 2.1, Math.min(c * (this.versus > 1 ? 8.5 : 6.2), jarH - oy), true);
     }
@@ -1107,6 +1132,12 @@ export class JarView extends Container {
           this.rippleFrom(e.cells, new Set(), 0.07);
           this.jiggle(0.045);
           break;
+        case 'giftIn':
+          this.rippleFrom(e.cells, new Set(), 0.07);
+          for (const p of e.cells) this.fx.burst(this.px(p.x) + c / 2, c * 0.6, [PALETTE[game.board.get(p.x, p.y)?.color ?? 0], 0xffe27a, 0xffffff][p.x % 3], c, 7, 0.9);
+          if (e.cells.length) this.fx.wordPopup(e.cells.length > 1 ? 'Gifts from you!' : 'A gift from you!', mid, VISIBLE_H * c * 0.24, c * 0.56, [0xffe27a, 0xffffff], 1.2, 'gift');
+          else this.fx.wordPopup('No room for your gift!', mid, VISIBLE_H * c * 0.24, c * 0.5, [0xffffff, 0xffb3c8], 1.2, 'gift');
+          break;
         case 'rushReady':
           this.fx.wordPopup('Sugar Rush ready!', mid, VISIBLE_H * c * 0.22, c * 0.66, [0xff7ad9, 0xffffff], 1.5, 'rush');
           break;
@@ -1595,6 +1626,86 @@ export class JarView extends Container {
     }
   }
 
+  private giftPill = new Container();
+  private giftPillBg = new Graphics();
+  private giftPillText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 14, fill: INK } });
+  private giftPillShown = '';
+
+  /**
+   * Duet Hall (4.3+): gifts on their way. From GIFT_SEEN Drops out, each hangs at the top of its column as a ribboned
+   * piece, the next one with a dotted line down to where it will land; and a pill on the lip says "Blue in 3 Drops".
+   */
+  private renderGifts(fx: Graphics, game: Game, t: number): void {
+    const over = game.phase === 'won' || game.phase === 'lost';
+    const next = over ? undefined : game.gifts[0];
+    // the Drop in play is number drops + 1; between Drops it's the one about to come
+    const now = game.drops + (game.active ? 1 : 0);
+    const left = next ? next.drop - now : 0;
+    this.giftPill.visible = !!next;
+    if (!next) {
+      this.giftPillShown = '';
+      return;
+    }
+    const c = this.cell;
+    for (let i = game.gifts.length - 1; i >= 0; i--) {
+      const gift = game.gifts[i];
+      const away = gift.drop - now;
+      if (away > GIFT_SEEN) continue;
+      const lead = gift.drop === next.drop;
+      const col = PALETTE[gift.color];
+      const cx = gift.x * c + c / 2;
+      // over the outer columns, below the Sugar Rush and Drop buttons in the corners (unless they're in the tray)
+      const top = !this.dock && (gift.x < 2 || gift.x >= W - 2) ? c * 2 : c * 0.5;
+      const cy = top + Math.sin(t * 3 + gift.x) * c * 0.05;
+      const near = 1 - Math.max(0, away - 1) / GIFT_SEEN;
+      if (lead) {
+        let y = VISIBLE_H - 1;
+        while (y >= 0 && !game.board.get(gift.x, y)) y--;
+        const end = this.py(y + 1) + c * 0.5;
+        for (let d = top + c * 0.65; d < end; d += c * 0.42) fx.circle(cx, d, Math.max(1.6, c * 0.05)).fill({ color: col, alpha: 0.25 + 0.4 * near });
+        if (y + 1 < VISIBLE_H - 1) fx.roundRect(gift.x * c + c * 0.12, this.py(y + 1) + c * 0.12, c * 0.76, c * 0.76, c * 0.24).stroke({ width: Math.max(1.5, c * 0.05), color: col, alpha: 0.35 + 0.45 * near });
+      }
+      const s = c * (lead ? 0.6 + 0.12 * near : 0.5);
+      const alpha = lead ? 0.95 : 0.55;
+      fx.roundRect(cx - s / 2, cy - s / 2, s, s, s * 0.3).fill({ color: col, alpha }).stroke({ width: Math.max(1.5, c * 0.05), color: INK, alpha });
+      this.ribbon(fx, cx, cy, s, alpha);
+    }
+
+    const fs = this.lipFont(Math.max(12, Math.round(c * 0.36)));
+    const name = ['Red', 'Blue', 'Yellow'][next.color];
+    const short = this.twistPill.visible; // Costume Change's flavor countdown is up there too
+    const text = left <= 1 ? (short ? 'next!' : `${name} next!`) : short ? `in ${left}` : `${name} in ${left} Drops`;
+    const key = `${text}|${fs}|${next.color}`;
+    if (key !== this.giftPillShown) {
+      this.giftPillShown = key;
+      this.giftPillText.style.fontSize = fs;
+      this.giftPillText.text = text;
+      const s = fs * 0.95;
+      const lead = fs * 0.45 + s + fs * 0.3;
+      const w = lead + this.giftPillText.width + fs * 0.55;
+      const h = fs * 1.5;
+      const g = this.giftPillBg.clear();
+      g.roundRect(0, -h / 2, w, h, h / 2).fill({ color: left <= 1 ? 0xfff0b8 : 0xffffff }).stroke({ width: Math.max(2, fs * 0.14), color: INK });
+      g.roundRect(fs * 0.45, -s / 2, s, s, s * 0.28).fill({ color: PALETTE[next.color] }).stroke({ width: 1.4, color: INK });
+      this.ribbon(g, fs * 0.45 + s / 2, 0, s, 1);
+      this.giftPillText.position.set(lead, 0);
+    }
+    const throb = left <= 1 ? 1 + Math.max(0, Math.sin(t * 8)) * 0.06 : 1;
+    this.giftPill.scale.set(throb);
+    const w = this.giftPill.width / throb;
+    const right = this.twistPill.visible ? this.twistPill.x - 6 : W * c * this.stretch - (this.lip ? 0 : c * 0.2);
+    this.giftPill.position.set(right - w, this.lip ? this.lip.y : c * 1.95);
+  }
+
+  /** A gift's gold ribbon and bow, on a piece of size `s` centred at (x, y). */
+  private ribbon(g: Graphics, x: number, y: number, s: number, alpha: number): void {
+    const gold = 0xffe27a;
+    const w = Math.max(1.5, s * 0.13);
+    g.rect(x - w / 2, y - s * 0.4, w, s * 0.8).fill({ color: gold, alpha });
+    g.rect(x - s * 0.4, y - w / 2, s * 0.8, w).fill({ color: gold, alpha });
+    for (const d of [-1, 1]) g.ellipse(x + d * s * 0.15, y - s * 0.12, s * 0.15, s * 0.1).fill({ color: gold, alpha }).stroke({ width: Math.max(0.8, s * 0.04), color: INK, alpha: alpha * 0.8 });
+  }
+
   /** A pill's type size: as asked, or smaller so the pill (1.5× its type) fits the lip's height. */
   private lipFont(fs: number): number {
     return this.lip ? Math.max(10, Math.min(fs, Math.floor(this.lip.h / 1.45))) : fs;
@@ -1645,7 +1756,7 @@ export class JarView extends Container {
     this.tickPill.scale.set(1 + tock * 0.06);
     if (this.lip) {
       // 3.33+: on the lip's right end (left of the twist pill when a Rainbow stage has one too)
-      const right = this.twistPill.visible ? this.twistPill.x - 6 : W * c * this.stretch;
+      const right = this.giftPill.visible ? this.giftPill.x - 6 : this.twistPill.visible ? this.twistPill.x - 6 : W * c * this.stretch;
       this.tickPill.position.set(right - this.tickPill.width / this.tickPill.scale.x, this.lip.y);
     } else this.tickPill.position.set(Math.max(c * 0.2, (SPAWN_X - 1.9) * c) * this.stretch, c * 0.6);
   }
@@ -2432,6 +2543,7 @@ export class JarView extends Container {
           placeUnit(g, px + dx, py + dy, c, sx, sy, rot, pair ? pair.ax : 0.5, pair ? pair.ay : ay);
           const rpc = repaint.get(key);
           drawHalf(g, rpc && showAge < rpc.at ? rpc.was : cell.color, cell.link, c, 1, isClearing ? flash : 0, !!cell.garbage, 'rest');
+          if (cell.gift && !isClearing) this.ribbon(g, c / 2, c / 2, c, 0.9);
           // C: a shine sweeps across as it sets
           const sh = this.shine.get(key);
           if (sh !== undefined && !isClearing) {
@@ -2858,10 +2970,12 @@ export class JarView extends Container {
       flameIcon(sf, bx + fsz * 0.4, by, fsz, 0.92 + 0.08 * Math.sin(t * 13) * Math.sin(t * 7.3), Math.min(1, (sk - 2) / 6));
     }
     this.renderIncoming(fx, game, t, dt, jarH);
+    this.renderGifts(fx, game, t);
 
     this.drawSide(game, t);
     this.trio.update(t, beatPulse, danger, lost);
     if (this.versus) this.opp.update(t);
+    if (this.echoN) this.echo.update();
   }
 
   /**

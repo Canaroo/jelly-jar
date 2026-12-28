@@ -30,6 +30,9 @@ export const INPUT_BUFFER_FRAMES = 8; // ~133 ms: inputs pressed during clears/s
 
 export const MIN_RUN = 4;
 
+/** Duet (4.3+): a gift only lands where the column has this row free, so one can never fill the jar's mouth. */
+export const GIFT_MAX_Y = 12;
+
 // Sugar Rush (solo): chains and pops fill a meter; spending it makes 3 in a row pop for a few seconds.
 export const RUSH_RUN = 3;
 export const RUSH_FRAMES = 30 * 60; // 30 s
