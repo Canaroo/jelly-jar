@@ -39,10 +39,10 @@ export function showKitchenGuide(pic: Picture, onDone: () => void, label: string
   show(`
     <h1 class="tab">How it works</h1>
     <ol class="kt-guide">
-      <li><span class="kt-eq" aria-hidden="true">${pills}<em>▶</em>${img(1, 0)}</span><p><b>Match 4</b> of a color and they squeeze into a Gumdrop, where your last piece landed.</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${pills}<em>▶</em>${img(1, 0)}</span><p><b>Match 4</b> of a color and they squeeze into a Gumdrop, where your last piece landed. It still counts as its color!</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(1, 0)}<em>+</em>${img(1, 1)}<em>▶</em>${img(2, 1)}</span><p><b>Two Gumdrops that touch</b> become a Bonbon. The one you made last picks the color.</p></li>
-      <li><span class="kt-eq" aria-hidden="true">${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Two Bonbons</b> become a Jawbreaker. Growing candy gobbles the Jellies in its way.</p></li>
-      <li><p><b>Fill the orders</b> at the top to win. You don’t have to pop every Jelly. Candy can’t be matched away, so plan where each one goes!</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Two Bonbons</b> become a Jawbreaker. Growing candy gobbles Jellies and shoves the rest aside.</p></li>
+      <li><p><b>Fill the orders</b> at the top to win. You don’t have to pop every Jelly. Round candy rolls into gaps, so plan where each one ends up!</p></li>
       <li><p><b>For more stars:</b> bigger candy and chains score far more, and a filled order pays double.</p></li>
     </ol>
     <button class="btn primary" id="kt-ok">${label}</button>

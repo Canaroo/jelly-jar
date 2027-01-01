@@ -7,7 +7,7 @@ import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
 import { EchoView } from './echo';
-import { OrdersView, drawCandy } from './candy';
+import { MergeLadder, OrdersView, drawCandy } from './candy';
 import { hitstopFor, popPose } from './pop';
 import { renderRes } from './resolution';
 import { INK, OUTLINE, OUTLINE_W, PALETTE, drawHalf, drawJelly, easeOutBack, mix, pillShape, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
@@ -122,6 +122,8 @@ function flameIcon(g: Graphics, x: number, y: number, size: number, flick: numbe
   shape(1, 0).fill({ color: 0xff6a2a });
   shape(0.5 + 0.1 * heat, 0.12).fill({ color: 0xffd34d });
 }
+/** The Candy Kitchen's merge guide under the jar, px. */
+const LADDER_H = 54;
 const EDGE = 18; // px kept clear at each screen edge (3.2+: room for the jar's die-cut edge)
 
 /**
@@ -373,7 +375,7 @@ export class JarView extends Container {
    * a bounce). `row`: its row in the game; `y`: the row it's drawn at; `from`: where this fall began; `land`/`k`:
    * when it landed and how big its plop is.
    */
-  private fallVis = new WeakMap<Cell, { row: number; y: number; from: number; land: number; k: number }>();
+  private fallVis = new WeakMap<Cell, { row: number; y: number; from: number; land: number; k: number; x?: number }>();
   /** Pieces that landed this frame: the plop sound plays once a frame for all of them. */
   private landed = { n: 0, rows: 0, color: 0 };
   /** Cascade pieces landed (once a frame): the colour of the one that fell furthest, how far, how many. */
@@ -443,7 +445,7 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.worldTab.addChild(this.worldTabG, this.worldTabText);
     this.worldTabText.anchor.set(0.5, 0.5);
-    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.orders, this.opp, this.echo, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.giftPill, this.bubble);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.orders, this.ladder, this.opp, this.echo, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.giftPill, this.bubble);
     this.echo.visible = this.giftPill.visible = false;
     this.giftPillText.anchor.set(0, 0.5);
     this.giftPill.addChild(this.giftPillBg, this.giftPillText);
@@ -476,6 +478,14 @@ export class JarView extends Container {
 
   /** The Candy Kitchen (trial): its orders, in place of the Jelly counts. */
   readonly orders = new OrdersView();
+  /** What merges into what, under the jar (beside it in landscape) the whole time. */
+  private ladder = new MergeLadder();
+  private ladderOn = false;
+  private setLadder(on: boolean): void {
+    if (on === this.ladderOn) return;
+    this.ladderOn = this.ladder.visible = on;
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
   /** Each candy's drawn place, gliding after the game's (by id), and when it was made. */
   private candyVis = new Map<number, { x: number; y: number; born: number; land: number }>();
 
@@ -489,6 +499,7 @@ export class JarView extends Container {
     const k = game.clearProgress;
     const cook = game.cooking;
     const all = candies(game.board);
+    const matched = new Set(cook ? [] : game.clearingCells.map((p) => p.y * W + p.x));
     for (const id of this.candyVis.keys()) if (!all.some((q) => q.id === id)) this.candyVis.delete(id);
     const middle = (q: { x: number; y: number; size: number }) => ({ x: (q.x + q.size / 2) * c, y: (VISIBLE_H - q.y - q.size / 2) * c });
     for (const q of all) {
@@ -507,9 +518,13 @@ export class JarView extends Container {
       const land = t - v.land;
       const pop = age < 0.45 ? 1 + 0.35 * Math.exp(-age * 9) * Math.cos(age * 26) : 1;
       const sq = land < 0.35 ? 0.16 * Math.exp(-land * 12) * Math.cos(land * 28) : 0;
-      const s = q.size * c * pop;
-      placeUnit(g, m.x - s / 2, m.y - s / 2, s, 1 + sq * 0.7, 1 - sq, 0, 0.5, 1);
-      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, worried: this.now - this.landAt < 0.3 });
+      // a Gumdrop caught up in a match swells with the pills beside it
+      const hit = matched.has(q.y * W + q.x);
+      const s = q.size * c * pop * (hit ? 1 + 0.18 * k : 1);
+      // rolling (or being shoved along) leans it into the move
+      const rot = hit ? Math.sin(t * 50 + q.id) * 0.07 * k : Math.max(-0.5, Math.min(0.5, (q.x - v.x) * 0.5));
+      placeUnit(g, m.x - s / 2, m.y - s / 2, s, 1 + sq * 0.7, 1 - sq, rot, 0.5, 1);
+      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: hit, worried: !hit && (Math.abs(q.x - v.x) > 0.05 || this.now - this.landAt < 0.3) });
       g.resetTransform();
     }
     if (cook?.merge) {
@@ -587,14 +602,21 @@ export class JarView extends Container {
     if (this.topBar) {
       // strip (BAR_H) + gap for the garbage droplets (BAR_GAP) above the jar
       // the dock (when it's on) takes its height plus about 22 px for the jar's die-cut edge above it
-      const dockH = this.dockRoom ? this.dockRoom + 22 : 0;
+      // (the Candy Kitchen's merge guide goes there too: between the dock's buttons, or in a slim strip of its own)
+      const under = this.dockRoom || (this.ladderOn ? LADDER_H : 0);
+      const dockH = under ? under + 22 : 0;
       c = this.cell = Math.floor(Math.min((h - 14 - dockH) / (VISIBLE_H + BAR_H + BAR_GAP + 0.2), (w - 2 * EDGE) / W));
       this.stretch = Math.min(MAX_STRETCH, Math.max(1, (w - 2 * EDGE) / (W * c)));
       const total = (VISIBLE_H + BAR_H + BAR_GAP) * c;
       this.dock = this.dockRoom;
       // under the die-cut edge and its hard shadow (see dieCut and the glass), plus a little air
       this.dockTop = this.dock ? VISIBLE_H * c + Math.ceil(this.dieCut().e + Math.max(4, c * 0.14)) + 2 : 0;
-      const below = this.dock ? this.dockTop - VISIBLE_H * c + this.dock : 0;
+      const underTop = VISIBLE_H * c + Math.ceil(this.dieCut().e + Math.max(4, c * 0.14)) + 2;
+      const below = under ? underTop - VISIBLE_H * c + under : 0;
+      if (this.ladderOn) {
+        const side = this.dockRoom ? this.dockRoom + 22 : 0;
+        this.ladder.layout(side, underTop + (this.dockRoom ? 6 : 3), W * c * this.stretch - side * 2, under - (this.dockRoom ? 12 : 3));
+      }
       this.position.set(Math.round((w - W * c * this.stretch) / 2), Math.round((h - total - below) / 2 + (BAR_H + BAR_GAP) * c));
     } else {
       this.dock = this.dockTop = 0;
@@ -638,6 +660,10 @@ export class JarView extends Container {
       if (this.echoN) {
         const ey = this.parRect ? this.parRect.y + this.parRect.h + c * 0.25 : c * 2.75 + this.trio.panelH + c * 0.4;
         this.echo.layout(jarW + c * 0.5, ey, c * 2.1, Math.max(c * 2, Math.min(c * (this.echoN > 1 ? 2.4 : 4.2), jarH - ey)));
+      }
+      if (this.ladderOn) {
+        const ly = (this.parRect ? this.parRect.y + this.parRect.h : c * 2.75 + this.trio.panelH) + c * 0.25;
+        this.ladder.layout(jarW + c * 0.5, ly, c * 2.1, jarH - ly);
       }
       const oy = c * 2.75 + this.trio.panelH + c * 0.4;
       this.opp.layout(jarW + c * 0.5, oy, c * 2.1, Math.min(c * (this.versus > 1 ? 8.5 : 6.2), jarH - oy), true);
@@ -781,6 +807,7 @@ export class JarView extends Container {
     this.trio.visible = !game.kitchen;
     this.orders.visible = game.kitchen;
     this.candyVis.clear();
+    this.setLadder(game.kitchen);
     if (game.kitchen) this.layoutOrders();
     this.introDelay.clear();
     this.plipped = 0;
@@ -1206,12 +1233,14 @@ export class JarView extends Container {
           this.jiggle(0.045);
           break;
         case 'candyMade':
+          this.ladder.hop(0, this.now);
           for (const q of e.candies) {
             this.fx.ring(this.px(q.x) + c / 2, this.py(q.y) + c / 2, PALETTE[q.color], c * 0.2, c * 1.1, c * 0.1, 0.35);
             this.fx.burst(this.px(q.x) + c / 2, this.py(q.y) + c / 2, 0xffffff, c, 6, 0.7);
           }
           break;
         case 'candyMerge': {
+          this.ladder.hop(e.a.size, this.now);
           const spot = e.into ?? { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2, size: 3, color: e.b.color };
           const cx = (spot.x + spot.size / 2) * c;
           const cy = (VISIBLE_H - spot.y - spot.size / 2) * c;
@@ -2234,6 +2263,12 @@ export class JarView extends Container {
             if (fv.y <= fv.row) fv.from = fv.row; // was resting: a new fall starts here
             fv.row = y;
           }
+          if (game.kitchen && cell.kind !== 'jelly') {
+            // shoved (or tipped) sideways: it slides over rather than jumping
+            const was = fv.x ?? x;
+            fv.x = was + Math.max(-dt * 16, Math.min(dt * 16, x - was));
+            dx += (fv.x - x) * c;
+          }
           if (fv.y > y) {
             const speed = (FPS / (game.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES)) * 1.2;
             fv.y = Math.max(y, fv.y - dt * Math.max(speed, (fv.y - y) * 16));
@@ -3103,7 +3138,12 @@ export class JarView extends Container {
     if (game.kitchen) this.renderCandy(fx, game, t, dt);
 
     this.drawSide(game, t);
-    if (game.kitchen) this.orders.update(game, t);
+    if (game.kitchen) {
+      this.orders.update(game, t);
+      const n = [0, 0, 0];
+      for (const q of candies(game.board)) n[q.size - 1]++;
+      this.ladder.update(n, t);
+    }
     else this.trio.update(t, beatPulse, danger, lost);
     if (this.versus) this.opp.update(t);
     if (this.echoN) this.echo.update();

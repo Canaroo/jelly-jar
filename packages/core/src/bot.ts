@@ -111,14 +111,14 @@ function evaluate(before: { score: number; jellies: number }, g: Game): number {
     let col = -1;
     for (let y = 0; y <= H; y++) {
       const c = y < H ? g.board.get(x, y) : null;
-      if (c && !c.toon && !c.candy && c.color === col) {
+      if (c && !c.toon && (c.size ?? 1) === 1 && c.color === col) {
         len++;
         if (c.kind === 'jelly') jel++;
       } else {
         v += runValue(len, jel, need);
-        len = c && !c.toon && !c.candy ? 1 : 0;
+        len = c && !c.toon && (c.size ?? 1) === 1 ? 1 : 0;
         jel = c?.kind === 'jelly' ? 1 : 0;
-        col = c && !c.toon && !c.candy ? c.color : -1;
+        col = c && !c.toon && (c.size ?? 1) === 1 ? c.color : -1;
       }
     }
   }
@@ -128,14 +128,14 @@ function evaluate(before: { score: number; jellies: number }, g: Game): number {
     let col = -1;
     for (let x = 0; x <= W; x++) {
       const c = x < W ? g.board.get(x, y) : null;
-      if (c && !c.toon && !c.candy && c.color === col) {
+      if (c && !c.toon && (c.size ?? 1) === 1 && c.color === col) {
         len++;
         if (c.kind === 'jelly') jel++;
       } else {
         v += runValue(len, jel, need) * 0.7;
-        len = c && !c.toon && !c.candy ? 1 : 0;
+        len = c && !c.toon && (c.size ?? 1) === 1 ? 1 : 0;
         jel = c?.kind === 'jelly' ? 1 : 0;
-        col = c && !c.toon && !c.candy ? c.color : -1;
+        col = c && !c.toon && (c.size ?? 1) === 1 ? c.color : -1;
       }
     }
   }

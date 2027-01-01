@@ -67,7 +67,7 @@ import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
   CANDY_POINTS, GRAND_FRAMES, GRAND_POINTS, MERGE_FRAMES, ORDER_MULT, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
-  candyCells, candyGravity, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
+  applyShove, candyCells, candyGravity, rollStep, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
   type Candy, type KitchenRules, type Merge, type Order,
 } from './kitchen';
 import {
@@ -956,6 +956,7 @@ export class Game {
       this.chain++;
       const size = merge.into?.size ?? 4;
       this.candyMade[size - 1]++;
+      applyShove(this.board, merge);
       const jellies = merge.gobbled.filter((p) => this.board.get(p.x, p.y)?.kind === 'jelly').length;
       this.gobbled += jellies;
       this.timer = this.clearTotal = merge.into ? MERGE_FRAMES : GRAND_FRAMES;
@@ -974,7 +975,6 @@ export class Game {
     this.cooking = null;
     if (ship) for (const p of candyCells(ship.candy)) this.board.set(p.x, p.y, null);
     if (merge) {
-      for (const p of [...candyCells(merge.a), ...candyCells(merge.b)]) this.board.set(p.x, p.y, null);
       this.jellies -= clearCells(this.board, merge.gobbled);
       if (merge.into) putCandy(this.board, merge.into);
     }
@@ -1059,6 +1059,11 @@ export class Game {
       return;
     }
     if (this.kitchen && this.cook()) return;
+    if (this.kitchen && rollStep(this.board)) {
+      this.timer = FALL_FRAMES;
+      this.version++;
+      return;
+    }
     if (this.fireToon()) return;
     this.endCycle();
   }

@@ -10,9 +10,9 @@ import type { Color } from './types';
  */
 const order = (size: CandySize, color: Color | null, need = 1) => ({ size, color, need });
 const PLANS: { name: string; text: string; jellies: number; rules: KitchenRules; speed: 'low' | 'med'; seed: number; par: number; two: number; three: number }[] = [
-  { name: 'First Batch', text: 'Match to make Gumdrops. Touch two together to make a Bonbon.', jellies: 12, rules: { orders: [order(2, null, 2)], tip: false }, speed: 'low', seed: 4200, par: 14, two: 1500, three: 2000 },
-  { name: 'Color Counter', text: 'The candy made last sets the color. And now you can tip the jar!', jellies: 18, rules: { orders: [order(2, 0), order(2, 1), order(2, 2)], tip: true }, speed: 'low', seed: 4491, par: 24, two: 2200, three: 2600 },
-  { name: 'The Big Order', text: 'Two Bonbons make a Jawbreaker. Leave it room to grow.', jellies: 22, rules: { orders: [order(3, 1), order(3, 0), order(2, 2)], tip: true }, speed: 'med', seed: 4491, par: 42, two: 16000, three: 20000 },
+  { name: 'First Batch', text: 'Match 4 to make a Gumdrop. Touch two together to make a Bonbon.', jellies: 12, rules: { orders: [order(2, null, 2)], tip: false }, speed: 'low', seed: 4200, par: 14, two: 1500, three: 1900 },
+  { name: 'Color Counter', text: 'The candy made last sets the color. And now you can tip the jar!', jellies: 18, rules: { orders: [order(2, 0), order(2, 1), order(2, 2)], tip: true }, speed: 'low', seed: 4491, par: 24, two: 2500, three: 4000 },
+  { name: 'The Big Order', text: 'Two Bonbons make a Jawbreaker. Growing candy shoves its neighbors, so use it!', jellies: 22, rules: { orders: [order(3, 1), order(3, 0), order(2, 2)], tip: true }, speed: 'med', seed: 4491, par: 42, two: 16000, three: 20000 },
 ];
 export const KITCHEN_FIRST = ALL_STAGES.length;
 export const KITCHEN: readonly JourneyStage[] = PLANS.map((p, k) => ({

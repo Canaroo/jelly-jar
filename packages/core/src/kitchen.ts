@@ -1,4 +1,4 @@
-import type { Board } from './board';
+import { Board } from './board';
 import { H, W } from './constants';
 import type { MatchLine } from './match';
 import type { Cell, Color, Pos } from './types';
@@ -9,9 +9,12 @@ import type { Cell, Color, Pos } from './types';
  *  - Two touching candies of the same size merge into the next: Bonbon (2×2), then Jawbreaker (3×3). Any colors will do,
  *    and the one made last sets the color. (Needing the same color too clogged the jar: a planning bot won 5 games of 12
  *    that way, no better than one that didn't plan. This way it won 22 of 24, and the other 6; see sim/kitchen.sim.ts.)
- *  - A growing candy gobbles the Jellies and pieces it grows over. It needs the room: walls and other candies stop it.
+ *  - A growing candy gobbles the Jellies it grows over, and shoves pieces and other candy aside. Stuck pieces are
+ *    gobbled; stuck candy stops it growing.
+ *  - Round candy rolls off an edge into a lower gap beside it.
  *  - Two touching Jawbreakers go off in a Grand Pop.
- *  - Candy is never part of a match. It leaves the jar by merging, or by filling one of the stage's orders.
+ *  - A Gumdrop still counts as its color in a match (the match leaves a fresh one). Bigger candy is never part of a
+ *    match: it leaves the jar by merging, or by filling one of the stage's orders.
  * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
  */
 export type CandySize = 1 | 2 | 3;
@@ -89,44 +92,140 @@ export interface Merge {
   b: Candy;
   /** What it becomes; null for a Grand Pop. */
   into: Candy | null;
-  /** Jellies and pieces swallowed. */
+  /** Jellies and stuck pieces swallowed. */
   gobbled: Pos[];
+  /** Loose cells shoved along their row to make room. */
+  moves: Move[];
+}
+
+export interface Move {
+  from: Pos;
+  x: number;
 }
 
 const overlap = (a: Candy, x: number, y: number, size: number) =>
   Math.max(0, Math.min(a.x + a.size, x + size) - Math.max(a.x, x)) * Math.max(0, Math.min(a.y + a.size, y + size) - Math.max(a.y, y));
 
-/** Where two candies would grow to: over as much of the two as it can, then where it gobbles the most Jellies, then the most pieces, then low. */
-function growSpot(board: Board, a: Candy, b: Candy): { x: number; y: number; gobbled: Pos[] } | null {
+/** The whole loose piece at a cell: a candy, a pill or a single half. */
+function pieceAt(board: Board, x: number, y: number): Pos[] {
+  const c = board.get(x, y)!;
+  if (c.candy) return candyCells(candies(board).find((q) => q.id === c.candy)!);
+  const mate = board.partnerOf(x, y);
+  return mate ? [{ x, y }, mate] : [{ x, y }];
+}
+
+/** Shove a piece one column over, and whatever loose things are in its way. Jellies and walls don't budge: then nothing moves. */
+function shove(board: Board, piece: Pos[], dir: -1 | 1): boolean {
+  const all = [...piece];
+  const key = (p: Pos) => p.y * W + p.x;
+  const mine = new Set(all.map(key));
+  for (let i = 0; i < all.length; i++) {
+    const to = { x: all[i].x + dir, y: all[i].y };
+    if (to.x < 0 || to.x >= W) return false;
+    const c = board.get(to.x, to.y);
+    if (!c || mine.has(key(to))) continue;
+    if (c.kind === 'jelly' || c.toon) return false;
+    for (const p of pieceAt(board, to.x, to.y)) {
+      mine.add(key(p));
+      all.push(p);
+    }
+  }
+  const held = all.map((p) => board.get(p.x, p.y));
+  for (const p of all) board.set(p.x, p.y, null);
+  all.forEach((p, i) => board.set(p.x + dir, p.y, held[i]));
+  return true;
+}
+
+/** Make room for a candy growing at (x, y): every loose piece there is shoved out sideways, the shorter way first. */
+function makeRoom(board: Board, x: number, y: number, size: number): Board {
+  let b = board;
+  for (const p of candyCells({ x, y, size })) {
+    const c = b.get(p.x, p.y);
+    if (!c || c.kind === 'jelly' || c.toon) continue;
+    const xs = pieceAt(b, p.x, p.y).map((q) => q.x);
+    const left = Math.max(...xs) - x + 1;
+    const right = x + size - Math.min(...xs);
+    for (const dir of left <= right ? ([-1, 1] as const) : ([1, -1] as const)) {
+      const trial = new Board([...b.cells]);
+      let at = p.x;
+      let ok = true;
+      for (let n = dir < 0 ? left : right; n > 0 && ok; n--, at += dir) ok = shove(trial, pieceAt(trial, at, p.y), dir);
+      if (!ok) continue;
+      b = trial;
+      break;
+    }
+  }
+  return b;
+}
+
+/**
+ * Where two candies would grow to: over as much of the two as it can, then where it gobbles the most Jellies, then low.
+ * Loose things there are shoved aside; what's stuck is gobbled, but a stuck candy means there's no room.
+ */
+function growSpot(board: Board, a: Candy, b: Candy): { x: number; y: number; gobbled: Pos[]; moves: Move[] } | null {
   const size = a.size + 1;
-  let best: { x: number; y: number; gobbled: Pos[] } | null = null;
+  const bare = new Board([...board.cells]);
+  for (const p of [...candyCells(a), ...candyCells(b)]) bare.set(p.x, p.y, null);
+  let best: { x: number; y: number; gobbled: Pos[]; after: Board } | null = null;
   let bestV = -1;
   for (let y = Math.max(0, Math.min(a.y, b.y) - 1); y <= Math.max(a.y, b.y) + 1; y++)
     for (let x = Math.max(0, Math.min(a.x, b.x) - 1); x <= Math.max(a.x, b.x) + 1; x++) {
       if (x + size > W || y + size > H - 2) continue;
       const over = [overlap(a, x, y, size), overlap(b, x, y, size)];
       if (!over[0] || !over[1]) continue;
-      const gobbled: Pos[] = [];
-      let jellies = 0;
-      let blocked = false;
-      for (const p of candyCells({ x, y, size })) {
-        const c = board.get(p.x, p.y);
-        if (!c || c.candy === a.id || c.candy === b.id) continue;
-        if (c.candy) {
-          blocked = true;
-          break;
-        }
-        if (c.kind === 'jelly') jellies++;
-        gobbled.push(p);
-      }
-      if (blocked) continue;
-      const v = (over[0] + over[1]) * 10000 + jellies * 500 + gobbled.length * 40 - y;
+      const after = makeRoom(bare, x, y, size);
+      const gobbled = candyCells({ x, y, size }).filter((p) => after.get(p.x, p.y));
+      if (gobbled.some((p) => after.get(p.x, p.y)!.candy)) continue;
+      const jellies = gobbled.filter((p) => after.get(p.x, p.y)!.kind === 'jelly').length;
+      const v = (over[0] + over[1]) * 10000 + jellies * 500 - (gobbled.length - jellies) * 40 - y;
       if (v > bestV) {
         bestV = v;
-        best = { x, y, gobbled };
+        best = { x, y, gobbled, after };
       }
     }
-  return best;
+  if (!best) return null;
+  const was = new Map<Cell, Pos>();
+  bare.cells.forEach((c, i) => c && was.set(c, { x: i % W, y: Math.floor(i / W) }));
+  const moves: Move[] = [];
+  best.after.cells.forEach((c, i) => {
+    const from = c && was.get(c)!;
+    if (from && from.x !== i % W) moves.push({ from, x: i % W });
+  });
+  return { x: best.x, y: best.y, gobbled: best.gobbled, moves };
+}
+
+/** A merge begins: its two candies leave the grid, and what it shoves aside moves over. */
+export function applyShove(board: Board, m: Merge): void {
+  for (const p of [...candyCells(m.a), ...candyCells(m.b)]) board.set(p.x, p.y, null);
+  const held = m.moves.map((q) => board.get(q.from.x, q.from.y));
+  for (const q of m.moves) board.set(q.from.x, q.from.y, null);
+  m.moves.forEach((q, i) => board.set(q.x, q.from.y, held[i]));
+}
+
+/**
+ * Round candy rolls off an edge: one that could go a column over and down a row does, to the side with the longer
+ * drop. With the same drop on both sides it stays balanced, so it's never a coin toss.
+ */
+export function rollStep(board: Board): boolean {
+  let moved = false;
+  for (const c of candies(board).sort((a, b) => a.y - b.y)) {
+    const open = (x: number, y: number) => y >= 0 && Array.from({ length: c.size }, (_, i) => board.isFree(x + i, y)).every(Boolean);
+    const drop = (dir: -1 | 1): number => {
+      const edge = dir < 0 ? c.x - 1 : c.x + c.size;
+      if (edge < 0 || edge >= W) return 0;
+      for (let i = 0; i < c.size; i++) if (!board.isFree(edge, c.y + i)) return 0;
+      let n = 0;
+      while (open(c.x + dir, c.y - 1 - n)) n++;
+      return n;
+    };
+    const left = drop(-1);
+    const right = drop(1);
+    if (left === right) continue;
+    for (const p of candyCells(c)) board.set(p.x, p.y, null);
+    putCandy(board, { ...c, x: c.x + (left > right ? -1 : 1), y: c.y - 1 });
+    moved = true;
+  }
+  return moved;
 }
 
 /** The next merge the jar has ready, lowest first, or null. `nextId` names the new candy. */
@@ -145,10 +244,10 @@ export function findMerge(board: Board, nextId: number): Merge | null {
             const c = board.get(x, y);
             if (c && !c.candy) gobbled.push({ x, y });
           }
-        return { a, b, into: null, gobbled };
+        return { a, b, into: null, gobbled, moves: [] };
       }
       const spot = growSpot(board, a, b);
-      if (spot) return { a, b, into: { id: nextId, x: spot.x, y: spot.y, size: (a.size + 1) as CandySize, color: a.id > b.id ? a.color : b.color }, gobbled: spot.gobbled };
+      if (spot) return { a, b, into: { id: nextId, x: spot.x, y: spot.y, size: (a.size + 1) as CandySize, color: a.id > b.id ? a.color : b.color }, gobbled: spot.gobbled, moves: spot.moves };
     }
   return null;
 }
