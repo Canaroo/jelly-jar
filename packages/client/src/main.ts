@@ -220,7 +220,7 @@ const placeOverlays = () => {
   }
   // in-game tips: portrait (3.33+), over the top strip, ending just above the jar, never over the play area; landscape,
   // inside the jar below the corner buttons, where the stack rarely reaches early on
-  if (document.body.classList.contains('topbar')) placeTip(ox + jar.x + 10, oy + jar.y - 4, jar.jarSize.w - 20, true);
+  if (document.body.classList.contains('topbar')) placeTip(ox + jar.x + 10, oy + jar.y - (game?.kitchen ? jar.cell * 0.95 : 4), jar.jarSize.w - 20, true);
   else placeTip(ox + jar.x + 10, oy + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');

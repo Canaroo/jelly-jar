@@ -43,7 +43,9 @@ export const ORDER_MULT = 2;
 export const TIP_PER_MERGE = 0.3;
 export const TIP_PER_MATCH = 0.1;
 /** Frames a merge, an order leaving and a Grand Pop are shown for. */
-export const MERGE_FRAMES = 20;
+export const MERGE_FRAMES = 24;
+/** After things move, a beat for them to land and settle before the next match or merge. */
+export const REST_FRAMES = 12;
 export const SHIP_FRAMES = 34;
 export const GRAND_FRAMES = 44;
 export const TIP_FRAMES = 5;

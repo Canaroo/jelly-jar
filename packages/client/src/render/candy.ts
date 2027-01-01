@@ -92,9 +92,9 @@ export function drawCandy(g: Graphics, size: CandySize, color: Color, x: number,
 }
 
 /**
- * What merges into what, always on screen (like the ring of fruit in watermelon games): 4 pills make a Gumdrop, two of a
- * candy make the next, two Jawbreakers pop. A step glows while the jar holds a pair of it, and hops when one is made.
- * Under the jar on a phone; down the side in landscape.
+ * What grows into what, always on screen (like the ring of fruit in watermelon games): 4 pills, Gumdrop, Bonbon,
+ * Jawbreaker, pop. A candy glows while the jar holds a pair of it, and hops when that pair merges. On a phone it's the
+ * label on the jar's lid, so it takes no room from the jar; in landscape it runs down the side.
  */
 export class MergeLadder extends Container {
   private g = new Graphics();
@@ -106,6 +106,7 @@ export class MergeLadder extends Container {
     this.addChild(this.g);
   }
 
+  /** On its side (landscape) it fills the box; lying down, it's as long as it needs to be, around the box's middle. */
   layout(x: number, y: number, w: number, h: number): void {
     this.box = { x, y, w, h };
   }
@@ -119,52 +120,46 @@ export class MergeLadder extends Container {
     const g = this.g.clear();
     const { x, y, w, h } = this.box;
     if (!w || !h) return;
-    candyCard(g, x, y, w, h);
     const row = w > h;
-    // the steps' widths in units of the strip's depth: 4 pills, three pairs growing in size, and the pop
-    const wide = row ? [1, 1.35, 1.72, 1.9, 0.95] : [1, 1, 1.1, 1.25, 1];
-    const gap = row ? 0.3 : 0.3;
-    const total = wide.reduce((a, b) => a + b, 0) + gap * 4;
-    const u = Math.min((row ? h : w * 0.62) * 0.86, ((row ? w : h) * 0.95) / total);
-    let at = (row ? x + w / 2 : y + h / 2) - (total * u) / 2;
+    const long = [0.78, 0.8, 1.02, 0.9, 0.86];
+    const gap = 0.4;
+    const total = long.reduce((a, b) => a + b, 0) + gap * 4;
+    const u = Math.min((row ? h : w) * 0.84, (row ? w : h * 0.95) / (total + 0.6));
     const mid = row ? y + h / 2 : x + w / 2;
-    wide.forEach((k, i) => {
-      const c = at + (k * u) / 2;
-      const cx = row ? c : mid;
+    const ink = Math.max(2, u * 0.08);
+    if (row) {
+      const lw = (total + 0.6) * u;
+      g.roundRect(x + w / 2 - lw / 2, y, lw, h, h * 0.32).fill({ color: 0xfff3dc }).stroke({ width: ink, color: OUTLINE });
+    } else g.roundRect(x, y, w, h, 12).fill({ color: 0xfff3dc }).stroke({ width: ink, color: OUTLINE });
+    let at = (row ? x + w / 2 : y + h / 2) - (total * u) / 2;
+    long.forEach((k, i) => {
+      const along = at + (k * u) / 2;
       const since = t - (this.hopAt[i] ?? -9);
       const hop = since < 0.6 ? Math.sin((since / 0.6) * Math.PI) : 0;
-      const cy = (row ? mid : c) - hop * u * 0.14;
-      if (i > 0 && i < 4 && counts[i - 1] >= 2) {
-        const gw = (row ? k * u : u * 1.5) + u * 0.14;
-        g.roundRect(cx - gw / 2, mid - (row ? u * 0.54 : mid - c + u * 0.54), gw, u * 1.08, u * 0.3).fill({ color: 0xffe27a, alpha: 0.2 + 0.12 * Math.sin(t * 5) });
-      }
+      const cx = row ? along : mid;
+      const cy = (row ? mid : along) - hop * u * 0.2;
       if (i === 0) {
-        const s = u * 0.44;
+        const s = u * 0.36;
         for (let n = 0; n < 4; n++) {
-          const px = cx + ((n % 2) - 0.5) * s * 1.08;
-          const py = cy + (n < 2 ? -0.5 : 0.5) * s * 1.08;
-          g.circle(px, py, s / 2).fill({ color: PALETTE[0] }).stroke({ width: Math.max(1, u * 0.04), color: OUTLINE });
-          pip(g, 0, px, py, s * 0.18, INK, 0.4);
+          const px = cx + ((n % 2) - 0.5) * s * 1.1;
+          const py = cy + (n < 2 ? -0.5 : 0.5) * s * 1.1;
+          g.circle(px, py, s / 2).fill({ color: PALETTE[0] }).stroke({ width: Math.max(1, u * 0.05), color: OUTLINE });
         }
       } else if (i < 4) {
-        const size = i as CandySize;
-        const s = u * [0.68, 0.84, 0.94][i - 1];
-        const d = s * [0.48, 0.48, 0.47][i - 1] * (1 - hop * 0.35);
-        // different colors on purpose: any two of a size will do
-        drawCandy(g, size, 0, cx - d, cy, s, { t, seed: i, happy: hop > 0 });
-        drawCandy(g, size, [1, 2, 1][i - 1] as Color, cx + d, cy, s, { t, seed: i + 5, happy: hop > 0 });
+        if (counts[i - 1] >= 2) g.circle(cx, cy, u * (0.52 + 0.04 * Math.sin(t * 6))).fill({ color: 0xffbe00, alpha: 0.75 });
+        drawCandy(g, i as CandySize, ([0, 1, 2] as const)[i - 1], cx, cy, u * [0.74, 1, 0.92][i - 1] * (1 + hop * 0.25), { t, seed: i, happy: hop > 0 });
       } else {
-        const r = u * 0.44 * (1 + hop * 0.3 + 0.05 * Math.sin(t * 3));
-        g.star(cx, cy, 9, r, r * 0.62, t * 0.4).fill({ color: 0xffd34d }).stroke({ width: Math.max(1.5, u * 0.05), color: OUTLINE, join: 'round' });
+        const r = u * 0.43 * (1 + hop * 0.3 + 0.05 * Math.sin(t * 3));
+        g.star(cx, cy, 9, r, r * 0.62, t * 0.4).fill({ color: 0xffbe00 }).stroke({ width: Math.max(1, u * 0.06), color: OUTLINE, join: 'round' });
         g.star(cx, cy, 9, r * 0.5, r * 0.3, -t * 0.4).fill({ color: 0xffffff });
       }
       at += (k + gap) * u;
       if (i < 4) {
         const a = at - (gap * u) / 2;
         const s = u * 0.13;
-        if (row) g.poly([a - s * 0.8, mid - s, a + s, mid, a - s * 0.8, mid + s]);
-        else g.poly([mid - s, a - s * 0.8, mid, a + s, mid + s, a - s * 0.8]);
-        g.fill({ color: 0xffffff, alpha: 0.75 });
+        if (row) g.poly([a - s * 0.7, mid - s, a + s, mid, a - s * 0.7, mid + s]);
+        else g.poly([mid - s, a - s * 0.7, mid, a + s, mid + s, a - s * 0.7]);
+        g.fill({ color: OUTLINE });
       }
     });
   }

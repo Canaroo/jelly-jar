@@ -66,7 +66,7 @@ import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer
 import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
-  CANDY_POINTS, GRAND_FRAMES, GRAND_POINTS, MERGE_FRAMES, ORDER_MULT, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
+  CANDY_POINTS, GRAND_FRAMES, GRAND_POINTS, MERGE_FRAMES, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
   applyShove, candyCells, candyGravity, rollStep, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
   type Candy, type KitchenRules, type Merge, type Order,
 } from './kitchen';
@@ -367,6 +367,8 @@ export class Game {
   private landed: Pos[] = [];
   private matchLines: MatchLine[] = [];
   private tipping: -1 | 0 | 1 = 0;
+  /** Something moved since the jar last came to rest. */
+  private unsettled = false;
   /** The Drop that was in play when the jar was tipped: it comes back to the top afterwards. */
   private heldDrop: ActiveDrop | null = null;
 
@@ -957,6 +959,7 @@ export class Game {
       const size = merge.into?.size ?? 4;
       this.candyMade[size - 1]++;
       applyShove(this.board, merge);
+      this.unsettled = true;
       const jellies = merge.gobbled.filter((p) => this.board.get(p.x, p.y)?.kind === 'jelly').length;
       this.gobbled += jellies;
       this.timer = this.clearTotal = merge.into ? MERGE_FRAMES : GRAND_FRAMES;
@@ -992,6 +995,7 @@ export class Game {
     this.toonHold = false;
     if (this.tipping) {
       if (tipStep(this.board, this.tipping)) {
+        this.unsettled = true;
         this.timer = TIP_FRAMES;
         this.version++;
         return;
@@ -1001,8 +1005,14 @@ export class Game {
     const fell = this.kitchen && candyGravity(this.board);
     if (stepGravity(this.board, this.squishFall) || fell) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
+      this.unsettled = this.kitchen;
       this.version++;
       this.emit({ type: 'fall' });
+      return;
+    }
+    if (this.unsettled) {
+      this.unsettled = false;
+      this.timer = REST_FRAMES;
       return;
     }
     this.toonDropping = false;
@@ -1060,6 +1070,7 @@ export class Game {
     }
     if (this.kitchen && this.cook()) return;
     if (this.kitchen && rollStep(this.board)) {
+      this.unsettled = true;
       this.timer = FALL_FRAMES;
       this.version++;
       return;
