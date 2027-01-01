@@ -8,3 +8,4 @@ dist-pub
 packages/core/sim/journey-results.jsonl
 packages/core/sim/mirror-*.json
 packages/core/sim/duet-*.json
+packages/client/dist-kitchen/

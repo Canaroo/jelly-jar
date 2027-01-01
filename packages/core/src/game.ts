@@ -64,6 +64,12 @@ import { stepGravity } from './gravity';
 import { hardDropTarget, lockDrop, quickTurn, tryRotate, tryShift } from './piece';
 import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer';
 import { Rng, mixSeed } from './rng';
+import type { MatchLine } from './match';
+import {
+  CANDY_POINTS, GRAND_FRAMES, GRAND_POINTS, MERGE_FRAMES, ORDER_MULT, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
+  candyCells, candyGravity, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
+  type Candy, type KitchenRules, type Merge, type Order,
+} from './kitchen';
 import {
   TICK_HOVER_DROPS,
   TICK_HOVER_FRAMES,
@@ -146,6 +152,13 @@ export type GameEvent =
   | { type: 'relayJar'; jar: number; of: number }
   /** Duet: gifts from an earlier jar just dropped in (`cells`), or found no room in their column (`missed`). */
   | { type: 'giftIn'; cells: Pos[]; missed: Gift[] }
+  /** Candy Kitchen: a match left these Gumdrops. */
+  | { type: 'candyMade'; candies: Candy[] }
+  /** Two candies are merging (`into`: null for a Grand Pop), gobbling `gobbled` (`jellies` of them Jellies). */
+  | { type: 'candyMerge'; a: Candy; b: Candy; into: Candy | null; gobbled: Pos[]; jellies: number; chain: number; points: number }
+  | { type: 'orderFilled'; candy: Candy; order: number; left: number; points: number }
+  | { type: 'tipReady' }
+  | { type: 'tip'; dir: -1 | 1 }
   | { type: 'won' }
   /** `outOfDrops`: a Drop Budget stage ran out of Drops (the jar didn't overflow). */
   | { type: 'lost'; outOfDrops?: boolean };
@@ -211,6 +224,8 @@ export interface GameOptions {
   relayRush?: boolean;
   /** Duet (4.3+): gifts on their way from the jars played before this one. Each lands just before its Drop comes in. */
   gifts?: readonly Gift[];
+  /** The Candy Kitchen (trial): matches become candy, and the stage is won by filling its orders (see kitchen.ts). */
+  kitchen?: KitchenRules;
 }
 
 /** Bumped when the saved shape changes; an older save is dropped instead of loaded wrongly. */
@@ -338,6 +353,22 @@ export class Game {
   gifts: Gift[] = [];
   giftsGot = 0;
   giftsMade: Gift[] = [];
+  /** The Candy Kitchen (trial): on, its orders, Tip the Jar's meter (0→1), and how many of each size (and Grand Pops) were made. */
+  kitchen = false;
+  orders: Order[] = [];
+  tipOn = false;
+  tipMeter = 0;
+  candyMade = [0, 0, 0, 0];
+  gobbled = 0;
+  tips = 0;
+  private candyId = 1;
+  /** The merge or order being shown; its effect on the board comes when its time is up. */
+  cooking: { merge: Merge | null; ship: { candy: Candy; order: number } | null } | null = null;
+  private landed: Pos[] = [];
+  private matchLines: MatchLine[] = [];
+  private tipping: -1 | 0 | 1 = 0;
+  /** The Drop that was in play when the jar was tipped: it comes back to the top afterwards. */
+  private heldDrop: ActiveDrop | null = null;
 
   private queue: DropQueue;
   private garbageRng: Rng;
@@ -404,7 +435,7 @@ export class Game {
     this.shakeEnabled = this.rushEnabled && !!opts.shake;
     this.shakeHeld = this.shakeEnabled && !!opts.shakeHeld && !opts.shakeUsed;
     this.shakeUsed = this.shakeEnabled && !!opts.shakeUsed;
-    this.finale = !!opts.finale;
+    this.finale = !!opts.finale && !opts.kitchen;
     this.mercyOn = !!opts.mercy;
     this.par = opts.par === true ? endlessPar(this.jellies) : typeof opts.par === 'number' ? Math.max(0, Math.round(opts.par)) : 0;
     this.rushMeter = this.rushEnabled ? Math.max(0, Math.min(1, opts.rushMeter ?? 0)) : 0;
@@ -422,6 +453,11 @@ export class Game {
     this.relayJars = (opts.relay ?? []).map((cells) => cells.map((c) => (c ? { ...c } : null)));
     this.relayOf = 1 + this.relayJars.length;
     this.relayRush = this.rushEnabled && !!opts.relayRush;
+    if (opts.kitchen) {
+      this.kitchen = true;
+      this.orders = opts.kitchen.orders.map((o) => ({ ...o, done: 0 }));
+      this.tipOn = opts.kitchen.tip;
+    }
     // the first Drop is already in when a stage starts, so the soonest a gift can land is before the second
     this.gifts = (opts.gifts ?? []).map((g) => ({ ...g, drop: Math.max(2, g.drop) })).sort((a, b) => a.drop - b.drop);
   }
@@ -630,7 +666,8 @@ export class Game {
     this.events = [];
     this.frame++;
     if (input.cmds.includes('rush')) {
-      this.startRush();
+      if (this.kitchen) this.tipJar();
+      else this.startRush();
       input = { ...input, cmds: input.cmds.filter((c) => c !== 'rush') };
     }
     if (this.rushClockRunning && --this.rushFrames === 0) {
@@ -835,6 +872,7 @@ export class Game {
 
   private lock(): void {
     const halves = lockDrop(this.board, this.active!);
+    this.landed = halves.map(({ x, y }) => ({ x, y }));
     this.active = null;
     this.piecesLocked++;
     this.drops++;
@@ -860,9 +898,108 @@ export class Game {
 
   // ---------------------------------------------------------------- resolve loop
 
+  /** Tip the Jar would go this way now: toward the side the Drop is on. */
+  get tipDir(): -1 | 1 {
+    return this.active && this.active.x + (this.active.rot % 2 ? 0.5 : 1) < W / 2 ? -1 : 1;
+  }
+
+  get tipReady(): boolean {
+    return this.tipOn && this.tipMeter >= 1;
+  }
+
+  /** Spend a full meter: everything loose slides to the side the Drop is on, then falls. The Drop goes back to the top. */
+  private tipJar(): void {
+    if (!this.tipReady || this.phase !== 'falling' || !this.active) return;
+    const dir = this.tipDir;
+    this.tipMeter = 0;
+    this.tips++;
+    this.heldDrop = { ...this.active, x: SPAWN_X, y: SPAWN_Y, rot: 0 };
+    this.active = null;
+    this.landed = [];
+    this.chain = 0;
+    this.cycleJellies = 0;
+    this.tipping = dir;
+    this.phase = 'settling';
+    this.timer = TIP_FRAMES * 2;
+    this.version++;
+    this.emit({ type: 'tip', dir });
+  }
+
+  private fillTip(amount: number): void {
+    if (!this.tipOn || this.tipMeter >= 1) return;
+    this.tipMeter = Math.min(1, this.tipMeter + amount);
+    if (this.tipMeter >= 1) this.emit({ type: 'tipReady' });
+  }
+
+  /** Candy points: more for each step of the chain it's part of. */
+  private candyPoints(base: number): number {
+    const pts = base * Math.max(1, this.chain) * SPEEDS[this.speed].scoreMult;
+    this.score += pts;
+    return pts;
+  }
+
+  /** The jar is still and nothing matches: fill an order, or merge two candies. Returns false if there's neither. */
+  private cook(): boolean {
+    const ship = findOrder(this.board, this.orders);
+    const merge = ship ? null : findMerge(this.board, this.candyId);
+    if (!ship && !merge) return false;
+    this.cooking = { merge, ship };
+    this.phase = 'clearing';
+    if (ship) {
+      const o = this.orders[ship.order];
+      o.done++;
+      this.timer = this.clearTotal = SHIP_FRAMES;
+      const points = this.candyPoints(CANDY_POINTS[ship.candy.size] * ORDER_MULT);
+      this.emit({ type: 'orderFilled', candy: ship.candy, order: ship.order, left: this.orders.reduce((n, q) => n + q.need - q.done, 0), points });
+    } else if (merge) {
+      this.candyId++;
+      this.chain++;
+      const size = merge.into?.size ?? 4;
+      this.candyMade[size - 1]++;
+      const jellies = merge.gobbled.filter((p) => this.board.get(p.x, p.y)?.kind === 'jelly').length;
+      this.gobbled += jellies;
+      this.timer = this.clearTotal = merge.into ? MERGE_FRAMES : GRAND_FRAMES;
+      const base = (merge.into ? CANDY_POINTS[merge.into.size] : GRAND_POINTS) + jellies * JELLY_POINTS * 4;
+      const points = this.candyPoints(base);
+      this.fillTip(TIP_PER_MERGE * (size - 1));
+      this.emit({ type: 'candyMerge', ...merge, jellies, chain: this.chain, points });
+    }
+    this.version++;
+    return true;
+  }
+
+  /** A merge's or order's time is up: change the board. */
+  private finishCook(): void {
+    const { merge, ship } = this.cooking!;
+    this.cooking = null;
+    if (ship) for (const p of candyCells(ship.candy)) this.board.set(p.x, p.y, null);
+    if (merge) {
+      for (const p of [...candyCells(merge.a), ...candyCells(merge.b)]) this.board.set(p.x, p.y, null);
+      this.jellies -= clearCells(this.board, merge.gobbled);
+      if (merge.into) putCandy(this.board, merge.into);
+    }
+    if (this.orders.every((o) => o.done >= o.need)) {
+      this.levelBonus();
+      this.phase = 'won';
+      this.emit({ type: 'won' });
+      return;
+    }
+    this.phase = 'settling';
+    this.timer = FALL_FRAMES;
+  }
+
   private stepSettle(): void {
     this.toonHold = false;
-    if (stepGravity(this.board, this.squishFall)) {
+    if (this.tipping) {
+      if (tipStep(this.board, this.tipping)) {
+        this.timer = TIP_FRAMES;
+        this.version++;
+        return;
+      }
+      this.tipping = 0;
+    }
+    const fell = this.kitchen && candyGravity(this.board);
+    if (stepGravity(this.board, this.squishFall) || fell) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
       this.version++;
       this.emit({ type: 'fall' });
@@ -894,6 +1031,10 @@ export class Game {
         }
       }
       this.cycleLines.push(...m.lines.map((l) => l.color));
+      if (this.kitchen) {
+        this.matchLines = m.lines;
+        this.fillTip(TIP_PER_MATCH * m.lines.length);
+      }
       const last = m.lines[m.lines.length - 1];
       this.noteGift(last.color, last.cells[Math.floor(last.cells.length / 2)].x);
       if (this.rushing) this.rushPops += m.cells.length;
@@ -917,6 +1058,7 @@ export class Game {
       this.emit({ type: 'clear', cells: m.cells, lines: m.lines.length, chain: this.chain, jellies, points: this.score - scoreWas, ...(this.finaleNow ? { finale: true } : {}) });
       return;
     }
+    if (this.kitchen && this.cook()) return;
     if (this.fireToon()) return;
     this.endCycle();
   }
@@ -996,6 +1138,7 @@ export class Game {
   }
 
   private finishClear(): void {
+    if (this.cooking) return this.finishCook();
     const popped: PoppedCell[] = [];
     for (const p of this.clearingCells) {
       const c = this.board.get(p.x, p.y);
@@ -1004,6 +1147,20 @@ export class Game {
     this.emit({ type: 'pop', cells: popped });
     this.jellies -= clearCells(this.board, this.clearingCells);
     this.clearingCells = [];
+    if (this.kitchen) {
+      const made = gumdropSpots(this.matchLines, this.landed).map((s): Candy => ({ id: this.candyId++, x: s.x, y: s.y, size: 1, color: s.color }));
+      for (const c of made) {
+        putCandy(this.board, c);
+        this.candyMade[0]++;
+        this.candyPoints(CANDY_POINTS[1]);
+      }
+      this.matchLines = [];
+      this.landed = [];
+      this.emit({ type: 'candyMade', candies: made });
+      this.phase = 'settling';
+      this.timer = FALL_FRAMES;
+      return;
+    }
     if (this.jellies === 0 && this.relayJars.length > 0) {
       this.nextRelayJar();
       return;
@@ -1260,10 +1417,15 @@ export class Game {
       this.emit({ type: 'lost' });
       return;
     }
-    const c = this.queue.next();
-    this.recentDrops = [...this.recentDrops, { a: c.a, b: c.b }].slice(-(MERCY_WINDOW - 1));
-    this.mercy();
-    this.active = { x: SPAWN_X, y: SPAWN_Y, rot: 0, a: c.a, b: c.b };
+    if (this.heldDrop) {
+      this.active = this.heldDrop;
+      this.heldDrop = null;
+    } else {
+      const c = this.queue.next();
+      this.recentDrops = [...this.recentDrops, { a: c.a, b: c.b }].slice(-(MERCY_WINDOW - 1));
+      this.mercy();
+      this.active = { x: SPAWN_X, y: SPAWN_Y, rot: 0, a: c.a, b: c.b };
+    }
     this.phase = 'falling';
     this.lockTimer = 0;
     this.lockResets = 0;

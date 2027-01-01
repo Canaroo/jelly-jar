@@ -325,6 +325,42 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   100% { transform: scale(1); box-shadow: 0 3px 0 var(--ink), 0 0 0 14px transparent; }
 }
 
+/* The Candy Kitchen (trial): its menu, picture guide and the Tip the Jar button */
+.kt-pic { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 104px; }
+.kt-pic img { height: 54%; }
+.kt-pic img:nth-child(2) { height: 100%; }
+.kt-pic img:nth-child(3) { height: 74%; }
+.btn.kt-stage { display: flex; align-items: center; gap: 12px; text-align: left; height: auto; min-height: 64px; padding-block: 8px; }
+.kt-want { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
+.kt-want img { height: 24px; }
+.kt-want img.s3 { height: 30px; }
+.kt-want small { margin-left: 6px; }
+.kt-no { flex: none; font-weight: 900; }
+.kt-what { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.kt-what small { font-size: 13px; font-weight: 600; opacity: 0.8; }
+.kt-stars { flex: none; display: flex; }
+.kt-stars i { font-style: normal; opacity: 0.28; }
+.kt-stars i.on { opacity: 1; color: var(--gold); }
+.kt-guide { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; text-align: left; }
+.kt-guide p { margin: 4px 0 0; font-size: 15px; line-height: 1.35; }
+.kt-eq { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.kt-eq em { font-style: normal; font-weight: 900; opacity: 0.8; }
+.kt-eq img.s1 { height: 32px; }
+.kt-eq img.s2 { height: 46px; }
+.kt-eq img.s3 { height: 62px; }
+.kt-half { width: 20px; height: 20px; border-radius: var(--r-round); background: var(--red); border: 2px solid var(--ink); }
+#rushbtn.tipper .lolli, #rushbtn.tipper .shake-tag { display: none; }
+#rushbtn.tipper .rush-tag { inset: calc(100% - 2px) auto auto 50%; transform: translateX(-50%); opacity: 0.6; background: var(--cream); }
+#rushbtn.tipper.ready .rush-tag { opacity: 1; background: var(--mint-90); }
+#rushbtn .tipcan { position: absolute; inset: 0 8% 12%; border: 2.5px solid var(--ink); border-radius: var(--r-round); overflow: hidden; background: var(--cream); box-shadow: 0 3px 0 var(--ink); display: none; transition: rotate 200ms; }
+#rushbtn.tipper .tipcan { display: grid; place-items: center; }
+.tipcan::before { content: ''; position: absolute; inset: calc((1 - var(--meter, 0)) * 100%) 0 0; background: var(--mint-90); transition: inset 260ms; }
+.tipcan b { position: relative; color: var(--ink); font-size: 20px; line-height: 1; opacity: 0.45; }
+#rushbtn.tipper.ready .tipcan { rotate: 16deg; }
+#rushbtn.tipper.ready.left .tipcan { rotate: -16deg; }
+#rushbtn.tipper.ready .tipcan b { opacity: 1; rotate: -16deg; }
+#rushbtn.tipper.ready.left .tipcan b { rotate: 16deg; }
+
 /* Sugar Rush meter (solo), since 3.2 a sticker lollipop: cream candy, ink outline, a pink fill sweeping round
    clockwise, candy stripes once full. Since 1.45 "Lolli": a swirl lollipop with a face, tucked into the jar's top-left corner.
    --meter 0→1: how full (or, during a Rush, the time left; while recharging, how far along). States: filling (no

@@ -1,0 +1,229 @@
+import type { Board } from './board';
+import { H, W } from './constants';
+import type { MatchLine } from './match';
+import type { Cell, Color, Pos } from './types';
+
+/**
+ * The Candy Kitchen (trial): matches don't vanish, they squeeze into candy, and candy grows.
+ *  - A match leaves a Gumdrop (1×1) where your last piece landed; a run of 5+ leaves two.
+ *  - Two touching candies of the same size merge into the next: Bonbon (2×2), then Jawbreaker (3×3). Any colors will do,
+ *    and the one made last sets the color. (Needing the same color too clogged the jar: a planning bot won 5 games of 12
+ *    that way, no better than one that didn't plan. This way it won 22 of 24, and the other 6; see sim/kitchen.sim.ts.)
+ *  - A growing candy gobbles the Jellies and pieces it grows over. It needs the room: walls and other candies stop it.
+ *  - Two touching Jawbreakers go off in a Grand Pop.
+ *  - Candy is never part of a match. It leaves the jar by merging, or by filling one of the stage's orders.
+ * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
+ */
+export type CandySize = 1 | 2 | 3;
+export const CANDY_NAMES: Record<CandySize, string> = { 1: 'Gumdrop', 2: 'Bonbon', 3: 'Jawbreaker' };
+
+export interface Order {
+  size: CandySize;
+  /** null: any color will do. */
+  color: Color | null;
+  need: number;
+  done: number;
+}
+
+export interface KitchenRules {
+  orders: { size: CandySize; color: Color | null; need: number }[];
+  /** Tip the Jar is in this stage. */
+  tip: boolean;
+}
+
+/** Points, before the chain and the speed's multiplier. Bigger is worth far more than the matches it took. */
+export const CANDY_POINTS: Record<CandySize, number> = { 1: 20, 2: 120, 3: 500 };
+export const GRAND_POINTS = 2500;
+/** A filled order pays this many times the candy's points. */
+export const ORDER_MULT = 2;
+/** Tip the Jar: how much of the meter a merge fills (bigger merges more), and a plain match. */
+export const TIP_PER_MERGE = 0.3;
+export const TIP_PER_MATCH = 0.1;
+/** Frames a merge, an order leaving and a Grand Pop are shown for. */
+export const MERGE_FRAMES = 20;
+export const SHIP_FRAMES = 34;
+export const GRAND_FRAMES = 44;
+export const TIP_FRAMES = 5;
+
+/** A candy in the jar: (x, y) is its bottom-left cell. */
+export interface Candy {
+  id: number;
+  x: number;
+  y: number;
+  size: CandySize;
+  color: Color;
+}
+
+export function candies(board: Board): Candy[] {
+  const out: Candy[] = [];
+  const seen = new Set<number>();
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const c = board.get(x, y);
+      if (!c?.candy || seen.has(c.candy)) continue;
+      seen.add(c.candy);
+      out.push({ id: c.candy, x, y, size: c.size!, color: c.color });
+    }
+  return out;
+}
+
+export function candyCells(c: { x: number; y: number; size: number }): Pos[] {
+  const out: Pos[] = [];
+  for (let dy = 0; dy < c.size; dy++) for (let dx = 0; dx < c.size; dx++) out.push({ x: c.x + dx, y: c.y + dy });
+  return out;
+}
+
+export function putCandy(board: Board, c: Candy): void {
+  for (const p of candyCells(c)) board.set(p.x, p.y, { kind: 'half', color: c.color, link: null, candy: c.id, size: c.size });
+}
+
+/** Do two candies share an edge? */
+export function touching(a: Candy, b: Candy): boolean {
+  const gapX = Math.max(a.x, b.x) - Math.min(a.x + a.size, b.x + b.size);
+  const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.size, b.y + b.size);
+  return (gapX === 0 && gapY < 0) || (gapY === 0 && gapX < 0);
+}
+
+export interface Merge {
+  a: Candy;
+  b: Candy;
+  /** What it becomes; null for a Grand Pop. */
+  into: Candy | null;
+  /** Jellies and pieces swallowed. */
+  gobbled: Pos[];
+}
+
+const overlap = (a: Candy, x: number, y: number, size: number) =>
+  Math.max(0, Math.min(a.x + a.size, x + size) - Math.max(a.x, x)) * Math.max(0, Math.min(a.y + a.size, y + size) - Math.max(a.y, y));
+
+/** Where two candies would grow to: over as much of the two as it can, then where it gobbles the most Jellies, then the most pieces, then low. */
+function growSpot(board: Board, a: Candy, b: Candy): { x: number; y: number; gobbled: Pos[] } | null {
+  const size = a.size + 1;
+  let best: { x: number; y: number; gobbled: Pos[] } | null = null;
+  let bestV = -1;
+  for (let y = Math.max(0, Math.min(a.y, b.y) - 1); y <= Math.max(a.y, b.y) + 1; y++)
+    for (let x = Math.max(0, Math.min(a.x, b.x) - 1); x <= Math.max(a.x, b.x) + 1; x++) {
+      if (x + size > W || y + size > H - 2) continue;
+      const over = [overlap(a, x, y, size), overlap(b, x, y, size)];
+      if (!over[0] || !over[1]) continue;
+      const gobbled: Pos[] = [];
+      let jellies = 0;
+      let blocked = false;
+      for (const p of candyCells({ x, y, size })) {
+        const c = board.get(p.x, p.y);
+        if (!c || c.candy === a.id || c.candy === b.id) continue;
+        if (c.candy) {
+          blocked = true;
+          break;
+        }
+        if (c.kind === 'jelly') jellies++;
+        gobbled.push(p);
+      }
+      if (blocked) continue;
+      const v = (over[0] + over[1]) * 10000 + jellies * 500 + gobbled.length * 40 - y;
+      if (v > bestV) {
+        bestV = v;
+        best = { x, y, gobbled };
+      }
+    }
+  return best;
+}
+
+/** The next merge the jar has ready, lowest first, or null. `nextId` names the new candy. */
+export function findMerge(board: Board, nextId: number): Merge | null {
+  const all = candies(board);
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i];
+      const b = all[j];
+      if (a.size !== b.size || !touching(a, b)) continue;
+      if (a.size === 3) {
+        // the Grand Pop: both of them, and everything within 2 cells
+        const gobbled: Pos[] = [];
+        for (let y = Math.max(0, Math.min(a.y, b.y) - 2); y < Math.min(H, Math.max(a.y, b.y) + 5); y++)
+          for (let x = Math.max(0, Math.min(a.x, b.x) - 2); x < Math.min(W, Math.max(a.x, b.x) + 5); x++) {
+            const c = board.get(x, y);
+            if (c && !c.candy) gobbled.push({ x, y });
+          }
+        return { a, b, into: null, gobbled };
+      }
+      const spot = growSpot(board, a, b);
+      if (spot) return { a, b, into: { id: nextId, x: spot.x, y: spot.y, size: (a.size + 1) as CandySize, color: a.id > b.id ? a.color : b.color }, gobbled: spot.gobbled };
+    }
+  return null;
+}
+
+/** Where a match leaves its candy: on the piece that was just set, else the middle of the run. */
+export function gumdropSpots(lines: readonly MatchLine[], landed: readonly Pos[]): { x: number; y: number; color: Color }[] {
+  const out: { x: number; y: number; color: Color }[] = [];
+  const used = new Set<number>();
+  const key = (p: Pos) => p.y * W + p.x;
+  for (const l of lines) {
+    const hit = l.cells.findIndex((p) => landed.some((q) => q.x === p.x && q.y === p.y) && !used.has(key(p)));
+    let i = hit >= 0 ? hit : Math.floor((l.cells.length - 1) / 2);
+    if (used.has(key(l.cells[i]))) i = l.cells.findIndex((p) => !used.has(key(p)));
+    if (i < 0) continue;
+    const spots = [l.cells[i]];
+    if (l.cells.length >= 5) spots.push(l.cells[i > 0 ? i - 1 : i + 1]);
+    for (const p of spots) {
+      if (used.has(key(p))) continue;
+      used.add(key(p));
+      out.push({ ...p, color: l.color });
+    }
+  }
+  return out;
+}
+
+/** The first candy in the jar that an open order wants. */
+export function findOrder(board: Board, orders: readonly Order[]): { candy: Candy; order: number } | null {
+  for (const candy of candies(board)) {
+    // an order for this color comes before an "any color" one
+    let order = orders.findIndex((o) => o.done < o.need && o.size === candy.size && o.color === candy.color);
+    if (order < 0) order = orders.findIndex((o) => o.done < o.need && o.size === candy.size && o.color === null);
+    if (order >= 0) return { candy, order };
+  }
+  return null;
+}
+
+/** Let every candy with room under all of it fall one row. */
+export function candyGravity(board: Board): boolean {
+  let moved = false;
+  for (const c of candies(board).sort((a, b) => a.y - b.y)) {
+    if (c.y > 0 && Array.from({ length: c.size }, (_, i) => board.isFree(c.x + i, c.y - 1)).every(Boolean)) {
+      for (const p of candyCells(c)) board.set(p.x, p.y, null);
+      putCandy(board, { ...c, y: c.y - 1 });
+      moved = true;
+    }
+  }
+  return moved;
+}
+
+/** Tip the Jar: everything loose (candy and pieces; Jellies hold on) slides one column toward `dir` if there's room. */
+export function tipStep(board: Board, dir: -1 | 1): boolean {
+  let moved = false;
+  for (let k = 0; k < W; k++) {
+    const x = dir < 0 ? k : W - 1 - k;
+    for (let y = 0; y < H; y++) {
+      const c = board.get(x, y);
+      if (!c || c.kind === 'jelly') continue;
+      // gather the whole piece; each is moved once, from its leading edge
+      let cells: Pos[];
+      if (c.candy) {
+        const me = candies(board).find((q) => q.id === c.candy)!;
+        if (y !== me.y || x !== (dir < 0 ? me.x : me.x + me.size - 1)) continue;
+        cells = candyCells(me);
+      } else if (c.link === 'U') cells = [{ x, y }, { x, y: y + 1 }];
+      else if (c.link === 'D') continue;
+      else if (c.link === (dir < 0 ? 'R' : 'L')) cells = [{ x, y }, { x: x - dir, y }];
+      else if (c.link) continue;
+      else cells = [{ x, y }];
+      const mine = new Set(cells.map((p) => p.y * W + p.x));
+      if (!cells.every((p) => mine.has(p.y * W + p.x + dir) && p.x + dir >= 0 && p.x + dir < W ? true : board.isFree(p.x + dir, p.y))) continue;
+      const held: (Cell | null)[] = cells.map((p) => board.get(p.x, p.y));
+      for (const p of cells) board.set(p.x, p.y, null);
+      cells.forEach((p, i) => board.set(p.x + dir, p.y, held[i]));
+      moved = true;
+    }
+  }
+  return moved;
+}
