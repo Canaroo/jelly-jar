@@ -28,12 +28,13 @@ export const SHAKE_JAR = `<svg viewBox="0 0 48 48" aria-hidden="true">
 
 export function showKitchenGuide(pic: Picture, onDone: () => void, label: string): void {
   const img = (s: 1 | 2 | 3, c: Color) => `<img class="s${s}" src="${pic(s, c)}" alt="" />`;
-  const pills = [0, 1, 2, 3].map(() => '<i class="kt-half"></i>').join('');
+  const pills = (n: number) => '<i class="kt-half"></i>'.repeat(n);
   show(`
     <h1 class="tab">How it works</h1>
     <ol class="kt-guide">
-      <li><span class="kt-eq" aria-hidden="true">${pills}<em>▶</em>${img(1, 0)}</span><p><b>Match 4 to make candy.</b> They squeeze into a Gumdrop, which still counts as its color.</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${pills(4)}<em>▶</em>${img(1, 0)}</span><p><b>Match 4 to make candy.</b> They squeeze into a Gumdrop.</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(1, 0)}<em>+</em>${img(1, 1)}<em>▶</em>${img(2, 1)}</span><p><b>Touch two to grow it.</b> Same size, any colors, and corners count. The newest one picks the color.</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${pills(3)}<em>+</em>${img(1, 0)}<em>▶</em><i class="kt-gone"></i></span><p><b>Gumdrop in the way? Pop it.</b> Match it with its own color and the space is clear.</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Growing candy eats every Jelly it touches,</b> any color. It pushes pills aside.</p></li>
       <li><p><b>Look before you drop:</b> candies about to merge glow and lean in, and the Jellies they would eat start to shake.</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(3, 0)}<em>▶</em>${img(3, 1)}<em>▶</em><img class="s3" src="${pic(4, 0)}" alt="" /></span><p><b>Jawbreakers roll!</b> Land a piece against one side and it bowls over Jellies and pills. If it hits another, it’s a Grand Pop.</p></li>

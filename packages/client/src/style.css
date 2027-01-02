@@ -333,6 +333,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 .kt-eq img.s1 { height: 32px; }
 .kt-eq img.s2 { height: 46px; }
 .kt-eq img.s3 { height: 62px; }
+.kt-gone { width: 30px; height: 30px; border-radius: var(--r-8); border: 3px dashed var(--ink); opacity: 0.45; }
 .kt-half { width: 20px; height: 20px; border-radius: var(--r-round); background: var(--red); border: 2px solid var(--ink); }
 .kt-bonus { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 15px; }
 .kt-bonus b { margin-right: 3px; }

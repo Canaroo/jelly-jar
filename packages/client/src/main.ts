@@ -1873,6 +1873,7 @@ function onGameEvents(events: GameEvent[]): void {
           lastOneFor = game;
           setTimeout(() => audio.lastOne(), 350);
         }
+        if (e.cells.some((c) => c.candy) && !seen('jellyjar.seen.gumpop')) tip('Popped! A Gumdrop matched with its own color clears right out of the way.', 6);
         updateHud();
         break;
       case 'candyMade':

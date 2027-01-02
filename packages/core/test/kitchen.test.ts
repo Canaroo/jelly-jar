@@ -30,16 +30,38 @@ describe('the Candy Kitchen', () => {
       putCandy(b, c);
       [0, 1, 2, 3].filter((i) => i !== x).forEach((i) => b.set(i, 0, half(1)));
     });
-    // between three pills: all four squeeze into one fresh Gumdrop
+    // between three pills: all four pop, and leave nothing (4.6)
     const h = row(1, candy(50, 1, 0, 1, 1));
-    expect(candies(h.board)).toMatchObject([{ size: 1, color: 1 }]);
-    expect(h.board.cells.filter(Boolean)).toHaveLength(2); // and the far Jelly
+    expect(candies(h.board)).toEqual([]);
+    expect(h.board.cells.filter(Boolean)).toHaveLength(1); // the far Jelly
     expect(row(1, candy(50, 1, 0, 1, 2)).board.cells.filter(Boolean)).toHaveLength(5); // another color
     const big = play((b) => {
       putCandy(b, candy(50, 0, 0, 2, 1));
       [2, 3, 4].forEach((x) => b.set(x, 0, half(1)));
     });
     expect(big.board.get(3, 0)?.kind).toBe('half');
+  });
+
+  it('a run crossing one with a Gumdrop in it pops clean too, and one apart from it still makes candy', () => {
+    const g = play((b) => {
+      putCandy(b, candy(50, 0, 0, 1, 1));
+      [1, 2, 3].forEach((x) => b.set(x, 0, half(1)));
+      [1, 2, 3].forEach((y) => b.set(3, y, half(1)));
+    });
+    expect(candies(g.board)).toEqual([]);
+    const two = play((b) => {
+      putCandy(b, candy(50, 0, 0, 1, 1));
+      [1, 2, 3].forEach((x) => b.set(x, 0, half(1)));
+      [0, 1, 2, 3].forEach((y) => b.set(6, y, half(2)));
+    });
+    expect(candies(two.board)).toMatchObject([{ size: 1, color: 2 }]);
+  });
+
+  it('the preview names the Gumdrop a Drop would pop', () => {
+    const g = play((b) => putCandy(b, candy(50, 3, 0, 1, 0)));
+    [1, 2].forEach((y) => g.board.set(3, y, half(0)));
+    Object.assign(g.active!, { x: 3, rot: 0, a: 0, b: 1 });
+    expect(previewDrop(g)).toMatchObject({ popped: [50], lean: [] });
   });
 
   it('two Gumdrops side by side merge rather than match', () => {

@@ -51,6 +51,8 @@ export function kitchenOptions(s: JourneyStage): GameOptions {
 export interface DropPreview {
   /** Candies in the jar now that would merge, and the middle of where the pair would grow (cells, y up). */
   lean: { id: number; x: number; y: number }[];
+  /** Gumdrops in the jar now that a match would pop (their ids). */
+  popped: number[];
   /** Where Jawbreakers would roll to: the one it is, which way, and its bottom-left cell once it stops. */
   rolls: { id: number; dir: -1 | 1; x: number; y: number; color: Color }[];
   /** The Jellies growing candy would eat, or a Jawbreaker flatten. Jellies don't move, so these are where they sit now. */
@@ -59,7 +61,7 @@ export interface DropPreview {
 
 /** Plays the Drop out on a copy of the game, so the preview is exactly what will happen. */
 export function previewDrop(game: Game): DropPreview {
-  const out: DropPreview = { lean: [], rolls: [], eaten: [] };
+  const out: DropPreview = { lean: [], popped: [], rolls: [], eaten: [] };
   if (!game.kitchen || game.phase !== 'falling' || !game.active) return out;
   const here = new Set(candies(game.board).map((c) => c.id));
   const g = Game.restore(game.snapshot())!;
@@ -68,6 +70,7 @@ export function previewDrop(game: Game): DropPreview {
       if (e.type === 'spawn' || e.type === 'won' || e.type === 'lost') done = true;
       if (e.type === 'rollEnd' && here.has(e.candy.id)) out.rolls.push({ id: e.candy.id, dir: e.dir, x: e.candy.x, y: e.candy.y, color: e.candy.color });
       if (e.type === 'flatten') for (const p of e.cells) if (game.board.get(p.x, p.y)?.kind === 'jelly') out.eaten.push({ x: p.x, y: p.y });
+      if (e.type === 'pop') for (const p of e.cells) if (p.candy && here.delete(p.candy)) out.popped.push(p.candy);
       if (e.type !== 'candyMerge') continue;
       const to = e.into ? { x: e.into.x + e.into.size / 2, y: e.into.y + e.into.size / 2 } : { x: (e.a.x + e.b.x + 3) / 2, y: (e.a.y + e.b.y + 3) / 2 };
       for (const c of [e.a, e.b]) if (here.delete(c.id)) out.lean.push({ id: c.id, ...to });

@@ -536,7 +536,7 @@ export class JarView extends Container {
   }
 
   /** What the Drop would set off where it is now: worked out again only when it moves (or the jar changes). */
-  private ahead: DropPreview = { lean: [], rolls: [], eaten: [] };
+  private ahead: DropPreview = { lean: [], popped: [], rolls: [], eaten: [] };
   private aheadKey = '';
   private aheadAt = -9;
   private lookAhead(game: Game, t: number): void {
@@ -545,7 +545,7 @@ export class JarView extends Container {
     if (key === this.aheadKey) return;
     this.aheadKey = key;
     const was = this.ahead.eaten.length;
-    this.ahead = a ? previewDrop(game) : { lean: [], rolls: [], eaten: [] };
+    this.ahead = a ? previewDrop(game) : { lean: [], popped: [], rolls: [], eaten: [] };
     if (!was) this.aheadAt = t;
   }
 
@@ -630,6 +630,9 @@ export class JarView extends Container {
         m.y -= (uy / d) * tug * c;
         g.circle(m.x, m.y, q.size * c * (0.56 + 0.03 * Math.sin(t * 9))).fill({ color: 0xffbe00, alpha: 0.55 });
       }
+      // it's about to be popped by a match: it trembles, like a Jelly about to be eaten
+      const doomed = this.ahead.popped.includes(q.id);
+      if (doomed) m.x += Math.sin(t * 46 + q.id) * c * 0.035;
       const age = t - b.born;
       const pop = age < 0.6 ? 1 + 0.26 * Math.exp(-age * 7) * Math.cos(age * 24) : 1;
       // a Gumdrop caught up in a match swells with the pills beside it
@@ -639,7 +642,7 @@ export class JarView extends Container {
       const moving = Math.abs(b.vx) + Math.abs(b.vy) > 1.2;
       // a Gumdrop rocks on its foot; the round ones turn about their middle
       placeUnit(g, m.x - s / 2, m.y - s / 2 + (b.sq * s) / 2, s, 1 + b.sq * 0.75, 1 - b.sq, rot, 0.5, q.size === 1 ? 0.85 : 0.5);
-      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: hit || !!lean, worried: !hit && !lean && moving });
+      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: !!lean, scared: doomed || hit, worried: !lean && moving });
       g.resetTransform();
     }
     if (cook?.merge) {
@@ -1336,6 +1339,11 @@ export class JarView extends Container {
               continue;
             }
             const col = PALETTE[p.color];
+            if (p.candy) {
+              // a Gumdrop bursts in a puff of sugar
+              this.fx.ring(cx, cy, 0xffffff, c * 0.3, c * 1.5, c * 0.14, 0.4);
+              this.fx.burstConfetti(cx, cy, 14, [col, 0xffffff, mix(col, 0xffffff, 0.5)], 0.7);
+            }
             const boost = 1 + Math.min(this.chainNow - 1, 4) * 0.18;
             this.fx.burst(cx, cy, col, c, Math.round((p.kind === 'jelly' ? 9 : 6) * boost), (p.kind === 'jelly' ? 1.2 : 1) * boost);
             if (this.chainNow >= 2) this.fx.ring(cx, cy, col, c * 0.15, c * 0.9, c * 0.08, 0.3);
