@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, type Candy } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, previewDrop, type Candy, type DropPreview } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -486,6 +486,11 @@ export class JarView extends Container {
     if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
   }
 
+  /** The Candy Kitchen's merge guide is on the jar's lid (portrait). */
+  get guideOnLid(): boolean {
+    return this.ladderOn && !!this.lip;
+  }
+
   private layoutOrders(): void {
     this.orders.layout(...this.trio.box);
   }
@@ -494,6 +499,20 @@ export class JarView extends Container {
   private swellAt(k: number): number {
     const u = (k - 0.3) / 0.7;
     return u <= 0 ? 0 : 0.5 + 0.54 * u * (2 - u);
+  }
+
+  /** What the Drop would set off where it is now: worked out again only when it moves (or the jar changes). */
+  private ahead: DropPreview = { lean: [], eaten: [] };
+  private aheadKey = '';
+  private aheadAt = -9;
+  private lookAhead(game: Game, t: number): void {
+    const a = game.phase === 'falling' ? game.active : null;
+    const key = a ? `${game.drops},${game.version},${a.x},${a.rot}` : '';
+    if (key === this.aheadKey) return;
+    this.aheadKey = key;
+    const was = this.ahead.eaten.length;
+    this.ahead = a ? previewDrop(game) : { lean: [], eaten: [] };
+    if (!was) this.aheadAt = t;
   }
 
   /** The Candy Kitchen's loose pieces as bodies with weight (bodies.ts). */
@@ -535,6 +554,17 @@ export class JarView extends Container {
       const b = this.bodies.get(q.id);
       if (!b || cook?.ship?.candy.id === q.id) continue;
       const m = where(q);
+      // it's about to merge: it leans and strains toward where it would grow
+      const lean = this.ahead.lean.find((l) => l.id === q.id);
+      if (lean) {
+        const tug = (0.5 + 0.5 * Math.sin(t * 9)) * 0.12 + 0.05;
+        const ux = lean.x - b.x;
+        const uy = lean.y - b.y;
+        const d = Math.max(0.5, Math.hypot(ux, uy));
+        m.x += (ux / d) * tug * c;
+        m.y -= (uy / d) * tug * c;
+        g.circle(m.x, m.y, q.size * c * (0.56 + 0.03 * Math.sin(t * 9))).fill({ color: 0xffbe00, alpha: 0.55 });
+      }
       const age = t - b.born;
       const pop = age < 0.6 ? 1 + 0.26 * Math.exp(-age * 7) * Math.cos(age * 24) : 1;
       // a Gumdrop caught up in a match swells with the pills beside it
@@ -544,7 +574,7 @@ export class JarView extends Container {
       const moving = Math.abs(b.vx) + Math.abs(b.vy) > 1.2;
       // a Gumdrop rocks on its foot; the round ones turn about their middle
       placeUnit(g, m.x - s / 2, m.y - s / 2 + (b.sq * s) / 2, s, 1 + b.sq * 0.75, 1 - b.sq, rot, 0.5, q.size === 1 ? 0.85 : 0.5);
-      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: hit, worried: !hit && moving });
+      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: hit || !!lean, worried: !hit && !lean && moving });
       g.resetTransform();
     }
     if (cook?.merge) {
@@ -1263,12 +1293,12 @@ export class JarView extends Container {
             const size = e.into?.size ?? 4;
             this.fx.ring(cx, cy, cols[1], c * 0.5, c * (size + 1.4), c * 0.16, 0.45);
             this.fx.burstConfetti(cx, cy, 10 + size * 12, cols, 0.8 + size * 0.14);
-            this.fx.scorePop(e.points, cx, cy - c * size * 0.5, false);
+            if (e.points) this.fx.scorePop(e.points, cx, cy - c * size * 0.5, false);
             this.kick(size * 2, size * 4);
             this.bodies.kick(spot.x + spot.size / 2, spot.y + spot.size / 2, e.into ? 1.6 + size * 1.3 : 12, e.into ? size + 1.6 : 7);
             this.jiggle(0.03 * size);
             this.fx.wordPopup(e.into ? `${CANDY_NAMES[e.into.size]}!` : 'GRAND POP!', mid, VISIBLE_H * c * 0.3, c * (e.into ? 0.62 + e.into.size * 0.12 : 1.15), [cols[1], 0xffffff], 1.2, 'cheer', e.into ? 0 : 1);
-            if (e.into && e.jellies) this.fx.popup(`Gobbled ${e.jellies} ${e.jellies === 1 ? 'Jelly' : 'Jellies'}!`, mid, VISIBLE_H * c * 0.3 + c * 1.05, 0xffffff, c * 0.46, 'gobble');
+            if (e.into && e.jellies) this.fx.popup(`Ate ${e.jellies} ${e.jellies === 1 ? 'Jelly' : 'Jellies'}!`, mid, VISIBLE_H * c * 0.3 + c * 1.05, 0xffffff, c * 0.46, 'gobble');
             if (!e.into) {
               this.fx.flash(0xfff3c4, 0.4, 0.4);
               this.fx.ring(cx, cy, 0xffffff, c, c * 9, c * 0.3, 0.7);
@@ -2141,7 +2171,7 @@ export class JarView extends Container {
     // the last Jelly of the level: it glows and gets very nervous
     let loneKey = -1;
     let lonePos: { x: number; y: number; color: Color } | null = null;
-    if (game.jellies === 1 && !game.kitchen && game.phase !== 'lost' && game.phase !== 'won') {
+    if (game.jellies === 1 && game.phase !== 'lost' && game.phase !== 'won') {
       for (let y = 0; y < VISIBLE_H && loneKey < 0; y++)
         for (let x = 0; x < W; x++) {
           const cl = game.board.get(x, y);
@@ -2175,7 +2205,11 @@ export class JarView extends Container {
     this.zoomSpots.length = 0;
 
     const clearing = new Set(game.clearingCells.map((p) => p.y * W + p.x));
-    if (game.kitchen) this.moveBodies(game, t, dt);
+    if (game.kitchen) {
+      this.moveBodies(game, t, dt);
+      this.lookAhead(game, t);
+    }
+    const doomed = new Set(game.kitchen ? this.ahead.eaten.map((p) => p.y * W + p.x) : []);
     const cp = game.clearProgress;
     // 3.9+: a plain pop follows popPose (impact, swell, hold, burst); a Toon blast and the final bow keep their own
     const pose = game.phase === 'clearing' && !game.finaleNow && !this.toonFire ? popPose(cp, T.swell) : null;
@@ -2236,6 +2270,14 @@ export class JarView extends Container {
             rot = Math.sin(t * 55 + key) * 0.1 * e;
           }
           ay = 0.5;
+        }
+
+        if (doomed.has(key)) {
+          // it would be eaten if the Drop landed now: it trembles on a bright patch
+          const k = Math.min(1, (t - this.aheadAt) / 0.15);
+          g.roundRect(px + c * 0.02, py + c * 0.02, c * 0.96, c * 0.96, c * 0.3).fill({ color: 0xffffff, alpha: (0.5 + 0.18 * Math.sin(t * 9)) * k });
+          dx += Math.sin(t * 46 + key * 2) * c * 0.03 * k;
+          rot += Math.sin(t * 38 + key) * 0.06 * k;
         }
 
         // level intro pop-in
@@ -2501,6 +2543,7 @@ export class JarView extends Container {
           else if (fw && fwAge >= 0 && fwAge < 1.3) mood = 'sad';
           else if (byColor[cell.color] === 1 || key === loneKey) mood = 'panic';
           else if (danger) mood = 'glee';
+          else if (doomed.has(key)) mood = 'panic';
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';
           else if (heat > 0.7 && Math.sin(t * 0.7 + key * 1.7) > 0.2) mood = 'worried';

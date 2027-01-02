@@ -67,21 +67,18 @@ function runValue(len: number, jellies: number, need: number): number {
   return near * near * (jellies ? 60 + 40 * jellies : 12);
 }
 
-/** Kitchen experiments: `plan` false plays the Candy Kitchen blind, just making matches as in the main game. */
-export const botStyle = { plan: true };
+/** Kitchen experiments: `plan` false plays the Candy Kitchen blind, just making matches as in the main game; `candy` is how much it prizes candy. */
+export const botStyle = { plan: true, candy: 1 };
 
-/** The Candy Kitchen: how far the candy in the jar is toward the orders, and whether like candies are near each other. */
+/** The Candy Kitchen: candy is worth the Jellies it's near, and like candies are worth having close together. */
 function kitchenValue(g: Game): number {
   let v = 0;
   const all = candies(g.board);
-  const open: number[][] = [0, 1, 2].map(() => []);
-  for (const o of g.orders) {
-    v += o.done * 60000 * 2 ** (o.size - 1);
-    for (let i = o.done; i < o.need; i++) for (const c of o.color === null ? [0, 1, 2] : [o.color]) open[c].push(o.size);
-  }
+  for (const o of g.orders) v += o.done * 4000 * o.size;
   for (const c of all) {
-    const useful = open.some((o) => o.some((s) => s > c.size));
-    v += useful ? 9000 * 2.4 ** (c.size - 1) : -2500 * c.size;
+    let near = 0;
+    for (let y = c.y - 2; y < c.y + c.size + 2; y++) for (let x = c.x - 2; x < c.x + c.size + 2; x++) if (g.board.get(x, y)?.kind === 'jelly') near++;
+    v += 1500 * c.size + near * 350;
   }
   for (let i = 0; i < all.length; i++)
     for (let j = i + 1; j < all.length; j++) {
@@ -101,7 +98,7 @@ function evaluate(before: { score: number; jellies: number }, g: Game): number {
   if (g.phase === 'won') return 1e12 + g.score;
   const hs = heights(g);
   const need = g.rushing ? 3 : 4;
-  let v = (before.jellies - g.jellies) * (g.kitchen ? 300 : 5000) + (g.score - before.score) * (g.kitchen && !botStyle.plan ? 0 : 0.5);
+  let v = (before.jellies - g.jellies) * 5000 + (g.score - before.score) * (g.kitchen && !botStyle.plan ? 0 : 0.5);
   // the spawn columns matter most: a tall stack there loses the game
   v -= Math.max(hs[3], hs[4]) ** 3 * 3 + hs.reduce((s, h) => s + h * h, 0) * 2;
   // runs in the making (vertical and horizontal), and Jellies buried under other colors
@@ -139,7 +136,7 @@ function evaluate(before: { score: number; jellies: number }, g: Game): number {
       }
     }
   }
-  if (g.kitchen && botStyle.plan) v += kitchenValue(g);
+  if (g.kitchen && botStyle.plan) v += kitchenValue(g) * botStyle.candy;
   return v;
 }
 

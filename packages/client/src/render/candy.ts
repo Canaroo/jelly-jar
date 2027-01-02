@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import type { CandySize, Color, Game } from '@jelly/core';
-import { INK, OUTLINE, PALETTE, mix, pip } from './jelly';
+import { INK, OUTLINE, PALETTE, drawJelly, mix, pip } from './jelly';
 import { DISPLAY_FONT, candyCard } from './theme';
 
 /** How a candy feels right now. `gulp` opens its mouth wide (0–1, while it grows and gobbles). */
@@ -165,10 +165,13 @@ export class MergeLadder extends Container {
   }
 }
 
-/** The stage's orders, in the Jelly counts' card: each candy wanted, how many are still to come, and a tick when it's done. */
+/** How much of the card the Jellies left take; the orders share the rest. */
+const HEAD = 0.36;
+
+/** The Jellies left, and the stage's bonus orders, in the Jelly counts' card: each candy wanted, how many are still to come, and a tick when it's done. */
 export class OrdersView extends Container {
   private g = new Graphics();
-  private labels: Text[] = [0, 1, 2].map(() => {
+  private labels: Text[] = [0, 1, 2, 3].map(() => {
     const t = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 14, fill: 0xffffff, stroke: { color: INK, width: 3, join: 'round' } } });
     t.anchor.set(0.5);
     return t;
@@ -189,10 +192,11 @@ export class OrdersView extends Container {
     this.bumpAt[i] = t;
   }
 
-  /** The middle of order `i`'s slot, where a finished candy flies to. */
+  /** The middle of order `i`'s slot, where a finished candy flies to. The Jellies left have the first slot, `i` -1. */
   spot(i: number, n: number): { x: number; y: number } {
     const { x, y, w, h, pad, row } = this.box;
-    return row ? { x: x + (w * (i + 0.5)) / n, y: y + (h - pad) / 2 } : { x: x + w / 2, y: y + (h * (i + 0.5)) / n };
+    const at = i < 0 ? HEAD / 2 : HEAD + ((1 - HEAD) * (i + 0.5)) / n;
+    return row ? { x: x + w * at, y: y + (h - pad) / 2 } : { x: x + w / 2, y: y + h * at };
   }
 
   update(game: Game, t: number): void {
@@ -200,8 +204,26 @@ export class OrdersView extends Container {
     const { x, y, w, h, pad, row } = this.box;
     candyCard(g, x, y, w, h);
     const n = game.orders.length;
-    const cell = row ? Math.min((w / n) * 0.9, (h - pad) * 0.92) : Math.min(w * 0.8, (h / n) * 0.8);
-    this.labels.forEach((l, i) => {
+    const rest = 1 - HEAD;
+    const cell = row ? Math.min(((w * rest) / n) * 0.95, (h - pad) * 0.72) : Math.min(w * 0.7, ((h * rest) / n) * 0.8);
+    // the goal: every Jelly, with how many are left
+    const head = this.spot(-1, n);
+    const js = row ? Math.min(w * HEAD * 0.62, (h - pad) * 0.66) : Math.min(w * 0.62, h * HEAD * 0.66);
+    const jx = head.x - js / 2;
+    const jy = head.y - js * (row ? 0.68 : 0.62);
+    g.translateTransform(jx, jy);
+    drawJelly(g, (Math.floor(t / 1.6) % 3) as Color, js, t, 0, 'calm', 3);
+    g.resetTransform();
+    const count = this.labels[3];
+    count.visible = true;
+    count.style.fontSize = Math.max(13, js * 0.56);
+    count.text = String(game.jellies);
+    count.position.set(head.x, jy + js * 1.06);
+    // and, past a line, the orders: a bonus
+    if (row) g.moveTo(x + w * HEAD, y + (h - pad) * 0.2).lineTo(x + w * HEAD, y + (h - pad) * 0.8);
+    else g.moveTo(x + w * 0.2, y + h * HEAD).lineTo(x + w * 0.8, y + h * HEAD);
+    g.stroke({ width: 2, color: 0xffffff, alpha: 0.25, cap: 'round' });
+    this.labels.slice(0, 3).forEach((l, i) => {
       const o = game.orders[i];
       l.visible = !!o;
       if (!o) return;

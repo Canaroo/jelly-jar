@@ -66,7 +66,7 @@ import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer
 import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
-  CANDY_POINTS, GRAND_FRAMES, GRAND_POINTS, MERGE_FRAMES, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
+  CANDY_POINTS, GRAND_FRAMES, bitePoints, MERGE_FRAMES, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
   applyShove, candyCells, candyGravity, rollStep, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
   type Candy, type KitchenRules, type Merge, type Order,
 } from './kitchen';
@@ -224,7 +224,7 @@ export interface GameOptions {
   relayRush?: boolean;
   /** Duet (4.3+): gifts on their way from the jars played before this one. Each lands just before its Drop comes in. */
   gifts?: readonly Gift[];
-  /** The Candy Kitchen (trial): matches become candy, and the stage is won by filling its orders (see kitchen.ts). */
+  /** The Candy Kitchen (trial): matches become candy, and growing candy eats Jellies (see kitchen.ts). */
   kitchen?: KitchenRules;
 }
 
@@ -963,8 +963,7 @@ export class Game {
       const jellies = merge.gobbled.filter((p) => this.board.get(p.x, p.y)?.kind === 'jelly').length;
       this.gobbled += jellies;
       this.timer = this.clearTotal = merge.into ? MERGE_FRAMES : GRAND_FRAMES;
-      const base = (merge.into ? CANDY_POINTS[merge.into.size] : GRAND_POINTS) + jellies * JELLY_POINTS * 4;
-      const points = this.candyPoints(base);
+      const points = this.candyPoints(bitePoints(jellies, merge.into?.size ?? 4));
       this.fillTip(TIP_PER_MERGE * (size - 1));
       this.emit({ type: 'candyMerge', ...merge, jellies, chain: this.chain, points });
     }
@@ -981,7 +980,8 @@ export class Game {
       this.jellies -= clearCells(this.board, merge.gobbled);
       if (merge.into) putCandy(this.board, merge.into);
     }
-    if (this.orders.every((o) => o.done >= o.need)) {
+    // the last Jelly is gone: an order that's ready still gets filled first
+    if (this.jellies === 0 && !(merge?.into && findOrder(this.board, this.orders))) {
       this.levelBonus();
       this.phase = 'won';
       this.emit({ type: 'won' });
@@ -1168,11 +1168,16 @@ export class Game {
       for (const c of made) {
         putCandy(this.board, c);
         this.candyMade[0]++;
-        this.candyPoints(CANDY_POINTS[1]);
       }
       this.matchLines = [];
       this.landed = [];
       this.emit({ type: 'candyMade', candies: made });
+      if (this.jellies === 0) {
+        this.levelBonus();
+        this.phase = 'won';
+        this.emit({ type: 'won' });
+        return;
+      }
       this.phase = 'settling';
       this.timer = FALL_FRAMES;
       return;

@@ -1141,7 +1141,8 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <h1 class="tab ${r.won ? 'win' : 'loss'}">${r.won ? `Stage ${stageLabelOf(r.id)} cleared!` : r.quit ? `Stage ${stageLabelOf(r.id)}` : r.outOfDrops ? 'Out of Drops!' : du ? `Jar ${J[du.jar]} overflowed!` : 'Overflow!'}</h1>
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
-    ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : r.orders ? `<div class="rpopped"><span>You filled <b>${r.orders.done} of ${r.orders.of}</b> orders</span><i class="rp-bar"><i style="width:${(100 * r.orders.done) / r.orders.of}%"></i></i></div>` : poppedHtml(r.popped)}
+    ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
+    ${r.won && r.orders ? `<p>Bonus orders filled: <b>${r.orders.done} of ${r.orders.of}</b></p>` : ''}
     ${r.won && r.stars < 3 ? starGoalsHtml(r.score, r.targets, starAt(r.stars) + 0.2) : ''}
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : r.outOfDrops ? `The Drop Budget ran out. ${lossLine(r.popped)}` : lossLine(r.popped)}</p>
     ${r.won && !r.orders && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}

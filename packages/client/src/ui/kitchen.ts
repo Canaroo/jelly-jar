@@ -15,7 +15,7 @@ export function showKitchenMenu(pic: Picture, h: { onPlay: (index: number) => vo
   const row = (s: JourneyStage) => {
     const b = best[s.id];
     const o = s.kitchen!.rules.orders;
-    return `<button class="btn kt-stage" data-i="${s.index}"><span class="kt-no">${s.label}</span><span class="kt-what"><b>${s.kitchen!.name}</b><span class="kt-want" role="img" aria-label="${ordersText(o)}">${o.flatMap((q) => Array.from({ length: q.need }, (_, i) => `<img class="s${q.size}" src="${pic(q.size, q.color ?? (i as Color))}" alt="" />`)).join('')}${b ? `<small>Best ${b.score.toLocaleString('en-US')}</small>` : ''}</span></span><span class="kt-stars" aria-label="${b?.stars ?? 0} of 3 stars">${[1, 2, 3].map((n) => `<i class="${(b?.stars ?? 0) >= n ? 'on' : ''}">★</i>`).join('')}</span></button>`;
+    return `<button class="btn kt-stage" data-i="${s.index}"><span class="kt-no">${s.label}</span><span class="kt-what"><b>${s.kitchen!.name}</b><span class="kt-want" role="img" aria-label="${s.kitchen!.jellies} Jellies. Bonus: ${ordersText(o)}"><small class="kt-j">${s.kitchen!.jellies} Jellies</small>${o.flatMap((q) => Array.from({ length: q.need }, (_, i) => `<img class="s${q.size}" src="${pic(q.size, q.color ?? (i as Color))}" alt="" />`)).join('')}${b ? `<small>Best ${b.score.toLocaleString('en-US')}</small>` : ''}</span></span><span class="kt-stars" aria-label="${b?.stars ?? 0} of 3 stars">${[1, 2, 3].map((n) => `<i class="${(b?.stars ?? 0) >= n ? 'on' : ''}">★</i>`).join('')}</span></button>`;
   };
   show(`
     <h1 class="tab">Candy Kitchen</h1>
@@ -39,11 +39,11 @@ export function showKitchenGuide(pic: Picture, onDone: () => void, label: string
   show(`
     <h1 class="tab">How it works</h1>
     <ol class="kt-guide">
-      <li><span class="kt-eq" aria-hidden="true">${pills}<em>▶</em>${img(1, 0)}</span><p><b>Match 4</b> of a color and they squeeze into a Gumdrop, where your last piece landed. It still counts as its color!</p></li>
-      <li><span class="kt-eq" aria-hidden="true">${img(1, 0)}<em>+</em>${img(1, 1)}<em>▶</em>${img(2, 1)}</span><p><b>Two Gumdrops that touch</b> become a Bonbon. The one you made last picks the color.</p></li>
-      <li><span class="kt-eq" aria-hidden="true">${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Two Bonbons</b> become a Jawbreaker. Growing candy gobbles Jellies and shoves the rest aside.</p></li>
-      <li><p><b>Fill the orders</b> at the top to win. You don’t have to pop every Jelly. Round candy rolls into gaps, so plan where each one ends up!</p></li>
-      <li><p><b>For more stars:</b> bigger candy and chains score far more, and a filled order pays double.</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${pills}<em>▶</em>${img(1, 0)}</span><p><b>Match 4 to make candy.</b> They squeeze into a Gumdrop, which still counts as its color.</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${img(1, 0)}<em>+</em>${img(1, 1)}<em>▶</em>${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Touch two to grow it.</b> Same size, any colors, and corners count. The newest one picks the color.</p></li>
+      <li><p><b>Growing candy eats every Jelly it touches,</b> any color. It pushes pills aside.</p></li>
+      <li><p><b>Look before you drop:</b> candies about to merge glow and lean in, and the Jellies they would eat start to shake.</p></li>
+      <li><p><b>Clear every Jelly to win.</b> One big bite scores far more than little ones, and orders at the top are a bonus.</p></li>
     </ol>
     <button class="btn primary" id="kt-ok">${label}</button>
   `);

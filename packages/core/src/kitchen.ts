@@ -4,17 +4,17 @@ import type { MatchLine } from './match';
 import type { Cell, Color, Pos } from './types';
 
 /**
- * The Candy Kitchen (trial): matches don't vanish, they squeeze into candy, and candy grows.
+ * The Candy Kitchen (trial): match 4 to make candy, touch two to grow it, and growing candy eats the Jellies around it.
+ * The stage is won, like any other, when every Jelly is gone.
  *  - A match leaves a Gumdrop (1×1) where your last piece landed; a run of 5+ leaves two.
- *  - Two touching candies of the same size merge into the next: Bonbon (2×2), then Jawbreaker (3×3). Any colors will do,
- *    and the one made last sets the color. (Needing the same color too clogged the jar: a planning bot won 5 games of 12
- *    that way, no better than one that didn't plan. This way it won 22 of 24, and the other 6; see sim/kitchen.sim.ts.)
- *  - A growing candy gobbles the Jellies it grows over, and shoves pieces and other candy aside. Stuck pieces are
- *    gobbled; stuck candy stops it growing.
+ *  - Two touching candies of the same size (corners count) merge into the next: Bonbon (2×2), then Jawbreaker (3×3).
+ *    Any colors will do, and the one made last sets the color.
+ *  - The grown candy eats every Jelly it touches, corners too, and shoves pieces and other candy aside. Pieces that
+ *    are stuck in its way are eaten; stuck candy stops it growing.
  *  - Round candy rolls off an edge into a lower gap beside it.
  *  - Two touching Jawbreakers go off in a Grand Pop.
- *  - A Gumdrop still counts as its color in a match (the match leaves a fresh one). Bigger candy is never part of a
- *    match: it leaves the jar by merging, or by filling one of the stage's orders.
+ *  - A Gumdrop still counts as its color in a match (the match leaves a fresh one). Bigger candy is never part of one.
+ *  - Orders are a bonus: a candy one asks for leaves the jar for double points.
  * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
  */
 export type CandySize = 1 | 2 | 3;
@@ -34,9 +34,15 @@ export interface KitchenRules {
   tip: boolean;
 }
 
-/** Points, before the chain and the speed's multiplier. Bigger is worth far more than the matches it took. */
+/** What a candy is worth to an order, before the chain and the speed's multiplier. */
 export const CANDY_POINTS: Record<CandySize, number> = { 1: 20, 2: 120, 3: 500 };
-export const GRAND_POINTS = 2500;
+/**
+ * A bite scores by the square of the Jellies in it, times 1 for a Bonbon, 2 for a Jawbreaker and 3 for a Grand Pop: one
+ * big bite beats many little ones. Candy that eats nothing scores nothing, so there's no leaving the last Jelly alive
+ * to cook for points (when candy paid for itself, dragging a stage out scored twice what playing it well did).
+ */
+export const BITE_POINTS = 20;
+export const bitePoints = (jellies: number, into: CandySize | 4): number => BITE_POINTS * jellies * jellies * (into - 1);
 /** A filled order pays this many times the candy's points. */
 export const ORDER_MULT = 2;
 /** Tip the Jar: how much of the meter a merge fills (bigger merges more), and a plain match. */
@@ -82,11 +88,18 @@ export function putCandy(board: Board, c: Candy): void {
   for (const p of candyCells(c)) board.set(p.x, p.y, { kind: 'half', color: c.color, link: null, candy: c.id, size: c.size });
 }
 
-/** Do two candies share an edge? */
+/** Do two candies touch, along an edge or at a corner? */
 export function touching(a: Candy, b: Candy): boolean {
   const gapX = Math.max(a.x, b.x) - Math.min(a.x + a.size, b.x + b.size);
   const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.size, b.y + b.size);
-  return (gapX === 0 && gapY < 0) || (gapY === 0 && gapX < 0);
+  return gapX <= 0 && gapY <= 0;
+}
+
+/** The cells right around a candy, corners too. */
+function around(c: { x: number; y: number; size: number }): Pos[] {
+  return candyCells({ x: c.x - 1, y: c.y - 1, size: c.size + 2 }).filter(
+    (p) => p.x >= 0 && p.x < W && p.y >= 0 && p.y < H && (p.x < c.x || p.x >= c.x + c.size || p.y < c.y || p.y >= c.y + c.size),
+  );
 }
 
 export interface Merge {
@@ -161,7 +174,7 @@ function makeRoom(board: Board, x: number, y: number, size: number): Board {
 }
 
 /**
- * Where two candies would grow to: over as much of the two as it can, then where it gobbles the most Jellies, then low.
+ * Where two candies would grow to: over as much of the two as it can, then where it eats the most Jellies, then low.
  * Loose things there are shoved aside; what's stuck is gobbled, but a stuck candy means there's no room.
  */
 function growSpot(board: Board, a: Candy, b: Candy): { x: number; y: number; gobbled: Pos[]; moves: Move[] } | null {
@@ -176,8 +189,9 @@ function growSpot(board: Board, a: Candy, b: Candy): { x: number; y: number; gob
       const over = [overlap(a, x, y, size), overlap(b, x, y, size)];
       if (!over[0] || !over[1]) continue;
       const after = makeRoom(bare, x, y, size);
-      const gobbled = candyCells({ x, y, size }).filter((p) => after.get(p.x, p.y));
-      if (gobbled.some((p) => after.get(p.x, p.y)!.candy)) continue;
+      const under = candyCells({ x, y, size }).filter((p) => after.get(p.x, p.y));
+      if (under.some((p) => after.get(p.x, p.y)!.candy)) continue;
+      const gobbled = [...under, ...around({ x, y, size }).filter((p) => after.get(p.x, p.y)?.kind === 'jelly')];
       const jellies = gobbled.filter((p) => after.get(p.x, p.y)!.kind === 'jelly').length;
       const v = (over[0] + over[1]) * 10000 + jellies * 500 - (gobbled.length - jellies) * 40 - y;
       if (v > bestV) {

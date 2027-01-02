@@ -220,7 +220,7 @@ const placeOverlays = () => {
   }
   // in-game tips: portrait (3.33+), over the top strip, ending just above the jar, never over the play area; landscape,
   // inside the jar below the corner buttons, where the stack rarely reaches early on
-  if (document.body.classList.contains('topbar')) placeTip(ox + jar.x + 10, oy + jar.y - (game?.kitchen ? jar.cell * 0.95 : 4), jar.jarSize.w - 20, true);
+  if (document.body.classList.contains('topbar')) placeTip(ox + jar.x + 10, oy + jar.y - (jar.guideOnLid ? jar.cell * 0.95 : 4), jar.jarSize.w - 20, true);
   else placeTip(ox + jar.x + 10, oy + jar.y + Math.max(64, jar.cell * 2.2), jar.jarSize.w - 20);
   // Sugar Rush button: the jar's top-left corner, clear of the spawn columns and the stack
   const rb = document.getElementById('rushbtn');
@@ -1427,7 +1427,7 @@ function togglePause(): void {
     if (journeyIdx !== null) {
       const i = journeyIdx;
       const jarNo = duet?.jar;
-      showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i, jarNo)), () => leaveStage(() => openJourney({ focus: i })), applySettings, game.kitchen ? undefined : curPoints());
+      showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i, jarNo)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
     } else showPause(settings, resume, quitLevel, applySettings, saveAndExit, curPoints());
   }
 }
@@ -1876,7 +1876,7 @@ function onGameEvents(events: GameEvent[]): void {
         break;
       case 'pop':
         audio.pop(e.cells.length, e.cells.filter((c) => c.kind === 'jelly').map((c) => c.color));
-        if (game && game.jellies === 1 && !game.kitchen && lastOneFor !== game) {
+        if (game && game.jellies === 1 && lastOneFor !== game) {
           lastOneFor = game;
           setTimeout(() => audio.lastOne(), 350);
         }
@@ -2456,7 +2456,7 @@ app.ticker.add((ticker) => {
     const danger = game.dangerous;
     audio.setRush(game.rushing);
     rushFirstFill(game);
-    audio.setTension(tensionOf(game), danger, game.jellies === 1 && !game.kitchen && game.phase !== 'won' && game.phase !== 'lost');
+    audio.setTension(tensionOf(game), danger, game.jellies === 1 && game.phase !== 'won' && game.phase !== 'lost');
     if (danger && !wasDanger) audio.jellyEek();
     if (!danger && wasDanger && game.phase !== 'lost') audio.phew();
     if (danger !== wasDanger) setMood(danger ? 'danger' : null);

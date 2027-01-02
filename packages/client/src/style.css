@@ -335,6 +335,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 .kt-want img { height: 24px; }
 .kt-want img.s3 { height: 30px; }
 .kt-want small { margin-left: 6px; }
+.kt-want .kt-j { margin: 0 6px 0 0; }
 .kt-no { flex: none; font-weight: 900; }
 .kt-what { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .kt-what small { font-size: 13px; font-weight: 600; opacity: 0.8; }

@@ -38,10 +38,10 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
   // a Drop Budget's par is its limit: the card says so instead of offering a bonus
   const parText = st.twist?.kind === 'dropBudget' ? 'your whole budget' : 'finish in fewer for a bonus';
   const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
-  if (st.kitchen) meta.splice(0, 1, ...(st.kitchen.rules.tip ? ['Tip the Jar'] : []));
+  if (st.kitchen?.rules.tip) meta.push('Tip the Jar');
   // a Duet's stars are for all its jars together, so the card says what's in the bank and what each jar is for
   const line = st.kitchen
-    ? [`<b>Make ${ordersText(st.kitchen.rules.orders)}</b>`, st.kitchen.text, bestLine(st.targets, best)].filter(Boolean).join('<br>')
+    ? ['<b>Clear every Jelly!</b>', st.kitchen.text, `Bonus: make ${ordersText(st.kitchen.rules.orders)}`, bestLine(st.targets, best)].filter(Boolean).join('<br>')
     : !duet
     ? bestLine(st.targets, best)
     : [

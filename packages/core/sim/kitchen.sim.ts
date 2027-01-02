@@ -20,7 +20,7 @@ test('kitchen', () => {
       const st: JourneyStage = { ...s, seed: tune ? s.seed : 4200 + i * 97, par: 0 };
       const g = new Game(kitchenOptions(st));
       const r = playLevel(g, { think: tune ? i * 13 : 45 }, 110);
-      rows.push(`${st.seed}:${r.won ? 'W' : g.phase === 'lost' ? 'L' : '-'}${g.drops}d ${Math.round(g.frame / 60)}s ${g.score}p [${g.candyMade}] t${g.tips} g${g.gobbled} o${g.orders.map((o) => o.done)}`);
+      rows.push(`${st.seed}:${g.jellies}left ${r.won ? 'W' : g.phase === 'lost' ? 'L' : '-'}${g.drops}d ${Math.round(g.frame / 60)}s ${g.score}p [${g.candyMade}] t${g.tips} g${g.gobbled} o${g.orders.map((o) => o.done)}`);
     }
     process.stderr.write(`\nRESULT ${V} ${s.id}: ${rows.join(' | ')}\n`);
   }
