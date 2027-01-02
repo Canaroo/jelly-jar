@@ -10,6 +10,8 @@ export interface CandyFace {
   gulp?: number;
   happy?: boolean;
   worried?: boolean;
+  /** About to be popped: wide eyes, a round mouth and a bead of sweat, like a Jelly in the same spot. */
+  scared?: boolean;
   alpha?: number;
 }
 
@@ -76,6 +78,16 @@ export function drawCandy(g: Graphics, size: CandySize, color: Color, x: number,
   const ey = y + r * 0.02 * k;
   const ex = r * 0.3 * k;
   const er = r * (0.13 + gulp * 0.03) * k;
+  if (f.scared) {
+    for (const d of [-1, 1]) {
+      g.circle(x + d * r * 0.33, ey - r * 0.05, r * 0.27).fill(fill(0xffffff)).stroke({ width: Math.max(1.2, r * 0.07), color: INK, alpha: a });
+      g.circle(x + d * r * 0.3, ey - r * 0.12, r * 0.11).fill(fill(INK));
+    }
+    g.ellipse(x, y + r * 0.47, r * 0.13, r * 0.17).fill(fill(INK));
+    const drip = (f.t * 1.1) % 1;
+    g.circle(x + r * 0.78, y - r * 0.5 + drip * r * 0.5, r * 0.13).fill(fill(0xbfe9ff, 1 - drip * 0.6)).stroke({ width: 1, color: INK, alpha: 0.5 * a });
+    return;
+  }
   for (const d of [-1, 1]) {
     if (f.happy || blink) g.moveTo(x + d * ex - er, ey + er * 0.4).arc(x + d * ex, ey + er * 0.4, er, Math.PI, 0).stroke({ width: Math.max(1.2, er * 0.5), color: INK, alpha: a, cap: 'round' });
     else {

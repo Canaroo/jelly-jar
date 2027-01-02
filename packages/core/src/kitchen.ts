@@ -17,7 +17,8 @@ import type { PoppedCell } from './game';
  *  - Gumdrops and Bonbons stay where they land. A Jawbreaker is a heavy ball: a piece landing against it, or an edge
  *    under it, sends it rolling over Jellies and pills until a wall or another candy stops it (see findRoll).
  *  - Two touching Jawbreakers go off in a Grand Pop.
- *  - A Gumdrop still counts as its color in a match (the match leaves a fresh one). Bigger candy is never part of one.
+ *  - A Gumdrop counts as its color in a match, and that match pops clean and leaves no candy (4.6: it used to leave a
+ *    fresh Gumdrop, so nothing could clear one out of the way). Bigger candy is never part of a match.
  *  - Orders are a bonus: a candy one asks for leaves the jar for double points.
  *  - Shake the Jar, once its meter is full: every Jelly comes loose and the whole jar settles.
  * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
@@ -384,6 +385,19 @@ export function findMerge(board: Board, nextId: number): Merge | null {
       if (spot) return { a, b, into: { id: nextId, x: spot.x, y: spot.y, size: (a.size + 1) as CandySize, color: a.id > b.id ? a.color : b.color }, gobbled: spot.gobbled, moves: spot.moves };
     }
   return null;
+}
+
+/** The runs that leave a Gumdrop: not the ones with a Gumdrop in them, nor any that cross one of those. Those pop clean. */
+export function sweetLines(board: Board, lines: readonly MatchLine[]): MatchLine[] {
+  const key = (p: Pos) => p.y * W + p.x;
+  let left = [...lines];
+  const popped = new Set<number>();
+  for (;;) {
+    const clean = left.filter((l) => l.cells.some((p) => board.get(p.x, p.y)?.candy || popped.has(key(p))));
+    if (!clean.length) return left;
+    for (const l of clean) for (const p of l.cells) popped.add(key(p));
+    left = left.filter((l) => !clean.includes(l));
+  }
 }
 
 /** Where a match leaves its candy: on the piece that was just set, else the middle of the run. */

@@ -67,7 +67,7 @@ import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
   CANDY_CHAIN_MAX, CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, RATTLE_FRAMES, RATTLE_PER_MATCH, RATTLE_PER_MERGE,
-  applyShove, candies, candyCells, candyGravity, findRoll, rollOn, slipStep, rollLength, rollTime, findMerge, findOrder, gumdropSpots, putCandy,
+  applyShove, candies, candyCells, candyGravity, findRoll, rollOn, slipStep, rollLength, rollTime, findMerge, findOrder, gumdropSpots, sweetLines, putCandy,
   type Candy, type KitchenRules, type Merge, type Order, type OrderSize,
 } from './kitchen';
 import {
@@ -175,6 +175,8 @@ export interface PoppedCell {
   color: Color;
   kind: 'jelly' | 'half';
   toon?: ToonKind;
+  /** The Candy Kitchen: it was this Gumdrop (its id). */
+  candy?: number;
 }
 
 export interface GameOptions {
@@ -1233,20 +1235,21 @@ export class Game {
     const popped: PoppedCell[] = [];
     for (const p of this.clearingCells) {
       const c = this.board.get(p.x, p.y);
-      if (c) popped.push({ x: p.x, y: p.y, color: c.color, kind: c.kind, ...(c.toon ? { toon: c.toon } : {}) });
+      if (c) popped.push({ x: p.x, y: p.y, color: c.color, kind: c.kind, ...(c.toon ? { toon: c.toon } : {}), ...(c.candy ? { candy: c.candy } : {}) });
     }
     this.emit({ type: 'pop', cells: popped });
+    const sweet = this.kitchen ? sweetLines(this.board, this.matchLines) : [];
     this.jellies -= clearCells(this.board, this.clearingCells);
     this.clearingCells = [];
     if (this.kitchen) {
-      const made = gumdropSpots(this.matchLines, this.landed).map((s): Candy => ({ id: this.candyId++, x: s.x, y: s.y, size: 1, color: s.color }));
+      const made = gumdropSpots(sweet, this.landed).map((s): Candy => ({ id: this.candyId++, x: s.x, y: s.y, size: 1, color: s.color }));
       for (const c of made) {
         putCandy(this.board, c);
         this.candyMade[0]++;
       }
       this.matchLines = [];
       this.landed = [];
-      this.emit({ type: 'candyMade', candies: made });
+      if (made.length) this.emit({ type: 'candyMade', candies: made });
       if (this.jellies === 0) {
         this.levelBonus();
         this.phase = 'won';
