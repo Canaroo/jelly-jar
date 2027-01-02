@@ -3644,3 +3644,4 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 #stagecard.kitchen { border-color: var(--mint); }
 #champ.ch-kitchen { background: radial-gradient(70% 60% at 50% 36%, color-mix(in srgb, var(--red-65) 55%, transparent), transparent), repeating-conic-gradient(from 0deg at 50% 36%, var(--rose-15) 0 15deg, var(--rose-7) 15deg 30deg); }
 #champ.ch-kitchen .ch-kicker { color: var(--ink); background: var(--cream); }
+#panel .sid-no, .stage-id .sid-no { white-space: nowrap; }
