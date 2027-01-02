@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_STAGES, Board, Game, KITCHEN, candies, findMerge, findOrder, kitchenOptions, previewDrop, putCandy, type Candy, type CandySize, type Cell, type Color, type KitchenRules } from '../src';
+import { ALL_STAGES, Board, Game, KITCHEN, candies, feast, findMerge, findOrder, kitchenOptions, previewDrop, putCandy, type Candy, type CandySize, type Cell, type Color, type KitchenRules } from '../src';
 import { choosePlan, inputFor } from '../src/bot';
 
 const jelly = (color: Color): Cell => ({ kind: 'jelly', color, link: null });
@@ -125,6 +125,18 @@ describe('the Candy Kitchen', () => {
     expect(sizes(g)).toEqual([2]);
     expect([g.jellies, g.gobbled]).toEqual([3, 3]);
     expect([g.board.get(1, 0)?.kind, g.board.get(3, 3)?.kind]).toEqual(['jelly', 'jelly']);
+  });
+
+  it('eats the Jellies around it one at a time, clockwise from the top, and is done before the merge ends', () => {
+    const into = candy(9, 3, 1, 2, 0);
+    const f = feast({ into, gobbled: [{ x: 3, y: 1 }, { x: 2, y: 1 }, { x: 4, y: 0 }, { x: 5, y: 3 }, { x: 4, y: 3 }] });
+    expect(f.ring).toEqual([{ x: 4, y: 3 }, { x: 5, y: 3 }, { x: 4, y: 0 }, { x: 2, y: 1 }]); // not the one under it
+    expect(f.first + f.step * 3 + f.reach).toBeLessThanOrEqual(f.done);
+    expect(f.done).toBeLessThan(f.total);
+    // even the biggest meal stays under two seconds, and eating nothing takes no longer than the merge itself
+    const ring = Array.from({ length: 16 }, (_, i) => ({ x: i < 5 ? i : i < 10 ? i - 5 : i % 2 ? 0 : 4, y: i < 5 ? 0 : i < 10 ? 4 : 1 + ((i - 10) >> 1) }));
+    expect(feast({ into: candy(9, 1, 1, 3, 0), gobbled: ring }).total).toBeLessThan(120);
+    expect(feast({ into, gobbled: [] }).total).toBe(24);
   });
 
   it('is won when the last Jelly goes, eaten or matched, with orders only a bonus', () => {

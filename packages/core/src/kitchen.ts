@@ -113,6 +113,32 @@ export interface Merge {
   moves: Move[];
 }
 
+/**
+ * How a merge plays out, in frames: the two grow into one (swallowing what was right under it), then it eats the
+ * Jellies around it one after another, clockwise from the top, so it's plain which candy ate what.
+ */
+export interface Feast {
+  ring: Pos[];
+  /** When the first bite starts, how far apart they are, and how long each one takes. */
+  first: number;
+  step: number;
+  reach: number;
+  /** The last one is down. */
+  done: number;
+  total: number;
+}
+export function feast(m: Pick<Merge, 'into' | 'gobbled'>): Feast {
+  const c = m.into;
+  if (!c) return { ring: [], first: 0, step: 0, reach: 0, done: GRAND_FRAMES, total: GRAND_FRAMES };
+  const turn = (p: Pos) => (Math.atan2(p.x + 0.5 - c.x - c.size / 2, p.y + 0.5 - c.y - c.size / 2) + Math.PI * 2) % (Math.PI * 2);
+  const ring = m.gobbled.filter((p) => p.x < c.x || p.x >= c.x + c.size || p.y < c.y || p.y >= c.y + c.size).sort((a, b) => turn(a) - turn(b));
+  const first = MERGE_FRAMES + 6;
+  const reach = 15;
+  const step = ring.length > 1 ? Math.min(7, 42 / (ring.length - 1)) : 0;
+  const done = ring.length ? Math.ceil(first + step * (ring.length - 1) + reach) : MERGE_FRAMES;
+  return { ring, first, step, reach, done, total: done + (ring.length ? 10 : 0) };
+}
+
 export interface Move {
   from: Pos;
   x: number;

@@ -30,7 +30,7 @@ export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
  * Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist and (4.2+) what each star takes and your best so
  * far. It stays up until leaveStageCard: main.ts holds the round for a tap, so nobody starts without the goals.
  */
-export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }, duet?: { jar: number; banked: number; gifts: number }): void {
+export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }, duet?: { jar: number; banked: number; gifts: number }, orders = ''): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
   const jars = st.duet?.jars.length ?? 0;
@@ -38,10 +38,10 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
   // a Drop Budget's par is its limit: the card says so instead of offering a bonus
   const parText = st.twist?.kind === 'dropBudget' ? 'your whole budget' : 'finish in fewer for a bonus';
   const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
-  if (st.kitchen?.rules.tip) meta.push('Tip the Jar');
+  if (st.kitchen) meta.splice(1, 1); // pictures over words: the jar, the stars and the bonus
   // a Duet's stars are for all its jars together, so the card says what's in the bank and what each jar is for
   const line = st.kitchen
-    ? ['<b>Clear every Jelly!</b>', st.kitchen.text, `Bonus: make ${ordersText(st.kitchen.rules.orders)}`, bestLine(st.targets, best)].filter(Boolean).join('<br>')
+    ? `<span class="kt-bonus" role="img" aria-label="Bonus: ${ordersText(st.kitchen.rules.orders)}"><b>Bonus</b>${orders}${st.kitchen.rules.orders.every((o) => o.color === null) ? '<small>any color</small>' : ''}</span>`
     : !duet
     ? bestLine(st.targets, best)
     : [
@@ -54,7 +54,7 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
       .map((g) => `<div class="${g.got ? 'got' : ''}" aria-label="${g.stars} star${g.stars > 1 ? 's' : ''}: ${g.text}${g.got ? ', earned' : ''}"><span aria-hidden="true">${'★'.repeat(g.stars)}</span><b>${g.text}</b></div>`)
       .join('')}</div>
     ${line ? `<div class="gbest">${line}</div>` : ''}
-    ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>: ${parText}</div>` : ''}`;
+    ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>${st.kitchen ? '' : `: ${parText}`}</div>` : ''}`;
   showCard(kicker, st.label, st.kitchen ? st.kitchen.name : st.duet ? st.duet.name : stageTheme(st).name, meta, null, twist, par, goals);
 }
 

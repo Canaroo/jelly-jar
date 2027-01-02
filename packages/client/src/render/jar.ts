@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, previewDrop, type Candy, type DropPreview } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, MERGE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -324,6 +324,8 @@ export class JarView extends Container {
   private shakeAt = -9;
   private shakeDur = 0;
   private jigAmp = 0;
+  private tipAt = -9;
+  private tipTo = 0;
   private jigAt = -9;
   /** Santa hats to draw once every cell is down: x, y, sx, sy, rot, ay, key, side, squashed. */
   private hats: number[][] = [];
@@ -501,6 +503,19 @@ export class JarView extends Container {
     return u <= 0 ? 0 : 0.5 + 0.54 * u * (2 - u);
   }
 
+  /** How far through its growing the merge is (0-1); the eating comes after. */
+  private growOf(game: Game): number {
+    const m = game.cooking?.merge;
+    return m?.into ? Math.min(1, (game.clearProgress * feast(m).total) / MERGE_FRAMES) : game.clearProgress;
+  }
+
+  /** Bite `i` of a feast: how far the tongue is out, and how far it has pulled its Jelly in (1: swallowed). */
+  private biteAt(f: Feast, i: number, frame: number): { out: number; pull: number } {
+    const u = (frame - f.first - f.step * i) / f.reach;
+    const pull = Math.max(0, Math.min(1, (u - 0.4) / 0.6));
+    return { out: Math.max(0, Math.min(1, u / 0.32)), pull: pull * pull };
+  }
+
   /** What the Drop would set off where it is now: worked out again only when it moves (or the jar changes). */
   private ahead: DropPreview = { lean: [], eaten: [] };
   private aheadKey = '';
@@ -531,7 +546,7 @@ export class JarView extends Container {
       else if (!cell.link) rests.push({ key: cell, x: x + 0.5, y: y + 0.5, w: 1, h: 1, round: false });
     });
     const m = game.cooking?.merge;
-    const r = m?.into ? this.swellAt(game.clearProgress) : 0;
+    const r = m?.into ? this.swellAt(this.growOf(game)) : 0;
     const swell = m?.into && r > 0 ? { x: m.into.x + m.into.size / 2, y: m.into.y + m.into.size / 2, r: (m.into.size / 2) * r } : null;
     this.bodies.onHit = (x, y, power, round) => this.rippleFrom([{ x: x - 0.5, y: y - 0.5 }], new Set(), (round ? 0.1 : 0.05) * power);
     this.bodies.update(rests, walls, swell, m ? [m.a.id, m.b.id] : [], t, dt);
@@ -540,7 +555,7 @@ export class JarView extends Container {
   /** The Candy Kitchen's candies: falling, merging (the two rush together and the new one swells up) and leaving for the orders. */
   private renderCandy(g: Graphics, game: Game, t: number): void {
     const c = this.cell;
-    const k = game.clearProgress;
+    const k = this.growOf(game);
     const cook = game.cooking;
     const all = candies(game.board);
     const matched = new Set(cook ? [] : game.clearingCells.map((p) => p.y * W + p.x));
@@ -590,7 +605,43 @@ export class JarView extends Container {
         drawCandy(g, q.size, q.color, m.x + (to.x - m.x) * go + shake, m.y + (to.y - m.y) * go, q.size * c * (into ? 1 - 0.12 * go : 1 + 0.14 * k), { t, seed: q.id, gulp: into ? 0.3 : k, happy: !into && k > 0.5 });
       }
       const r = this.swellAt(k);
-      if (into && r > 0) drawCandy(g, into.size, into.color, to.x, to.y, into.size * c * r, { t, seed: into.id, gulp: cook.merge.gobbled.length ? Math.sin(k * Math.PI) : 0, happy: k > 0.8 });
+      if (into && r > 0) {
+        const f = feast(cook.merge);
+        const now = game.clearProgress * f.total;
+        const own = PALETTE[into.color];
+        let fed = 0;
+        let bump = 0;
+        let open = 0;
+        // its tongue, in its own color, out to each Jelly in turn and back with it
+        f.ring.forEach((p, i) => {
+          const b = this.biteAt(f, i, now);
+          if (b.pull >= 1) {
+            fed++;
+            bump += Math.exp(-(now - f.first - f.step * i - f.reach) / 4);
+            return;
+          }
+          if (!b.out) return;
+          open = Math.max(open, b.out);
+          // it sticks to the near side of the Jelly, so the face stays in view
+          const jx = (p.x + 0.5) * c - to.x;
+          const jy = (VISIBLE_H - p.y - 0.5) * c - to.y;
+          const far = Math.max(0, b.out * (1 - b.pull) - (c * 0.42 * (1 - b.pull)) / Math.hypot(jx, jy));
+          const tx = to.x + jx * far;
+          const ty = to.y + jy * far;
+          const mx = (to.x + tx) / 2 + (ty - to.y) * 0.12 * Math.sin(now * 0.6 + i);
+          const my = (to.y + ty) / 2 - (tx - to.x) * 0.12 * Math.sin(now * 0.6 + i);
+          g.moveTo(to.x, to.y).quadraticCurveTo(mx, my, tx, ty).stroke({ width: c * 0.34, color: OUTLINE, cap: 'round' });
+          g.circle(tx, ty, c * 0.29).fill({ color: OUTLINE });
+          g.moveTo(to.x, to.y).quadraticCurveTo(mx, my, tx, ty).stroke({ width: c * 0.22, color: mix(own, 0xffffff, 0.25), cap: 'round' });
+          g.circle(tx, ty, c * 0.22).fill({ color: mix(own, 0xffffff, 0.25) });
+        });
+        // fatter with every one it swallows
+        const fat = 1 + Math.min(0.3, 0.045 * fed) + Math.min(0.14, 0.12 * bump);
+        const full = f.ring.length > 0 && now >= f.done;
+        drawCandy(g, into.size, into.color, to.x, to.y, into.size * c * r * fat, {
+          t, seed: into.id, gulp: open || (k < 1 && cook.merge.gobbled.length ? Math.sin(k * Math.PI) : Math.min(0.5, bump * 0.5)), happy: full || (k > 0.8 && !f.ring.length),
+        });
+      }
     }
     if (cook?.ship) {
       // up and out of the jar to its place on the card
@@ -842,6 +893,7 @@ export class JarView extends Container {
     this.shakeMag = 0;
     this.shakeDur = 0;
     this.jigAmp = 0;
+    this.tipAt = -9;
     this.sideVersion = -1;
     this.vis = null;
     this.snapNext = true;
@@ -1289,20 +1341,40 @@ export class JarView extends Container {
           const cx = (spot.x + spot.size / 2) * c;
           const cy = (VISIBLE_H - spot.y - spot.size / 2) * c;
           const cols = [PALETTE[e.a.color], PALETTE[e.b.color], 0xffffff, 0xffe27a];
+          const size = e.into?.size ?? 4;
+          const own = PALETTE[spot.color];
+          const f = feast(e);
+          // everything it has to say is said at the candy itself
+          const sayY = Math.max(c * 1.3, cy - c * (size * 0.5 + 0.45));
           this.later(e.into ? 0.28 : 0.72, () => {
-            const size = e.into?.size ?? 4;
-            this.fx.ring(cx, cy, cols[1], c * 0.5, c * (size + 1.4), c * 0.16, 0.45);
-            this.fx.burstConfetti(cx, cy, 10 + size * 12, cols, 0.8 + size * 0.14);
-            if (e.points) this.fx.scorePop(e.points, cx, cy - c * size * 0.5, false);
-            this.kick(size * 2, size * 4);
+            this.fx.ring(cx, cy, own, c * 0.5, c * (size + 0.8), c * 0.14, 0.4);
+            this.kick(size * 1.5, size * 3);
             this.bodies.kick(spot.x + spot.size / 2, spot.y + spot.size / 2, e.into ? 1.6 + size * 1.3 : 12, e.into ? size + 1.6 : 7);
-            this.jiggle(0.03 * size);
-            this.fx.wordPopup(e.into ? `${CANDY_NAMES[e.into.size]}!` : 'GRAND POP!', mid, VISIBLE_H * c * 0.3, c * (e.into ? 0.62 + e.into.size * 0.12 : 1.15), [cols[1], 0xffffff], 1.2, 'cheer', e.into ? 0 : 1);
-            if (e.into && e.jellies) this.fx.popup(`Ate ${e.jellies} ${e.jellies === 1 ? 'Jelly' : 'Jellies'}!`, mid, VISIBLE_H * c * 0.3 + c * 1.05, 0xffffff, c * 0.46, 'gobble');
+            this.jiggle(0.02 * size);
+            if (!e.into || size === 3) this.fx.wordPopup(e.into ? `${CANDY_NAMES[e.into.size]}!` : 'GRAND POP!', mid, VISIBLE_H * c * 0.3, c * (e.into ? 0.98 : 1.15), [own, 0xffffff], 1.2, 'cheer', e.into ? 0 : 1);
             if (!e.into) {
               this.fx.flash(0xfff3c4, 0.4, 0.4);
               this.fx.ring(cx, cy, 0xffffff, c, c * 9, c * 0.3, 0.7);
             }
+          });
+          const under = e.jellies - f.ring.length;
+          f.ring.forEach((p, i) => {
+            const col = PALETTE[game.board.get(p.x, p.y)?.color ?? 0];
+            this.later((f.first + f.step * i + f.reach) / FPS, () => {
+              this.fx.burst(cx, cy, col, c, 5, 0.7);
+              if (i < f.ring.length - 1) this.fx.popup(String(under + i + 1), cx, sayY, 0xffffff, c * (0.8 + 0.03 * i), 'bite');
+            });
+          });
+          this.later(e.into ? f.done / FPS : 0.72, () => {
+            if (e.into && e.jellies) {
+              this.fx.popup(`Ate ${e.jellies}!`, Math.max(c * 1.4, Math.min((W - 1.4) * c, cx)), sayY, 0xffffff, c * Math.min(1.15, 0.85 + 0.03 * e.jellies), 'bite');
+              this.fx.ring(cx, cy, own, c * size * 0.5, c * (size + 2), c * 0.2, 0.45);
+              this.kick(2 + e.jellies, 4 + e.jellies);
+              this.jiggle(Math.min(0.09, 0.03 + 0.008 * e.jellies));
+              this.bodies.kick(cx / c, VISIBLE_H - cy / c, 2 + e.jellies * 0.5, size + 2);
+            }
+            this.fx.burstConfetti(cx, cy, 8 + size * 5 + e.jellies * 3, cols, 0.8 + size * 0.14);
+            if (e.points) this.fx.scorePop(e.points, cx, Math.max(c * 0.6, sayY - c * 0.85), false);
           });
           break;
         }
@@ -1314,6 +1386,8 @@ export class JarView extends Container {
           break;
         }
         case 'tip':
+          this.tipAt = this.now;
+          this.tipTo = e.dir;
           this.kick(5, 16);
           this.fx.wordPopup(e.dir < 0 ? '◀ Tip!' : 'Tip! ▶', mid, VISIBLE_H * c * 0.3, c * 0.95, [0x7cf0ff, 0xffffff], 1, 'cheer');
           break;
@@ -2006,6 +2080,10 @@ export class JarView extends Container {
     const ja = t - this.jigAt;
     const jig = this.jigAmp * Math.exp(-ja * 7) * Math.cos(ja * 26);
     this.jarLayer.scale.set(this.stretch * (1 + jig * 0.6), 1 - jig);
+    // Tip the Jar: over it leans, holds while things slide, then rocks back upright
+    const ta = t - this.tipAt;
+    const lean = ta < 0.16 ? ta / 0.16 : ta < 0.6 ? 1 : ta < 2 ? Math.exp(-(ta - 0.6) * 5) * Math.cos((ta - 0.6) * 11) : 0;
+    this.jarLayer.rotation = this.tipTo * 0.045 * lean;
 
     // liquid tint + danger glow
     const tg = this.tintG.clear();
@@ -2236,9 +2314,24 @@ export class JarView extends Container {
 
     let appeared = 0;
     const merge = game.cooking?.merge;
-    const eaten = merge ? new Set(merge.gobbled.map((p) => p.y * W + p.x)) : null;
-    const eatTo = merge?.into ? { x: (merge.into.x + merge.into.size / 2) * c, y: (VISIBLE_H - merge.into.y - merge.into.size / 2) * c } : null;
+    const eaten = new Set(merge?.gobbled.map((p) => p.y * W + p.x));
+    const into = merge?.into ?? null;
+    const meal = merge && into ? feast(merge) : null;
+    const mealAt = meal ? cp * meal.total : 0;
+    const bite = new Map(meal?.ring.map((p, i) => [p.y * W + p.x, i]));
+    const eatTo = into ? { x: (into.x + into.size / 2) * c, y: (VISIBLE_H - into.y - into.size / 2) * c } : null;
     const g = this.cells.clear();
+    if (meal?.ring.length && into) {
+      // its bite: the cells around it light up in its own color until it's done
+      const a = Math.min(1, mealAt / 12) * Math.min(1, Math.max(0, (meal.total - mealAt) / 10));
+      const x0 = Math.max(0, into.x - 1);
+      const x1 = Math.min(W, into.x + into.size + 1);
+      const y0 = Math.max(0, into.y - 1);
+      const y1 = into.y + into.size + 1;
+      g.roundRect(x0 * c + 2, (VISIBLE_H - y1) * c + 2, (x1 - x0) * c - 4, (y1 - y0) * c - 4, c * 0.6)
+        .fill({ color: PALETTE[into.color], alpha: 0.34 * a })
+        .stroke({ width: Math.max(2, c * 0.08), color: mix(PALETTE[into.color], 0xffffff, 0.5), alpha: 0.9 * a });
+    }
     for (let y = 0; y < VISIBLE_H; y++) {
       for (let x = 0; x < W; x++) {
         const cell = game.board.get(x, y);
@@ -2257,10 +2350,21 @@ export class JarView extends Container {
         let rot = 0;
         let waveAge = -1;
 
-        if (eaten?.has(key)) {
-          // gobbled: sucked into the growing candy's mouth (or swelling up before a Grand Pop)
-          const e = game.clearProgress ** 1.6;
+        const nth = bite.get(key);
+        if (nth !== undefined && meal && eatTo) {
+          // waiting its turn it can only tremble; then the tongue has it, and in it goes
+          const b = this.biteAt(meal, nth, mealAt);
+          if (b.pull >= 1) continue;
+          sx = sy = 1 - 0.7 * b.pull;
+          dx = (eatTo.x - (px + c / 2)) * b.pull + Math.sin(t * 52 + key * 2) * c * 0.035;
+          dy = (eatTo.y - (py + c / 2)) * b.pull;
+          rot = b.pull * 1.6 * (x % 2 ? 1 : -1) + Math.sin(t * 41 + key) * 0.06;
+          ay = 0.5;
+        } else if (eaten.has(key)) {
+          // right where it grows: swallowed as it does (or swelling up before a Grand Pop)
+          const e = this.growOf(game) ** 1.6;
           if (eatTo) {
+            if (e >= 1) continue;
             sx = sy = Math.max(0.02, 1 - e);
             dx = (eatTo.x - (px + c / 2)) * e;
             dy = (eatTo.y - (py + c / 2)) * e;
@@ -2543,6 +2647,7 @@ export class JarView extends Container {
           else if (fw && fwAge >= 0 && fwAge < 1.3) mood = 'sad';
           else if (byColor[cell.color] === 1 || key === loneKey) mood = 'panic';
           else if (danger) mood = 'glee';
+          else if (nth !== undefined) mood = 'terror';
           else if (doomed.has(key)) mood = 'panic';
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';

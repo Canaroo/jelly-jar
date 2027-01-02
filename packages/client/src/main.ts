@@ -5,9 +5,9 @@ import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, duetOptions, jarName, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
-import { KITCHEN, addKitchen, kitchenOptions } from '@jelly/core';
+import { KITCHEN, addKitchen, feast, kitchenOptions } from '@jelly/core';
 import { drawCandy } from './render/candy';
-import { showKitchenGuide, showKitchenMenu } from './ui/kitchen';
+import { TIP_JAR, ordersHtml, showKitchenGuide, showKitchenMenu } from './ui/kitchen';
 import { drawToon } from './render/toon';
 import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -1109,7 +1109,7 @@ function startStage(index: number, jarNo = 0): void {
   startWait = null;
   introUntil = Infinity; // until the card's Start (4.2+; it left on its own after CARD_HOLD before)
   const goalsCard = () => {
-    showJourneyCard(st, g.jellies, g.par, loadJourney()[st.id], duet ? { jar: duet.jar, banked: takesTotal(duet.before), gifts: g.gifts.length } : undefined);
+    showJourneyCard(st, g.jellies, g.par, loadJourney()[st.id], duet ? { jar: duet.jar, banked: takesTotal(duet.before), gifts: g.gifts.length } : undefined, st.kitchen ? ordersHtml(candyPic, st.kitchen.rules.orders) : '');
     startWait = time;
   };
   if (st.twist && !duet?.jar) {
@@ -1890,16 +1890,19 @@ function onGameEvents(events: GameEvent[]): void {
         // a run up the scale: longer and higher for bigger candy; a Grand Pop gets the fireworks
         const steps = e.into ? e.into.size + 1 : 7;
         for (let i = 0; i < steps; i++) setTimeout(() => audio.plip(i + (e.into?.size ?? 1), 9), i * 75);
+        const f = feast(e);
+        // a pop for each Jelly as it goes down, climbing, and a happy boing when it's full
+        f.ring.forEach((_, i) => setTimeout(() => audio.plip(i + 2, 11), ((f.first + f.step * i + f.reach) * 1000) / 60));
         setTimeout(() => {
-          if (e.into) audio.boing(0.03 * e.into.size);
+          if (e.into) audio.boing(0.03 * e.into.size + 0.006 * e.jellies);
           else {
             audio.firework(true);
             audio.jellyOoh(4);
           }
-          if (e.into?.size === 3) audio.jellyOoh(3);
-          haptic(e.into && e.into.size < 3 ? 'clear' : 'chain');
+          if (e.into?.size === 3 || e.jellies >= 5) audio.jellyOoh(3);
+          haptic(e.into && e.into.size < 3 && e.jellies < 5 ? 'clear' : 'chain');
           updateHud();
-        }, e.into ? 280 : 720);
+        }, e.into ? Math.max(280, (f.done * 1000) / 60) : 720);
         break;
       }
       case 'orderFilled':
@@ -2196,13 +2199,13 @@ let rushHeldSince = 0;
 const RUSH_HELD_SHOW_MS = 300;
 /** The Rush second last shown (the final countdown ticks once per second). */
 let rushSecs = -1;
-/** The Candy Kitchen's Tip the Jar, in Sugar Rush's place: a cup that fills, and leans the way the jar would tip. */
+/** The Candy Kitchen's Tip the Jar, in Sugar Rush's place: a little jar with a face. It dozes while it fills, then wakes and leans the way the jar would tip. */
 let tipCan: HTMLElement | null = null;
 function updateTipButton(g: Game, inIntro: boolean): void {
   if (!tipCan) {
     tipCan = document.createElement('span');
     tipCan.className = 'tipcan';
-    tipCan.innerHTML = '<b></b>';
+    tipCan.innerHTML = TIP_JAR;
     rushBtn.prepend(tipCan);
     rushBtn.classList.add('tipper');
     rushBtn.title = 'Tip the Jar (R)';
@@ -2215,8 +2218,7 @@ function updateTipButton(g: Game, inIntro: boolean): void {
     rushBtn.classList.toggle('hidden', !on);
     rushBtn.classList.toggle('ready', g.tipReady);
     rushBtn.classList.toggle('left', left);
-    tipCan.firstElementChild!.textContent = left ? '◀' : '▶';
-    rushTag.textContent = 'TIP!';
+    rushTag.textContent = !g.tipReady ? 'TIP' : left ? '◀ TIP!' : 'TIP! ▶';
     rushBtn.setAttribute('aria-label', g.tipReady ? `Tip the jar ${left ? 'left' : 'right'}` : 'Tip the Jar meter');
   }
   rushBtn.style.setProperty('--meter', g.tipMeter.toFixed(3));

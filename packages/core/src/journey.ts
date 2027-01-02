@@ -114,7 +114,7 @@ export interface JourneyStage {
   /** A Duet Hall stage (4.3+; see DUET): its name, and its jars, played one after the other. */
   duet?: Duet;
   /** A Candy Kitchen stage (trial; see kitchenStages.ts). */
-  kitchen?: { name: string; text: string; jellies: number; top: number; rules: KitchenRules };
+  kitchen?: { name: string; jellies: number; top: number; rules: KitchenRules };
   /**
    * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
    * three-a-world Journey (the same keys as before 3.24), "w-4" and "w-5" the two added in 3.24.

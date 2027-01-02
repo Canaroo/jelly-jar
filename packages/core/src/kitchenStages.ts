@@ -9,15 +9,15 @@ import type { Color, Pos } from './types';
  * the live game never sees them. Seeds, pars and targets come from sim/kitchen.sim.ts (TUNE=1).
  */
 const order = (size: CandySize, color: Color | null, need = 1) => ({ size, color, need });
-const PLANS: { name: string; text: string; jellies: number; top: number; rules: KitchenRules; speed: 'low' | 'med'; seed: number; par: number; two: number; three: number }[] = [
-  { name: 'First Batch', text: 'Match 4 to make a Gumdrop. Touch two and they grow, eating every Jelly around them!', jellies: 16, top: 5, rules: { orders: [order(2, null, 1)], tip: false }, speed: 'low', seed: 4588, par: 26, two: 1800, three: 2600 },
-  { name: 'Color Counter', text: 'The candy made last sets the color. Big bites score most, so grow where the Jellies are thick!', jellies: 28, top: 6, rules: { orders: [order(2, 0), order(2, 1), order(2, 2)], tip: true }, speed: 'low', seed: 4394, par: 32, two: 4500, three: 6800 },
-  { name: 'The Big Bite', text: 'Two Bonbons make a Jawbreaker, and a Jawbreaker eats a huge ring of Jellies!', jellies: 40, top: 7, rules: { orders: [order(3, null), order(3, null)], tip: true }, speed: 'med', seed: 4394, par: 30, two: 24000, three: 34000 },
+const PLANS: { name: string; jellies: number; top: number; rules: KitchenRules; speed: 'low' | 'med'; seed: number; par: number; two: number; three: number }[] = [
+  { name: 'First Batch', jellies: 16, top: 5, rules: { orders: [order(2, null, 1)], tip: false }, speed: 'low', seed: 4588, par: 26, two: 1800, three: 2600 },
+  { name: 'Color Counter', jellies: 28, top: 6, rules: { orders: [order(2, 0), order(2, 1), order(2, 2)], tip: true }, speed: 'low', seed: 4394, par: 32, two: 4500, three: 6800 },
+  { name: 'The Big Bite', jellies: 40, top: 7, rules: { orders: [order(3, null), order(3, null)], tip: true }, speed: 'med', seed: 4394, par: 30, two: 24000, three: 34000 },
 ];
 export const KITCHEN_FIRST = ALL_STAGES.length;
 export const KITCHEN: readonly JourneyStage[] = PLANS.map((p, k) => ({
   index: KITCHEN_FIRST + k,
-  kitchen: { name: p.name, text: p.text, jellies: p.jellies, top: p.top, rules: p.rules },
+  kitchen: { name: p.name, jellies: p.jellies, top: p.top, rules: p.rules },
   id: `K-${k + 1}`,
   label: `K-${k + 1}`,
   world: 6, // Cotton Candy's look and tune, for now

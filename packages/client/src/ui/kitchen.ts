@@ -10,12 +10,29 @@ const FLAVOR = ['red', 'blue', 'yellow'];
 export const orderText = (o: Pick<Order, 'size' | 'color' | 'need'>): string => `${o.need} ${o.color === null ? '' : `${FLAVOR[o.color]} `}${CANDY_NAMES[o.size]}${o.need > 1 ? 's' : ''}`;
 export const ordersText = (os: readonly Pick<Order, 'size' | 'color' | 'need'>[]): string => os.map(orderText).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
+/** The orders as pictures. */
+export const ordersHtml = (pic: Picture, os: readonly Pick<Order, 'size' | 'color' | 'need'>[]): string =>
+  os.flatMap((q, k) => Array.from({ length: q.need }, (_, i) => `<img class="s${q.size}" src="${pic(q.size, q.color ?? (((i + k) % 3) as Color))}" alt="" />`)).join('');
+
+/** The Tip the Jar button: a little jar whose syrup rises as the meter fills (--meter), with a face that wakes when it's full. */
+export const TIP_JAR = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs><clipPath id="tipclip"><rect x="8" y="12" width="32" height="32" rx="10"/></clipPath>
+  <pattern id="tipstripe" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ts-a" width="9" height="9"/><rect class="ts-b" width="4" height="9"/></pattern></defs>
+  <rect class="t-glass" x="8" y="12" width="32" height="32" rx="10"/>
+  <g clip-path="url(#tipclip)"><g class="t-level"><path class="t-syrup" d="M-20 2 q5.5 -4 11 0 t11 0 t11 0 t11 0 t11 0 t11 0 t11 0 V60 H-20Z"/></g></g>
+  <path class="t-shine" d="M13 20 v10"/>
+  <rect class="t-line" x="8" y="12" width="32" height="32" rx="10"/>
+  <rect class="t-lid" x="11" y="4" width="26" height="9" rx="3.5"/>
+  <g class="t-face t-sleep"><path d="M15 27 q3 2.6 6 0 M27 27 q3 2.6 6 0"/><path d="M22 33 h4"/></g>
+  <g class="t-face t-awake"><circle class="w" cx="18" cy="26" r="4"/><circle class="w" cx="30" cy="26" r="4"/><circle class="p" cx="18" cy="26.4" r="2"/><circle class="p" cx="30" cy="26.4" r="2"/><path class="m" d="M18.6 32 a5.4 5 0 0 0 10.8 0Z"/></g>
+</svg><i class="t-spark"></i><i class="t-spark"></i><i class="t-spark"></i>`;
+
 export function showKitchenMenu(pic: Picture, h: { onPlay: (index: number) => void; onGuide: () => void }): void {
   const best = loadJourney();
   const row = (s: JourneyStage) => {
     const b = best[s.id];
     const o = s.kitchen!.rules.orders;
-    return `<button class="btn kt-stage" data-i="${s.index}"><span class="kt-no">${s.label}</span><span class="kt-what"><b>${s.kitchen!.name}</b><span class="kt-want" role="img" aria-label="${s.kitchen!.jellies} Jellies. Bonus: ${ordersText(o)}"><small class="kt-j">${s.kitchen!.jellies} Jellies</small>${o.flatMap((q) => Array.from({ length: q.need }, (_, i) => `<img class="s${q.size}" src="${pic(q.size, q.color ?? (i as Color))}" alt="" />`)).join('')}${b ? `<small>Best ${b.score.toLocaleString('en-US')}</small>` : ''}</span></span><span class="kt-stars" aria-label="${b?.stars ?? 0} of 3 stars">${[1, 2, 3].map((n) => `<i class="${(b?.stars ?? 0) >= n ? 'on' : ''}">★</i>`).join('')}</span></button>`;
+    return `<button class="btn kt-stage" data-i="${s.index}"><span class="kt-no">${s.label}</span><span class="kt-what"><b>${s.kitchen!.name}</b><span class="kt-want" role="img" aria-label="${s.kitchen!.jellies} Jellies. Bonus: ${ordersText(o)}"><small class="kt-j">${s.kitchen!.jellies} Jellies</small>${ordersHtml(pic, o)}${b ? `<small>Best ${b.score.toLocaleString('en-US')}</small>` : ''}</span></span><span class="kt-stars" aria-label="${b?.stars ?? 0} of 3 stars">${[1, 2, 3].map((n) => `<i class="${(b?.stars ?? 0) >= n ? 'on' : ''}">★</i>`).join('')}</span></button>`;
   };
   show(`
     <h1 class="tab">Candy Kitchen</h1>

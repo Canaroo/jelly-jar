@@ -66,7 +66,7 @@ import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer
 import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
-  CANDY_POINTS, GRAND_FRAMES, bitePoints, MERGE_FRAMES, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
+  CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
   applyShove, candyCells, candyGravity, rollStep, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
   type Candy, type KitchenRules, type Merge, type Order,
 } from './kitchen';
@@ -962,7 +962,7 @@ export class Game {
       this.unsettled = true;
       const jellies = merge.gobbled.filter((p) => this.board.get(p.x, p.y)?.kind === 'jelly').length;
       this.gobbled += jellies;
-      this.timer = this.clearTotal = merge.into ? MERGE_FRAMES : GRAND_FRAMES;
+      this.timer = this.clearTotal = feast(merge).total;
       const points = this.candyPoints(bitePoints(jellies, merge.into?.size ?? 4));
       this.fillTip(TIP_PER_MERGE * (size - 1));
       this.emit({ type: 'candyMerge', ...merge, jellies, chain: this.chain, points });
