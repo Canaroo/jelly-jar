@@ -6,7 +6,7 @@ import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon
 import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
-import { Bodies, type Rest } from './bodies';
+import { Bodies, type Body, type Rest } from './bodies';
 import { EchoView } from './echo';
 import { MergeLadder, OrdersView, drawCandy } from './candy';
 import { hitstopFor, popPose } from './pop';
@@ -497,6 +497,25 @@ export class JarView extends Container {
     this.orders.layout(...this.trio.box);
   }
 
+  /** Jellies a Jawbreaker just rolled over. */
+  private pancakes: { x: number; y: number; color: Color; at: number }[] = [];
+  /** How far round each Jawbreaker has turned: with the ground it covers, and then it rocks back face up. */
+  private spin = new Map<number, { x: number; a: number; v: number; t: number }>();
+  private spinOf(id: number, b: Body, t: number): number {
+    let s = this.spin.get(id);
+    if (!s) this.spin.set(id, (s = { x: b.x, a: 0, v: 0, t }));
+    const dt = Math.min(0.05, t - s.t);
+    s.a += (b.x - s.x) / 1.5;
+    if (Math.abs(b.vx) < 1.5) {
+      const up = Math.round(s.a / (Math.PI * 2)) * Math.PI * 2;
+      s.v += ((up - s.a) * 60 - s.v * 7) * dt;
+      s.a += s.v * dt;
+    } else s.v = 0;
+    s.x = b.x;
+    s.t = t;
+    return s.a;
+  }
+
   /** How big a merge's new candy is, `k` of the way through (0 at first, 1 at the end, when it pops into place). */
   private swellAt(k: number): number {
     const u = (k - 0.3) / 0.7;
@@ -517,7 +536,7 @@ export class JarView extends Container {
   }
 
   /** What the Drop would set off where it is now: worked out again only when it moves (or the jar changes). */
-  private ahead: DropPreview = { lean: [], eaten: [] };
+  private ahead: DropPreview = { lean: [], rolls: [], eaten: [] };
   private aheadKey = '';
   private aheadAt = -9;
   private lookAhead(game: Game, t: number): void {
@@ -526,7 +545,7 @@ export class JarView extends Container {
     if (key === this.aheadKey) return;
     this.aheadKey = key;
     const was = this.ahead.eaten.length;
-    this.ahead = a ? previewDrop(game) : { lean: [], eaten: [] };
+    this.ahead = a ? previewDrop(game) : { lean: [], rolls: [], eaten: [] };
     if (!was) this.aheadAt = t;
   }
 
@@ -568,6 +587,34 @@ export class JarView extends Container {
       const b = this.bodies.get(q.id);
       return b ? { x: b.x * c, y: (VISIBLE_H - b.y) * c } : middle(q);
     };
+    // where a Jawbreaker would roll to, and the way it would go
+    for (const r of this.ahead.rolls) {
+      const from = all.find((q) => q.id === r.id);
+      if (!from) continue;
+      const end = middle({ x: r.x, y: r.y, size: 3 });
+      const own = mix(PALETTE[r.color], 0xffffff, 0.35);
+      g.circle(end.x, end.y, c * 1.42).fill({ color: own, alpha: 0.16 }).stroke({ width: Math.max(2, c * 0.07), color: own, alpha: 0.75 });
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 1.3 + i / 3) % 1;
+        const ax = where(from).x + r.dir * c * (1.55 + u * 0.9);
+        const s = c * 0.2;
+        g.poly([ax - r.dir * s * 0.6, where(from).y - s, ax + r.dir * s * 0.7, where(from).y, ax - r.dir * s * 0.6, where(from).y + s])
+          .fill({ color: 0xffffff, alpha: Math.sin(u * Math.PI) })
+          .stroke({ width: 2, color: OUTLINE, alpha: Math.sin(u * Math.PI), join: 'round' });
+      }
+    }
+    // flattened by a rolling Jawbreaker: a pancake, then a puff
+    this.pancakes = this.pancakes.filter((p) => t - p.at < 0.55);
+    for (const p of this.pancakes) {
+      const a = t - p.at;
+      if (a < 0) continue;
+      const sq = Math.min(1, a / 0.07);
+      const gone = Math.max(0, (a - 0.35) / 0.2);
+      placeUnit(g, p.x * c, (VISIBLE_H - p.y - 1) * c, c, 1 + 0.45 * sq, 1 - 0.8 * sq, 0, 0.5, 1);
+      drawJelly(g, p.color, c, t, gone, 'terror', p.x, undefined, 1 - gone);
+      g.resetTransform();
+    }
+    for (const id of this.spin.keys()) if (!all.some((q) => q.id === id)) this.spin.delete(id);
     for (const q of all) {
       const b = this.bodies.get(q.id);
       if (!b || cook?.ship?.candy.id === q.id) continue;
@@ -588,7 +635,7 @@ export class JarView extends Container {
       // a Gumdrop caught up in a match swells with the pills beside it
       const hit = matched.has(q.y * W + q.x);
       const s = q.size * c * pop * (hit ? 1 + 0.18 * k : 1);
-      const rot = hit ? Math.sin(t * 50 + q.id) * 0.07 * k : b.rot;
+      const rot = hit ? Math.sin(t * 50 + q.id) * 0.07 * k : q.size === 3 ? this.spinOf(q.id, b, t) : b.rot;
       const moving = Math.abs(b.vx) + Math.abs(b.vy) > 1.2;
       // a Gumdrop rocks on its foot; the round ones turn about their middle
       placeUnit(g, m.x - s / 2, m.y - s / 2 + (b.sq * s) / 2, s, 1 + b.sq * 0.75, 1 - b.sq, rot, 0.5, q.size === 1 ? 0.85 : 0.5);
@@ -906,6 +953,8 @@ export class JarView extends Container {
     this.trio.visible = !game.kitchen;
     this.orders.visible = game.kitchen;
     this.bodies.clear();
+    this.spin.clear();
+    this.pancakes = [];
     this.setLadder(game.kitchen);
     if (game.kitchen) this.layoutOrders();
     this.introDelay.clear();
@@ -1379,6 +1428,35 @@ export class JarView extends Container {
             }
             this.fx.burstConfetti(cx, cy, 8 + size * 5 + e.jellies * 3, cols, 0.8 + size * 0.14);
             if (e.points) this.fx.scorePop(e.points, cx, Math.max(c * 0.6, sayY - c * 0.85), false);
+          });
+          break;
+        }
+        case 'roll':
+          this.fx.popup('Roll!', mid, VISIBLE_H * c * 0.3, 0xffffff, c * 0.8, 'bite');
+          break;
+        case 'flatten':
+          for (const p of e.cells) {
+            const px = (p.x + 0.5) * c;
+            const py = (VISIBLE_H - p.y - 0.3) * c;
+            if (p.kind === 'jelly') this.pancakes.push({ x: p.x, y: p.y, color: p.color, at: this.now + 0.05 });
+            this.later(0.08, () => this.fx.burst(px, py, PALETTE[p.color], c, 6, 0.8));
+          }
+          this.kick(3, 4);
+          break;
+        case 'rollEnd': {
+          const q = e.candy;
+          const ex = (q.x + 1.5) * c;
+          const ey = (VISIBLE_H - q.y - 1.5) * c;
+          this.later(0.12, () => {
+            // bonk: whatever it ran into feels it
+            this.kick(7, 9);
+            this.jiggle(0.05);
+            this.bodies.kick(q.x + 1.5, q.y + 1.5, 5, 4);
+            this.fx.ring(ex + e.dir * c * 1.4, ey, 0xffffff, c * 0.2, c * 1.4, c * 0.14, 0.3);
+            if (!e.jellies) return;
+            const sayY = Math.max(c * 1.3, ey - c * 1.95);
+            this.fx.popup(`Flattened ${e.jellies}!`, Math.max(c * 2.2, Math.min((W - 2.2) * c, ex)), sayY, 0xffffff, c * 0.8, 'bite');
+            this.fx.scorePop(e.points, ex, Math.max(c * 0.6, sayY - c * 0.85), false);
           });
           break;
         }

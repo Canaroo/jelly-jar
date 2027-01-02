@@ -333,7 +333,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 .btn.kt-stage { display: flex; align-items: center; gap: 12px; text-align: left; height: auto; min-height: 64px; padding-block: 8px; }
 .kt-want { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
 .kt-want img { height: 24px; }
-.kt-want img.s3 { height: 30px; }
+.kt-want img.s3, .kt-want img.s4 { height: 30px; }
 .kt-want small { margin-left: 6px; }
 .kt-want .kt-j { margin: 0 6px 0 0; }
 .kt-no { flex: none; font-weight: 900; }
@@ -353,7 +353,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 .kt-bonus { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 15px; }
 .kt-bonus b { margin-right: 3px; }
 .kt-bonus img { height: 34px; }
-.kt-bonus img.s3 { height: 42px; }
+.kt-bonus img.s3, .kt-bonus img.s4 { height: 42px; }
 /* Shake the Jar: a sticker jar with a face, in the lollipop's corner. It dozes while the syrup rises, then wakes up
    and rattles in little bursts until it's used. */
 #rushbtn.shaker .lolli, #rushbtn.shaker .shake-tag { display: none; }

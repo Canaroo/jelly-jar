@@ -91,6 +91,12 @@ export function drawCandy(g: Graphics, size: CandySize, color: Color, x: number,
   else g.moveTo(x - r * 0.15 * k, my - r * 0.04 * k).quadraticCurveTo(x, my + r * 0.13 * k, x + r * 0.15 * k, my - r * 0.04 * k).stroke({ width: Math.max(1.2, r * 0.07 * k), color: INK, alpha: a, cap: 'round' });
 }
 
+/** The Grand Pop's mark: a spinning burst. */
+export function drawGrand(g: Graphics, x: number, y: number, r: number, t: number, alpha = 1): void {
+  g.star(x, y, 9, r, r * 0.62, t * 0.4).fill({ color: 0xffbe00, alpha }).stroke({ width: Math.max(1, r * 0.14), color: OUTLINE, alpha, join: 'round' });
+  g.star(x, y, 9, r * 0.5, r * 0.3, -t * 0.4).fill({ color: 0xffffff, alpha });
+}
+
 /**
  * What grows into what, always on screen (like the ring of fruit in watermelon games): 4 pills, Gumdrop, Bonbon,
  * Jawbreaker, pop. A candy glows while the jar holds a pair of it, and hops when that pair merges. On a phone it's the
@@ -150,8 +156,7 @@ export class MergeLadder extends Container {
         drawCandy(g, i as CandySize, ([0, 1, 2] as const)[i - 1], cx, cy, u * [0.74, 1, 0.92][i - 1] * (1 + hop * 0.25), { t, seed: i, happy: hop > 0 });
       } else {
         const r = u * 0.43 * (1 + hop * 0.3 + 0.05 * Math.sin(t * 3));
-        g.star(cx, cy, 9, r, r * 0.62, t * 0.4).fill({ color: 0xffbe00 }).stroke({ width: Math.max(1, u * 0.06), color: OUTLINE, join: 'round' });
-        g.star(cx, cy, 9, r * 0.5, r * 0.3, -t * 0.4).fill({ color: 0xffffff });
+        drawGrand(g, cx, cy, r, t);
       }
       at += (k + gap) * u;
       if (i < 4) {
@@ -231,10 +236,11 @@ export class OrdersView extends Container {
       const done = o.done >= o.need;
       const since = t - this.bumpAt[i];
       const b = since < 0.5 ? 1 + 0.4 * Math.exp(-since * 9) * Math.cos(since * 22) : 1;
-      const s = cell * [0.58, 0.8, 0.96][o.size - 1] * b;
+      const s = cell * [0.58, 0.8, 0.96, 0.9][o.size - 1] * b;
       // "any color" goes round the three
       const color = o.color ?? ((Math.floor(t / 0.9) % 3) as Color);
-      drawCandy(g, o.size, color, cx, cy, s, { t, seed: i, happy: done, alpha: done ? 0.4 : 1 });
+      if (o.size === 4) drawGrand(g, cx, cy, s / 2, t, done ? 0.4 : 1);
+      else drawCandy(g, o.size, color, cx, cy, s, { t, seed: i, happy: done, alpha: done ? 0.4 : 1 });
       const fs = Math.max(11, cell * 0.3);
       l.style.fontSize = fs;
       const left = o.need - o.done;

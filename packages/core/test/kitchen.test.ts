@@ -88,7 +88,7 @@ describe('the Candy Kitchen', () => {
     expect(g.candyMade[1]).toBe(2);
   });
 
-  it('round candy rolls off an edge to the lower side, and stays put when both sides are the same', () => {
+  it('small candy drops off an edge to the lower side, and stays put when both sides are the same', () => {
     const at = (x: number, step?: number) => candies(play((b) => {
       b.set(x, 0, jelly(0));
       b.set(x, 1, jelly(1));
@@ -174,6 +174,7 @@ describe('the Candy Kitchen', () => {
         const eaten: number[] = [];
         for (let f = 0, go = true; f < 3000 && go; f++)
           for (const e of g.step({ cmds: f ? [] : ['hard'], soft: false })) {
+            if (e.type === 'flatten') eaten.push(...e.cells.filter((p) => p.kind === 'jelly').map((p) => p.y * 8 + p.x).filter((i) => jellies.has(i)));
             if (e.type === 'candyMerge') eaten.push(...e.gobbled.map((p) => p.y * 8 + p.x).filter((i) => jellies.has(i)));
             if (e.type === 'spawn' || e.type === 'won' || e.type === 'lost') go = false;
           }
@@ -201,6 +202,89 @@ describe('the Candy Kitchen', () => {
     }).board)[0];
     expect(on(2, 3)).toMatchObject({ x: 2, y: 2, size: 2 });
     expect(on(3)).toMatchObject({ x: 1, y: 0, size: 2 });
+  });
+
+  describe('a Jawbreaker rolls', () => {
+    /** Drops the piece and plays on until the next one (or the win). */
+    const turn = (g: Game) => {
+      const ev = g.step({ cmds: ['hard'], soft: false });
+      for (let i = 0; i < 2000 && !ev.some((e) => e.type === 'spawn' || e.type === 'won'); i++) ev.push(...g.step({ cmds: [], soft: false }));
+      return ev;
+    };
+    /** The Jawbreaker at x 2-4 on the floor, and a Drop placed at `x`, `rot`. */
+    const push = (x: number, rot: number, setup: (b: Board) => void = () => {}) => {
+      const g = play((b) => {
+        putCandy(b, candy(50, 2, 0, 3, 1));
+        setup(b);
+      });
+      Object.assign(g.active!, { x, rot, a: 0, b: 2 });
+      const ev = turn(g);
+      return { g, ev, jaw: candies(g.board).find((c) => c.size === 3) };
+    };
+
+    it('away from a piece landing beside it or on one side of its top, until the wall', () => {
+      expect(push(1, 1).jaw).toMatchObject({ x: 5, y: 0 }); // standing at its left
+      expect(push(5, 1).jaw).toMatchObject({ x: 0, y: 0 }); // at its right
+      expect(push(2, 1).jaw).toMatchObject({ x: 5, y: 0 }); // on the left of its top
+      expect(push(4, 1).jaw).toMatchObject({ x: 0, y: 0 });
+      expect(push(3, 1).jaw).toMatchObject({ x: 2, y: 0 }); // dead centre: balanced
+      expect(push(7, 1).jaw).toMatchObject({ x: 2, y: 0 }); // not touching
+    });
+
+    it('flattening Jellies and pills on the way, for points, but not other candy', () => {
+      const { g, ev, jaw } = push(1, 1, (b) => {
+        b.set(5, 0, jelly(0));
+        b.set(6, 1, jelly(2));
+        b.set(6, 0, half(2));
+      });
+      expect(jaw).toMatchObject({ x: 5, y: 0 });
+      expect(g.jellies).toBe(1); // the far one
+      expect(ev.find((e) => e.type === 'rollEnd')).toMatchObject({ jellies: 2, points: 2 * 2 * 20 });
+      const held = push(1, 1, (b) => putCandy(b, candy(51, 6, 0, 1, 0)));
+      expect(held.jaw).toMatchObject({ x: 3, y: 0 });
+      expect(sizes(held.g).sort()).toEqual([1, 3]);
+    });
+
+    it('into another one for a Grand Pop, which can fill an order', () => {
+      const board = new Board();
+      putCandy(board, candy(50, 1, 0, 3, 1));
+      putCandy(board, candy(51, 5, 0, 3, 2));
+      board.set(0, 11, jelly(0));
+      const g = new Game({ level: 0, speed: 'low', seed: 7, board, kitchen: rules({ orders: [{ size: 4, color: null, need: 1 }] }) });
+      run(g, () => g.phase === 'falling');
+      expect(sizes(g)).toEqual([3, 3]);
+      Object.assign(g.active!, { x: 1, rot: 1, a: 0, b: 2 });
+      turn(g);
+      expect([sizes(g), g.candyMade[3], g.orders[0].done]).toEqual([[], 1, 1]);
+    });
+
+    it('off an edge, and wins the stage if it flattens the last Jelly', () => {
+      const edge = play((b) => {
+        for (let y = 0; y < 4; y++) b.set(0, y, jelly((y % 2) as Color));
+        b.set(6, 0, jelly(2)); // it has dropped to the floor by the time it gets here, so it flattens this
+        putCandy(b, candy(50, 0, 4, 3, 1));
+      });
+      expect(candies(edge.board)[0]).toMatchObject({ x: 5, y: 0 });
+      expect(edge.board.get(6, 0)?.candy).toBeTruthy();
+      expect(edge.jellies).toBe(5);
+      const board = new Board();
+      putCandy(board, candy(50, 2, 0, 3, 1));
+      board.set(6, 0, jelly(0));
+      const g = new Game({ level: 0, speed: 'low', seed: 7, board, kitchen: rules() });
+      run(g, () => g.phase === 'falling');
+      Object.assign(g.active!, { x: 1, rot: 1, a: 0, b: 2 });
+      turn(g);
+      expect(g.phase).toBe('won');
+    });
+
+    it('where the preview says it will', () => {
+      const g = play((b) => {
+        putCandy(b, candy(50, 2, 0, 3, 1));
+        b.set(6, 0, jelly(0));
+      });
+      Object.assign(g.active!, { x: 1, rot: 1, a: 0, b: 2 });
+      expect(previewDrop(g)).toMatchObject({ rolls: [{ id: 50, dir: 1, x: 5, y: 0 }], eaten: [{ x: 6, y: 0 }] });
+    });
   });
 
   it('an order takes only the candy it asks for', () => {

@@ -126,7 +126,9 @@ export class Bodies {
       b.vx = b.vy = b.rot = b.vr = b.sq = b.vs = 0;
       return false;
     }
-    b.vx += (Math.max(-MAX_PUSH, Math.min(MAX_PUSH, off * SPRING)) - b.vx * DAMP) * STEP;
+    // a Jawbreaker is heavy: it rolls right along with the rules (about 0.08 s behind), so it meets what it hits on time
+    const push = b.w === 3 ? off * 600 - b.vx * 48 : Math.max(-MAX_PUSH, Math.min(MAX_PUSH, off * SPRING)) - b.vx * DAMP;
+    b.vx += push * STEP;
     b.x += b.vx * STEP;
     if (b.x < b.w / 2 || b.x > W - b.w / 2) {
       b.x = Math.max(b.w / 2, Math.min(W - b.w / 2, b.x));

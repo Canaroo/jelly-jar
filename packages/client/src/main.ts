@@ -6,7 +6,7 @@ import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, duetOptions, jarName, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { KITCHEN, addKitchen, feast, kitchenOptions } from '@jelly/core';
-import { drawCandy } from './render/candy';
+import { drawCandy, drawGrand } from './render/candy';
 import { SHAKE_JAR, ordersHtml, showKitchenGuide, showKitchenMenu } from './ui/kitchen';
 import { drawToon } from './render/toon';
 import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
@@ -1217,12 +1217,13 @@ const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => 
 
 /** A candy's picture for the trial's menu and guide, drawn by the jar's own art. */
 const candyPics = new Map<string, string>();
-function candyPic(size: 1 | 2 | 3, color: Color): string {
+function candyPic(size: 1 | 2 | 3 | 4, color: Color): string {
   const key = `${size}${color}`;
   let url = candyPics.get(key);
   if (!url) {
     const g = new Graphics();
-    drawCandy(g, size, color, 80, 80, 150, { t: 0 });
+    if (size === 4) drawGrand(g, 80, 80, 70, 0);
+    else drawCandy(g, size, color, 80, 80, 150, { t: 0 });
     const canvas = app.renderer.extract.canvas({ target: g, resolution: 1, antialias: true }) as HTMLCanvasElement;
     url = canvas.toDataURL();
     g.destroy();
@@ -1900,11 +1901,29 @@ function onGameEvents(events: GameEvent[]): void {
             audio.jellyOoh(4);
           }
           if (e.into?.size === 3 || e.jellies >= 5) audio.jellyOoh(3);
+          if (e.into?.size === 3 && !seen('jellyjar.seen.jaw')) tip('A Jawbreaker rolls! Land a piece against one side to send it bowling the other way.', 7);
           haptic(e.into && e.into.size < 3 && e.jellies < 5 ? 'clear' : 'chain');
           updateHud();
         }, e.into ? Math.max(280, (f.done * 1000) / 60) : 720);
         break;
       }
+      case 'roll':
+        audio.boing(0.05);
+        haptic('clear');
+        break;
+      case 'flatten':
+        audio.pop(e.cells.length, e.cells.filter((p) => p.kind === 'jelly').map((p) => p.color));
+        haptic('clear');
+        updateHud();
+        break;
+      case 'rollEnd':
+        // as the ball is seen to get there
+        setTimeout(() => {
+          audio.hardDrop(6);
+          haptic('garbageLand');
+        }, 110);
+        updateHud();
+        break;
       case 'orderFilled':
         audio.toonEarned();
         haptic('chain');

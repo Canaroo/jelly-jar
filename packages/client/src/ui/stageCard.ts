@@ -41,7 +41,7 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
   if (st.kitchen) meta.splice(1, 1); // pictures over words: the jar, the stars and the bonus
   // a Duet's stars are for all its jars together, so the card says what's in the bank and what each jar is for
   const line = st.kitchen
-    ? `<span class="kt-bonus" role="img" aria-label="Bonus: ${ordersText(st.kitchen.rules.orders)}"><b>Bonus</b>${orders}${st.kitchen.rules.orders.every((o) => o.color === null) ? '<small>any color</small>' : ''}</span>`
+    ? `<span class="kt-bonus" role="img" aria-label="Bonus: ${ordersText(st.kitchen.rules.orders)}"><b>Bonus</b>${orders}${st.kitchen.rules.orders.some((o) => o.size === 4) ? '<small>Grand Pop</small>' : st.kitchen.rules.orders.every((o) => o.color === null) ? '<small>any color</small>' : ''}</span>`
     : !duet
     ? bestLine(st.targets, best)
     : [

@@ -1,7 +1,9 @@
 import { Board } from './board';
+import { clearCells } from './match';
 import { H, W } from './constants';
 import type { MatchLine } from './match';
 import type { Cell, Color, Pos } from './types';
+import type { PoppedCell } from './game';
 
 /**
  * The Candy Kitchen (trial): match 4 to make candy, touch two to grow it, and growing candy eats the Jellies around it.
@@ -11,7 +13,8 @@ import type { Cell, Color, Pos } from './types';
  *    Any colors will do, and the one made last sets the color.
  *  - The grown candy eats every Jelly it touches, corners too, and shoves pieces and other candy aside. Pieces that
  *    are stuck in its way are eaten; stuck candy stops it growing.
- *  - Round candy rolls off an edge into a lower gap beside it.
+ *  - Gumdrops and Bonbons stay where they land. A Jawbreaker is a heavy ball: a piece landing against it, or an edge
+ *    under it, sends it rolling over Jellies and pills until a wall or another candy stops it (see findRoll).
  *  - Two touching Jawbreakers go off in a Grand Pop.
  *  - A Gumdrop still counts as its color in a match (the match leaves a fresh one). Bigger candy is never part of one.
  *  - Orders are a bonus: a candy one asks for leaves the jar for double points.
@@ -19,10 +22,12 @@ import type { Cell, Color, Pos } from './types';
  * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
  */
 export type CandySize = 1 | 2 | 3;
-export const CANDY_NAMES: Record<CandySize, string> = { 1: 'Gumdrop', 2: 'Bonbon', 3: 'Jawbreaker' };
+/** What an order can ask for: a candy, or (4) a Grand Pop. */
+export type OrderSize = CandySize | 4;
+export const CANDY_NAMES: Record<OrderSize, string> = { 1: 'Gumdrop', 2: 'Bonbon', 3: 'Jawbreaker', 4: 'Grand Pop' };
 
 export interface Order {
-  size: CandySize;
+  size: OrderSize;
   /** null: any color will do. */
   color: Color | null;
   need: number;
@@ -30,13 +35,13 @@ export interface Order {
 }
 
 export interface KitchenRules {
-  orders: { size: CandySize; color: Color | null; need: number }[];
+  orders: { size: OrderSize; color: Color | null; need: number }[];
   /** Shake the Jar is in this stage. */
   shake: boolean;
 }
 
 /** What a candy is worth to an order, before the chain and the speed's multiplier. */
-export const CANDY_POINTS: Record<CandySize, number> = { 1: 20, 2: 120, 3: 500 };
+export const CANDY_POINTS: Record<OrderSize, number> = { 1: 20, 2: 120, 3: 500, 4: 1000 };
 /**
  * A bite scores by the square of the Jellies in it, times 1 for a Bonbon, 2 for a Jawbreaker and 3 for a Grand Pop: one
  * big bite beats many little ones. Candy that eats nothing scores nothing, so there's no leaving the last Jelly alive
@@ -53,6 +58,8 @@ export const RATTLE_PER_MATCH = 0.1;
 export const MERGE_FRAMES = 24;
 /** After things move, a beat for them to land and settle before the next match or merge. */
 export const REST_FRAMES = 12;
+/** A rolling Jawbreaker takes this long over each column. */
+export const ROLL_FRAMES = 6;
 export const SHIP_FRAMES = 34;
 export const GRAND_FRAMES = 44;
 /** How long the jar is shaken before everything drops. */
@@ -246,30 +253,80 @@ export function applyShove(board: Board, m: Merge): void {
   m.moves.forEach((q, i) => board.set(q.x, q.from.y, held[i]));
 }
 
-/**
- * Round candy rolls off an edge: one that could go a column over and down a row does, to the side with the longer
- * drop. With the same drop on both sides it stays balanced, so it's never a coin toss.
- */
-export function rollStep(board: Board): boolean {
-  let moved = false;
-  for (const c of candies(board).sort((a, b) => a.y - b.y)) {
-    const open = (x: number, y: number) => y >= 0 && Array.from({ length: c.size }, (_, i) => board.isFree(x + i, y)).every(Boolean);
-    const drop = (dir: -1 | 1): number => {
-      const edge = dir < 0 ? c.x - 1 : c.x + c.size;
-      if (edge < 0 || edge >= W) return 0;
-      for (let i = 0; i < c.size; i++) if (!board.isFree(edge, c.y + i)) return 0;
-      let n = 0;
-      while (open(c.x + dir, c.y - 1 - n)) n++;
-      return n;
-    };
-    const left = drop(-1);
-    const right = drop(1);
-    if (left === right) continue;
+/** The cells a candy would move into going one column over; null at the wall. */
+function nextCells(c: Candy, dir: -1 | 1): Pos[] | null {
+  const x = dir < 0 ? c.x - 1 : c.x + c.size;
+  return x < 0 || x >= W ? null : Array.from({ length: c.size }, (_, i) => ({ x, y: c.y + i }));
+}
+
+/** Nothing but the wall and other candy stops a Jawbreaker that has been set rolling. */
+const canBowl = (board: Board, c: Candy, dir: -1 | 1): boolean => !!nextCells(c, dir)?.every((p) => !board.get(p.x, p.y)?.candy);
+
+/** The side a candy would go over an edge to: the one with the longer drop, or 0 (none, or the same on both: it stays balanced). */
+function edgeOf(board: Board, c: Candy): -1 | 0 | 1 {
+  const drop = (dir: -1 | 1): number => {
+    if (!nextCells(c, dir)?.every((p) => board.isFree(p.x, p.y))) return 0;
+    let n = 0;
+    while (c.y - 1 - n >= 0 && Array.from({ length: c.size }, (_, i) => board.isFree(c.x + dir + i, c.y - 1 - n)).every(Boolean)) n++;
+    return n;
+  };
+  const left = drop(-1);
+  const right = drop(1);
+  return left === right ? 0 : left > right ? -1 : 1;
+}
+
+/** A Gumdrop or Bonbon left hanging over an edge drops off it. Otherwise they stay where they land. */
+export function slipStep(board: Board): boolean {
+  for (const c of candies(board)) {
+    const dir = c.size < 3 ? edgeOf(board, c) : 0;
+    if (!dir) continue;
     for (const p of candyCells(c)) board.set(p.x, p.y, null);
-    putCandy(board, { ...c, x: c.x + (left > right ? -1 : 1), y: c.y - 1 });
-    moved = true;
+    putCandy(board, { ...c, x: c.x + dir, y: c.y - 1 });
+    return true;
   }
-  return moved;
+  return false;
+}
+
+/**
+ * Jawbreakers are perfect balls, the only candy that rolls. Which one sets off, and which way, or null:
+ *  - a piece that just landed against its side sends it the other way, and so does one landing on the left or right of
+ *    its top (in the middle it stays balanced);
+ *  - one on an edge rolls off it.
+ * It's heavy: it keeps going, flattening Jellies and pills, until a wall or another candy stops it. (When pills stopped
+ * it, a player could set one rolling on only 1-8% of Drops; this way it's 25-33%, and the stages are no easier.)
+ */
+export function findRoll(board: Board, landed: readonly Pos[]): { id: number; dir: -1 | 1 } | null {
+  for (const c of candies(board)) {
+    if (c.size !== 3) continue;
+    let push = 0;
+    for (const p of landed) {
+      const cell = board.get(p.x, p.y);
+      if (!cell || cell.kind !== 'half' || cell.candy) continue;
+      const beside = p.y >= c.y && p.y < c.y + 3;
+      const onTop = p.y === c.y + 3;
+      if ((beside && p.x === c.x - 1) || (onTop && p.x === c.x)) push++;
+      if ((beside && p.x === c.x + 3) || (onTop && p.x === c.x + 2)) push--;
+    }
+    const dir = push > 0 ? 1 : -1;
+    if (push && canBowl(board, c, dir)) return { id: c.id, dir };
+    const edge = edgeOf(board, c);
+    if (edge) return { id: c.id, dir: edge };
+  }
+  return null;
+}
+
+/** A rolling Jawbreaker goes one column further, flattening what's there (returned, with how many were Jellies). Null: it's stopped. */
+export function rollOn(board: Board, id: number, dir: -1 | 1): { cells: PoppedCell[]; jellies: number } | null {
+  const c = candies(board).find((q) => q.id === id);
+  if (!c || !canBowl(board, c, dir)) return null;
+  const cells = nextCells(c, dir)!.flatMap((p) => {
+    const q = board.get(p.x, p.y);
+    return q ? [{ ...p, color: q.color, kind: q.kind }] : [];
+  });
+  const jellies = clearCells(board, cells);
+  for (const p of candyCells(c)) board.set(p.x, p.y, null);
+  putCandy(board, { ...c, x: c.x + dir });
+  return { cells, jellies };
 }
 
 /** The next merge the jar has ready, lowest first, or null. `nextId` names the new candy. */

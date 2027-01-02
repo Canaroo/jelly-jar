@@ -3,7 +3,7 @@ import { loadJourney } from './profile';
 import { hideOverlay, show } from './screens';
 
 /** The Candy Kitchen's trial menu and picture guide (only the trial build opens them; see main.ts). */
-type Picture = (size: 1 | 2 | 3, color: Color) => string;
+type Picture = (size: 1 | 2 | 3 | 4, color: Color) => string;
 
 const FLAVOR = ['red', 'blue', 'yellow'];
 /** "2 Bonbons", "1 red Jawbreaker". */
@@ -60,6 +60,7 @@ export function showKitchenGuide(pic: Picture, onDone: () => void, label: string
       <li><span class="kt-eq" aria-hidden="true">${img(1, 0)}<em>+</em>${img(1, 1)}<em>▶</em>${img(2, 1)}</span><p><b>Touch two to grow it.</b> Same size, any colors, and corners count. The newest one picks the color.</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Growing candy eats every Jelly it touches,</b> any color. It pushes pills aside.</p></li>
       <li><p><b>Look before you drop:</b> candies about to merge glow and lean in, and the Jellies they would eat start to shake.</p></li>
+      <li><span class="kt-eq" aria-hidden="true">${img(3, 0)}<em>▶</em>${img(3, 1)}<em>▶</em><img class="s3" src="${pic(4, 0)}" alt="" /></span><p><b>Jawbreakers roll!</b> Land a piece against one side and it bowls over Jellies and pills. If it hits another, it’s a Grand Pop.</p></li>
       <li><p><b>Shake the Jar</b> fills as you merge. Use it and every Jelly drops, so they’re packed in for a bigger bite.</p></li>
       <li><p><b>Clear every Jelly to win.</b> One big bite scores far more than little ones, and orders at the top are a bonus.</p></li>
     </ol>
