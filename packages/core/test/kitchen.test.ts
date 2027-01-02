@@ -112,6 +112,26 @@ describe('the Candy Kitchen', () => {
     expect(pair(4, 1, 2)).toBeNull(); // different sizes
   });
 
+  it('two Gumdrops wedged between Jawbreakers still merge: they pop out on top and eat what they touched', () => {
+    // the jar from a player's screenshot of K1-1 (4.4), where they just sat there
+    const g = play((b) => {
+      putCandy(b, candy(1, 1, 0, 3, 0));
+      putCandy(b, candy(2, 5, 1, 3, 2));
+      b.set(0, 0, { kind: 'half', color: 2, link: 'U' });
+      b.set(0, 1, { kind: 'half', color: 1, link: 'D' });
+      putCandy(b, candy(3, 0, 2, 1, 1));
+      b.set(5, 0, jelly(0));
+      b.set(6, 0, jelly(1));
+      putCandy(b, candy(4, 7, 0, 1, 2));
+      putCandy(b, candy(5, 4, 0, 1, 0));
+      putCandy(b, candy(6, 4, 1, 1, 0));
+    });
+    expect(sizes(g).sort()).toEqual([1, 1, 2, 3, 3]);
+    expect(g.board.get(5, 0)?.kind).not.toBe('jelly'); // it was touching them
+    expect(g.board.get(6, 0)?.kind).toBe('jelly'); // that one wasn't
+    expect(findMerge(g.board, 99)).toBeNull();
+  });
+
   it('a grown candy eats every Jelly it touches, whatever its color, and no others', () => {
     const g = play((b) => {
       putCandy(b, candy(1, 3, 0, 1, 0));

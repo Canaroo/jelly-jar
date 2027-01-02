@@ -220,29 +220,41 @@ function makeRoom(board: Board, x: number, y: number, size: number): Board {
 /**
  * Where two candies would grow to: over as much of the two as it can, then where it eats the most Jellies, then low.
  * Loose things there are shoved aside; what's stuck is gobbled, but a stuck candy means there's no room.
+ * With no room there at all (two Gumdrops down a gap between Jawbreakers), they pop out to the nearest place that has
+ * some, never further down, and eat the Jellies they were touching as well (4.5: before, they just sat there).
  */
 function growSpot(board: Board, a: Candy, b: Candy): { x: number; y: number; gobbled: Pos[]; moves: Move[] } | null {
   const size = a.size + 1;
   const bare = new Board([...board.cells]);
   for (const p of [...candyCells(a), ...candyCells(b)]) bare.set(p.x, p.y, null);
-  let best: { x: number; y: number; gobbled: Pos[]; after: Board } | null = null;
+  let best = null as { x: number; y: number; gobbled: Pos[]; after: Board } | null;
   let bestV = -1;
+  const grow = (x: number, y: number, value: (jellies: number, pills: number) => number, also: Pos[] = []): void => {
+    if (x + size > W || y + size > H - 2) return;
+    const after = makeRoom(bare, x, y, size);
+    const under = candyCells({ x, y, size }).filter((p) => after.get(p.x, p.y));
+    if (under.some((p) => after.get(p.x, p.y)!.candy)) return;
+    const near = [...around({ x, y, size }), ...also].filter((p) => after.get(p.x, p.y)?.kind === 'jelly');
+    const gobbled = [...new Map([...under, ...near].map((p) => [p.y * W + p.x, p])).values()];
+    const jellies = gobbled.filter((p) => after.get(p.x, p.y)!.kind === 'jelly').length;
+    const v = value(jellies, gobbled.length - jellies);
+    if (v > bestV) {
+      bestV = v;
+      best = { x, y, gobbled, after };
+    }
+  };
   for (let y = Math.max(0, Math.min(a.y, b.y) - 1); y <= Math.max(a.y, b.y) + 1; y++)
     for (let x = Math.max(0, Math.min(a.x, b.x) - 1); x <= Math.max(a.x, b.x) + 1; x++) {
-      if (x + size > W || y + size > H - 2) continue;
       const over = [overlap(a, x, y, size), overlap(b, x, y, size)];
-      if (!over[0] || !over[1]) continue;
-      const after = makeRoom(bare, x, y, size);
-      const under = candyCells({ x, y, size }).filter((p) => after.get(p.x, p.y));
-      if (under.some((p) => after.get(p.x, p.y)!.candy)) continue;
-      const gobbled = [...under, ...around({ x, y, size }).filter((p) => after.get(p.x, p.y)?.kind === 'jelly')];
-      const jellies = gobbled.filter((p) => after.get(p.x, p.y)!.kind === 'jelly').length;
-      const v = (over[0] + over[1]) * 10000 + jellies * 500 - (gobbled.length - jellies) * 40 - y;
-      if (v > bestV) {
-        bestV = v;
-        best = { x, y, gobbled, after };
-      }
+      if (over[0] && over[1]) grow(x, y, (jellies, pills) => (over[0] + over[1]) * 10000 + jellies * 500 - pills * 40 - y);
     }
+  if (!best) {
+    const also = [...around(a), ...around(b)];
+    // twice the distance between the middles, squared, so it stays in whole numbers
+    const far = (x: number, y: number) => (2 * x + size - (a.x + b.x + a.size)) ** 2 + (2 * y + size - (a.y + b.y + a.size)) ** 2;
+    bestV = -Infinity;
+    for (let y = Math.min(a.y, b.y); y < H; y++) for (let x = 0; x < W; x++) grow(x, y, (jellies, pills) => jellies - pills * 40 - far(x, y) * 100, also);
+  }
   if (!best) return null;
   const was = new Map<Cell, Pos>();
   bare.cells.forEach((c, i) => c && was.set(c, { x: i % W, y: Math.floor(i / W) }));
