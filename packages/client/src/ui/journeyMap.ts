@@ -12,7 +12,7 @@ import { WEAR } from './icons';
 /** What each world is about, under its banner. */
 export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale', 'The ultimate challenge', 'Two jars, one score'];
 /** And each Candy Kitchen world (4.4+). */
-export const KITCHEN_IDEAS = ['Match and merge', 'Pick the color', 'Let it roll', 'Shake the Jar', 'Every color', 'Big batches', 'Grand Pops', 'Make Drops count', 'Midnight snacks', 'The grand finale'];
+export const KITCHEN_IDEAS = ['Match and merge', 'Pick the color', 'Let it roll', 'Shake the Jar', 'Every color', 'Big batches', 'Grand Pops', 'Untie the candy', 'Midnight snacks', 'The grand finale'];
 /** What a stage's world is about. */
 export const ideaOf = (st: JourneyStage): string => (st.kitchen ? KITCHEN_IDEAS : WORLD_IDEAS)[st.world];
 export const SPEED_LABEL = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;

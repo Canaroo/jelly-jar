@@ -1,5 +1,5 @@
 import { ordersText } from './kitchen';
-import { jarName, type JourneyStage } from '@jelly/core';
+import { TASTE_TEXT, TWISTS, jarName, type JourneyStage } from '@jelly/core';
 import { stageTheme, type StageInfo } from './stages';
 import { C } from '../tokens';
 import { icon } from './icons';
@@ -39,6 +39,8 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
   const parText = st.twist?.kind === 'dropBudget' ? 'your whole budget' : 'finish in fewer for a bonus';
   const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
   if (st.kitchen) meta.splice(1, 1); // pictures over words: the jar, the stars and the bonus
+  // the world's own feel, in its last two stages (4.7+): one line, so nobody meets it cold
+  const feel = st.kitchen?.rules.feel;
   // a Duet's stars are for all its jars together, so the card says what's in the bank and what each jar is for
   const line = st.kitchen
     ? `<span class="kt-bonus" role="img" aria-label="Bonus: ${ordersText(st.kitchen.rules.orders)}"><b>Bonus</b>${orders}${st.kitchen.rules.orders.some((o) => o.size === 4) ? '<small>Grand Pop</small>' : st.kitchen.rules.orders.every((o) => o.color === null) ? '<small>any color</small>' : ''}</span>`
@@ -50,11 +52,12 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
         bestLine(st.targets, best),
       ].filter(Boolean).join('<br>');
   const goals = `
-    <div class="goals">${starGoals(st.targets, best?.stars ?? 0)
-      .map((g) => `<div class="${g.got ? 'got' : ''}" aria-label="${g.stars} star${g.stars > 1 ? 's' : ''}: ${g.text}${g.got ? ', earned' : ''}"><span aria-hidden="true">${'★'.repeat(g.stars)}</span><b>${g.text}</b></div>`)
+    <div class="goals">${starGoals(st.targets, best?.stars ?? 0, st.kitchen ? st.par : 0)
+      .map((g) => `<div class="${g.got ? 'got' : ''}" aria-label="${g.stars} star${g.stars > 1 ? 's' : ''}: ${g.text}${g.got ? ', earned' : ''}"><span aria-hidden="true">${'★'.repeat(g.stars)}</span><b>${g.text.replace(/ in (.*)$/, '<small>in $1</small>')}</b></div>`)
       .join('')}</div>
+    ${feel ? `<div class="gfeel">${TWIST_ICON[feel.kind]}<span>${feel.boss ? '' : `<b>A taste of ${TWISTS[feel.kind].name}</b>`}${(!feel.boss && TASTE_TEXT[feel.kind]) || TWISTS[feel.kind].text}</span></div>` : ''}
     ${line ? `<div class="gbest">${line}</div>` : ''}
-    ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>${st.kitchen ? '' : `: ${parText}`}</div>` : ''}`;
+    ${par > 0 && !st.kitchen ? `<div class="gpar"><b>Par ${par} Drops</b>: ${parText}</div>` : ''}`;
   showCard(kicker, st.label, st.duet ? st.duet.name : stageTheme(st).name, meta, null, twist, par, goals);
 }
 
@@ -122,6 +125,10 @@ const TWIST_ICON: Record<string, string> = {
   bowling: icon('bowl'),
   fullShake: icon('shakejar'),
   bonbonBox: icon('candy') + icon('moon'),
+  taffy: icon('taffy'),
+  syrup: icon('syrup'),
+  chocolate: icon('choco'),
+  licorice: icon('rope'),
   grandKitchen: icon('chef') + icon('bowl'),
 };
 const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];

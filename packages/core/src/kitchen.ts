@@ -24,6 +24,22 @@ import type { PoppedCell } from './game';
  * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
  */
 export type CandySize = 1 | 2 | 3;
+/**
+ * What a world's last two stages feel like (4.7+): a taste in the fourth, all of it (`boss`) in the fifth.
+ *  - taffy: candies stretch over a gap of one cell to merge (Gumdrops only in the taste);
+ *  - syrup: candy touching a syrup pocket stays put: it doesn't fall, slip or roll, and a rolling Jawbreaker stops there;
+ *  - chocolate: after each Drop, candy with room beside it slides one column along (Gumdrops only in the taste);
+ *  - licorice: roped candy can't merge or fill an order until a match pops beside the rope.
+ */
+export type FeelKind = 'taffy' | 'syrup' | 'chocolate' | 'licorice';
+export interface Feel {
+  kind: FeelKind;
+  boss: boolean;
+  /** Syrup: where the pockets are. */
+  pockets?: readonly Pos[];
+  /** Chocolate: which way it flows. */
+  dir?: -1 | 1;
+}
 /** What an order can ask for: a candy, or (4) a Grand Pop. */
 export type OrderSize = CandySize | 4;
 export const CANDY_NAMES: Record<OrderSize, string> = { 1: 'Gumdrop', 2: 'Bonbon', 3: 'Jawbreaker', 4: 'Grand Pop' };
@@ -42,6 +58,8 @@ export interface KitchenRules {
   shake: boolean;
   /** …and it starts full. */
   shakeFull?: boolean;
+  /** The world's own feel, in its last two stages. */
+  feel?: Feel;
 }
 
 /** What a candy is worth to an order, before the chain and the speed's multiplier. */
@@ -82,6 +100,8 @@ export interface Candy {
   y: number;
   size: CandySize;
   color: Color;
+  /** The licorice rope it's tied up in. */
+  tied?: number;
 }
 
 export function candies(board: Board): Candy[] {
@@ -92,7 +112,7 @@ export function candies(board: Board): Candy[] {
       const c = board.get(x, y);
       if (!c?.candy || seen.has(c.candy)) continue;
       seen.add(c.candy);
-      out.push({ id: c.candy, x, y, size: c.size!, color: c.color });
+      out.push({ id: c.candy, x, y, size: c.size!, color: c.color, ...(c.tied ? { tied: c.tied } : {}) });
     }
   return out;
 }
@@ -104,15 +124,18 @@ export function candyCells(c: { x: number; y: number; size: number }): Pos[] {
 }
 
 export function putCandy(board: Board, c: Candy): void {
-  for (const p of candyCells(c)) board.set(p.x, p.y, { kind: 'half', color: c.color, link: null, candy: c.id, size: c.size });
+  for (const p of candyCells(c)) board.set(p.x, p.y, { kind: 'half', color: c.color, link: null, candy: c.id, size: c.size, ...(c.tied ? { tied: c.tied } : {}) });
 }
 
-/** Do two candies touch, along an edge or at a corner? */
-export function touching(a: Candy, b: Candy): boolean {
+/** Do two candies touch, along an edge or at a corner (or, with a `reach`, come that close)? */
+export function touching(a: Candy, b: Candy, reach = 0): boolean {
   const gapX = Math.max(a.x, b.x) - Math.min(a.x + a.size, b.x + b.size);
   const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.size, b.y + b.size);
-  return gapX <= 0 && gapY <= 0;
+  return gapX <= reach && gapY <= reach;
 }
+
+/** Is a candy held by a syrup pocket? */
+export const held = (c: Candy, feel: Feel | null): boolean => !!feel?.pockets?.some((p) => p.x >= c.x && p.x < c.x + c.size && p.y >= c.y && p.y < c.y + c.size);
 
 /** The cells right around a candy, corners too. */
 function around(c: { x: number; y: number; size: number }): Pos[] {
@@ -297,10 +320,10 @@ function edgeOf(board: Board, c: Candy): -1 | 0 | 1 {
   return left === right ? 0 : left > right ? -1 : 1;
 }
 
-/** A Gumdrop or Bonbon left hanging over an edge drops off it. Otherwise they stay where they land. */
-export function slipStep(board: Board): boolean {
+/** A Gumdrop or Bonbon left hanging over an edge drops off it (not one in a rope: its partner holds it). Otherwise they stay where they land. */
+export function slipStep(board: Board, feel: Feel | null = null): boolean {
   for (const c of candies(board)) {
-    const dir = c.size < 3 ? edgeOf(board, c) : 0;
+    const dir = c.size < 3 && !c.tied && !held(c, feel) ? edgeOf(board, c) : 0;
     if (!dir) continue;
     for (const p of candyCells(c)) board.set(p.x, p.y, null);
     putCandy(board, { ...c, x: c.x + dir, y: c.y - 1 });
@@ -317,9 +340,9 @@ export function slipStep(board: Board): boolean {
  * It's heavy: it keeps going, flattening Jellies and pills, until a wall or another candy stops it. (When pills stopped
  * it, a player could set one rolling on only 1-8% of Drops; this way it's 25-33%, and the stages are no easier.)
  */
-export function findRoll(board: Board, landed: readonly Pos[]): { id: number; dir: -1 | 1 } | null {
+export function findRoll(board: Board, landed: readonly Pos[], feel: Feel | null = null): { id: number; dir: -1 | 1 } | null {
   for (const c of candies(board)) {
-    if (c.size !== 3) continue;
+    if (c.size !== 3 || held(c, feel)) continue;
     let push = 0;
     for (const p of landed) {
       const cell = board.get(p.x, p.y);
@@ -338,9 +361,9 @@ export function findRoll(board: Board, landed: readonly Pos[]): { id: number; di
 }
 
 /** A rolling Jawbreaker goes one column further, flattening what's there (returned, with how many were Jellies). Null: it's stopped. */
-export function rollOn(board: Board, id: number, dir: -1 | 1): { cells: PoppedCell[]; jellies: number } | null {
+export function rollOn(board: Board, id: number, dir: -1 | 1, feel: Feel | null = null): { cells: PoppedCell[]; jellies: number } | null {
   const c = candies(board).find((q) => q.id === id);
-  if (!c || !canBowl(board, c, dir)) return null;
+  if (!c || held(c, feel) || !canBowl(board, c, dir)) return null;
   const cells = nextCells(c, dir)!.flatMap((p) => {
     const q = board.get(p.x, p.y);
     return q ? [{ ...p, color: q.color, kind: q.kind }] : [];
@@ -352,25 +375,30 @@ export function rollOn(board: Board, id: number, dir: -1 | 1): { cells: PoppedCe
 }
 
 /** How many columns a Jawbreaker setting off now will roll, drops over edges and all. */
-export function rollLength(board: Board, id: number, dir: -1 | 1): number {
+export function rollLength(board: Board, id: number, dir: -1 | 1, feel: Feel | null = null): number {
   const b = new Board(board.cells.map((c) => (c ? { ...c } : null)));
   for (let n = 0; ; ) {
-    let fell = candyGravity(b);
+    let fell = candyGravity(b, feel);
     fell = stepGravity(b) || fell;
     if (fell) continue;
-    if (!rollOn(b, id, dir)) return n;
+    if (!rollOn(b, id, dir, feel)) return n;
     n++;
   }
 }
 
 /** The next merge the jar has ready, lowest first, or null. `nextId` names the new candy. */
-export function findMerge(board: Board, nextId: number): Merge | null {
-  const all = candies(board);
+export function findMerge(board: Board, nextId: number, feel: Feel | null = null): Merge | null {
+  // taffy reaches over a gap, but candies that touch go first
+  return mergeWithin(board, nextId, () => 0) ?? (feel?.kind === 'taffy' ? mergeWithin(board, nextId, (size) => (feel.boss || size === 1 ? 1 : 0)) : null);
+}
+
+function mergeWithin(board: Board, nextId: number, reach: (size: CandySize) => number): Merge | null {
+  const all = candies(board).filter((c) => !c.tied);
   for (let i = 0; i < all.length; i++)
     for (let j = i + 1; j < all.length; j++) {
       const a = all[i];
       const b = all[j];
-      if (a.size !== b.size || !touching(a, b)) continue;
+      if (a.size !== b.size || !touching(a, b, reach(a.size))) continue;
       if (a.size === 3) {
         // the Grand Pop: both of them, and everything within 2 cells
         const gobbled: Pos[] = [];
@@ -425,7 +453,7 @@ export function gumdropSpots(lines: readonly MatchLine[], landed: readonly Pos[]
 /** A finished Gumdrop or Bonbon an order is waiting for: it's taken from the jar. (A Jawbreaker stays in, to roll: its order counts when it's made.) */
 export function findOrder(board: Board, orders: readonly Order[]): { candy: Candy; order: number } | null {
   for (const candy of candies(board)) {
-    if (candy.size === 3) continue;
+    if (candy.size === 3 || candy.tied) continue;
     // an order for this color comes before an "any color" one
     let order = orders.findIndex((o) => o.done < o.need && o.size === candy.size && o.color === candy.color);
     if (order < 0) order = orders.findIndex((o) => o.done < o.need && o.size === candy.size && o.color === null);
@@ -435,14 +463,37 @@ export function findOrder(board: Board, orders: readonly Order[]): { candy: Cand
 }
 
 /** Let every candy with room under all of it fall one row. */
-export function candyGravity(board: Board): boolean {
+export function candyGravity(board: Board, feel: Feel | null = null): boolean {
   let moved = false;
   for (const c of candies(board).sort((a, b) => a.y - b.y)) {
-    if (c.y > 0 && Array.from({ length: c.size }, (_, i) => board.isFree(c.x + i, c.y - 1)).every(Boolean)) {
+    if (c.y > 0 && !held(c, feel) && Array.from({ length: c.size }, (_, i) => board.isFree(c.x + i, c.y - 1)).every(Boolean)) {
       for (const p of candyCells(c)) board.set(p.x, p.y, null);
       putCandy(board, { ...c, y: c.y - 1 });
       moved = true;
     }
   }
   return moved;
+}
+
+/** Chocolate: every candy with room beside it slides one column along, the ones in front first. Jawbreakers are too heavy. */
+export function flowStep(board: Board, feel: Feel | null): boolean {
+  if (feel?.kind !== 'chocolate') return false;
+  const dir = feel.dir ?? 1;
+  let moved = false;
+  for (const c of candies(board).sort((a, b) => (b.x - a.x) * dir)) {
+    if (c.size > (feel.boss ? 2 : 1) || !nextCells(c, dir)?.every((p) => board.isFree(p.x, p.y))) continue;
+    for (const p of candyCells(c)) board.set(p.x, p.y, null);
+    putCandy(board, { ...c, x: c.x + dir });
+    moved = true;
+  }
+  return moved;
+}
+
+/** Licorice: the ropes a match at `cells` pops beside (corners count) come undone. Returns the candies set free. */
+export function untie(board: Board, cells: readonly Pos[]): Candy[] {
+  const tied = candies(board).filter((c) => c.tied);
+  const ropes = new Set(tied.filter((c) => cells.some((p) => touching(c, { ...c, ...p, size: 1 }))).map((c) => c.tied));
+  const freed = tied.filter((c) => ropes.has(c.tied)).map(({ tied: _, ...c }): Candy => c);
+  for (const c of freed) putCandy(board, c);
+  return freed;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_STAGES, Board, Game, KITCHEN, KITCHEN_FIRST, candies, feast, findMerge, findOrder, kitchenOptions, previewDrop, putCandy, type Candy, type CandySize, type Cell, type Color, type KitchenRules } from '../src';
+import { ALL_STAGES, Board, Game, KITCHEN, KITCHEN_FIRST, candies, feast, findMerge, findOrder, kitchenOptions, previewDrop, starsFor, type Feel, putCandy, type Candy, type CandySize, type Cell, type Color, type KitchenRules } from '../src';
 import { choosePlan, inputFor } from '../src/bot';
 
 const jelly = (color: Color): Cell => ({ kind: 'jelly', color, link: null });
@@ -442,7 +442,7 @@ describe('the Candy Kitchen Journey', () => {
       run(g, () => g.phase === 'falling');
       expect(JSON.stringify(g.board.cells), s.id).toBe(at);
       expect(g.rattleMeter).toBe(s.kitchen!.rules.shakeFull ? 1 : 0);
-      expect(g.dropLimit ?? 0).toBe(s.twist?.kind === 'dropBudget' ? s.par : 0);
+      expect(g.dropLimit).toBe(0);
     }
   });
 
@@ -451,5 +451,115 @@ describe('the Candy Kitchen Journey', () => {
     const g = new Game(kitchenOptions(s));
     expect(candies(g.board).map((c) => c.id)).toEqual([1, 2]);
     expect((g as unknown as { candyId: number }).candyId).toBe(3);
+  });
+});
+
+describe('the worlds\u2019 own feels (4.7)', () => {
+  const felt = (feel: Feel, setup: (b: Board) => void) => play(setup, rules({ shake: false, feel }));
+  /** Set the Drop in play down in a far column (two colors that match nothing), and wait for the next one. */
+  const dropAt = (g: Game, x: number) => {
+    Object.assign(g.active!, { x, rot: 1, a: 1, b: 2 });
+    const n = g.drops;
+    g.step({ cmds: ['hard'], soft: false });
+    run(g, () => g.phase === 'falling' && g.drops > n);
+  };
+
+  it('taffy reaches over a gap of one: every size in the boss, only Gumdrops in the taste', () => {
+    const gums = (gap: number, boss: boolean, size: CandySize = 1) => sizes(felt({ kind: 'taffy', boss }, (b) => {
+      putCandy(b, candy(50, 0, 0, size, 0));
+      putCandy(b, candy(51, size + gap, 0, size, 1));
+    }));
+    expect(gums(1, false)).toEqual([2]);
+    expect(gums(2, true)).toEqual([1, 1]);
+    expect(gums(1, false, 2)).toEqual([2, 2]);
+    expect(gums(1, true, 2)).toEqual([3]);
+    expect(sizes(play((b) => { putCandy(b, candy(50, 0, 0, 1, 0)); putCandy(b, candy(51, 2, 0, 1, 1)); }))).toEqual([1, 1]);
+  });
+
+  it('syrup holds the candy that touches it, and lets everything else fall', () => {
+    const g = felt({ kind: 'syrup', boss: true, pockets: [{ x: 1, y: 4 }] }, (b) => {
+      putCandy(b, candy(50, 1, 6, 1, 0));
+      putCandy(b, candy(51, 4, 6, 1, 1));
+      b.set(6, 6, half(2));
+    });
+    expect(candies(g.board).map((c) => [c.id, c.y])).toEqual([[51, 0], [50, 4]]);
+    expect(g.board.get(6, 0)?.kind).toBe('half');
+  });
+
+  it('syrup stops a rolling Jawbreaker, and one it holds does not set off', () => {
+    const roll = (px: number) => {
+      const g = felt({ kind: 'syrup', boss: true, pockets: [{ x: px, y: 1 }] }, (b) => putCandy(b, candy(50, 1, 0, 3, 0)));
+      dropAt(g, 0);
+      return candies(g.board)[0].x;
+    };
+    expect(roll(5)).toBe(3); // its right edge meets the pocket in column 5
+    expect(roll(2)).toBe(1);
+  });
+
+  it('chocolate carries candy one column along after each Drop, and no further', () => {
+    const g = felt({ kind: 'chocolate', boss: false, dir: 1 }, (b) => {
+      putCandy(b, candy(50, 2, 0, 1, 0));
+      putCandy(b, candy(51, 4, 0, 2, 1));
+    });
+    const at = () => candies(g.board).map((c) => c.x);
+    expect(at()).toEqual([2, 4]); // not before a Drop lands
+    dropAt(g, 0);
+    expect(at()).toEqual([3, 4]); // the taste moves Gumdrops only
+    dropAt(g, 0);
+    expect(at()).toEqual([3, 4]);
+    const boss = felt({ kind: 'chocolate', boss: true, dir: 1 }, (b) => putCandy(b, candy(51, 3, 0, 2, 1)));
+    dropAt(boss, 0);
+    expect(candies(boss.board)[0].x).toBe(4);
+  });
+
+  it('roped candy stays apart until a match pops beside it, then both come free', () => {
+    const tied = (match: boolean) => felt({ kind: 'licorice', boss: false }, (b) => {
+      putCandy(b, { ...candy(50, 0, 0, 2, 0), tied: 1 });
+      putCandy(b, { ...candy(51, 2, 0, 2, 1), tied: 1 });
+      if (match) [0, 1, 2, 3].forEach((x) => b.set(x, 2, half(2)));
+    });
+    expect(candies(tied(false).board).map((c) => [c.size, c.tied])).toEqual([[2, 1], [2, 1]]);
+    const g = tied(true);
+    expect(Math.max(...sizes(g))).toBe(3);
+    expect(candies(g.board).some((c) => c.tied)).toBe(false);
+  });
+
+  it('comes as a taste in the fourth stage and in full in the fifth, in Worlds 5 to 8', () => {
+    for (const s of KITCHEN) {
+      const feel = s.kitchen!.rules.feel;
+      const on = s.world >= 4 && s.world <= 7 && s.stage >= 3;
+      expect(!!feel, s.id).toBe(on);
+      if (on) expect(feel!.boss).toBe(s.stage === 4);
+      if (on && s.stage === 4) expect(s.twist!.kind).toBe(feel!.kind);
+    }
+  });
+
+  it('plays the same from a snapshot, and the preview is what happens', () => {
+    for (const s of KITCHEN.filter((q) => q.kitchen!.rules.feel?.boss)) {
+      const g = new Game(kitchenOptions(s));
+      for (let i = 0; i < 6; i++) {
+        run(g, () => g.phase === 'falling');
+        const h = Game.restore(JSON.parse(JSON.stringify(g.snapshot())))!;
+        const want = previewDrop(g).lean.map((l) => l.id).sort();
+        const here = new Set(candies(g.board).map((c) => c.id));
+        const met: number[] = [];
+        const n = g.drops;
+        for (let f = 0; f < 3000 && !(g.phase === 'falling' && g.drops > n); f++) {
+          const cmd = { cmds: f ? [] : ['hard' as const], soft: false };
+          for (const e of g.step(cmd)) if (e.type === 'candyMerge') met.push(...[e.a.id, e.b.id].filter((id) => here.has(id)));
+          h.step(cmd);
+        }
+        expect(met.sort(), s.id).toEqual(want);
+        expect(h.snapshot()).toEqual(g.snapshot());
+      }
+    }
+  });
+
+  it('★★★ takes its score within par Drops, in the Kitchen only', () => {
+    const s = KITCHEN[0];
+    expect(starsFor(s, true, s.targets[1], s.par)).toBe(3);
+    expect(starsFor(s, true, s.targets[1], s.par + 1)).toBe(2);
+    expect(starsFor(s, true, s.targets[1])).toBe(2); // a saved score alone never earns it
+    expect(starsFor(ALL_STAGES[0], true, ALL_STAGES[0].targets[1], 999)).toBe(3);
   });
 });

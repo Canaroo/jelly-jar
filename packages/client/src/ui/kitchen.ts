@@ -39,7 +39,7 @@ export function showKitchenGuide(pic: Picture, onDone: () => void, label: string
       <li><p><b>Look before you drop:</b> candies about to merge glow and lean in, and the Jellies they would eat start to shake.</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(3, 0)}<em>▶</em>${img(3, 1)}<em>▶</em><img class="s3" src="${pic(4, 0)}" alt="" /></span><p><b>Jawbreakers roll!</b> Land a piece against one side and it bowls over Jellies and pills. If it hits another, it’s a Grand Pop.</p></li>
       <li><p><b>Shake the Jar</b> fills as you merge. Use it and every Jelly drops, so they’re packed in for a bigger bite.</p></li>
-      <li><p><b>Clear every Jelly to win.</b> One big bite scores far more than little ones, and orders at the top are a bonus.</p></li>
+      <li><p><b>Clear every Jelly to win.</b> One big bite scores far more than little ones, and ★★★ takes its score within par Drops. Orders at the top are a bonus.</p></li>
     </ol>
     <button class="btn primary" id="kt-ok">${label}</button>
   `);

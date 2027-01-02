@@ -8,6 +8,7 @@ import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR
 import { feast, kitchenOptions } from '@jelly/core';
 import { PREVIEW } from './preview';
 import { drawCandy, drawGrand } from './render/candy';
+import { Tape, bestRunOn, hasBestRun, keepBestRun, loadBestRun, setBestRunOn, type BestRun } from './ui/bestRun';
 import { SHAKE_JAR, ordersHtml, showKitchenGuide } from './ui/kitchen';
 import { drawToon } from './render/toon';
 import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
@@ -1083,6 +1084,9 @@ function openJourney(opts: { focus?: number; card?: number; kitchen?: boolean } 
   if (due) openChampion(due, playReveal); // the result card was left before the party could start (Rainbow Ribbon's reveal waits for it)
 }
 
+/** The run being written down, and the best one to show beside it (4.7+; see ui/bestRun.ts). */
+let tape: { game: Game; tape: Tape; best: BestRun | null } | null = null;
+
 /** Play a Journey stage: the same jar and Drops for everyone, at the stage's own speed. */
 function startStage(index: number, jarNo = 0): void {
   const st = ALL_STAGES[index];
@@ -1103,6 +1107,7 @@ function startStage(index: number, jarNo = 0): void {
   } else {
     setHudLabel('Stage');
     game = new Game(st.kitchen ? kitchenOptions(st) : journeyOptions(st));
+    if (hasBestRun(st)) tape = { game, tape: new Tape(), best: bestRunOn() ? loadBestRun(st) : null };
   }
   game.step(); // resolve the opening board → first Drop spawns (sim then holds for the intro)
   filmJar(game);
@@ -1149,7 +1154,8 @@ function stageOver(g: Game, won: boolean, quit = false): void {
     }
   }
   const score = g.score + (du ? takesTotal(du.before) : 0);
-  const stars = starsFor(st, won, score);
+  const stars = starsFor(st, won, score, g.drops);
+  if (won && tape?.game === g) keepBestRun(st, { seed: st.seed, score, stars, drops: tape.tape.drops });
   let oldStars = 0;
   let newBest = false;
   let posted = false;
@@ -1165,12 +1171,16 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
   askToKeepData(); // 3.30+: once, on the first result card
   showStageResult(
-    { orders: g.kitchen ? { done: g.orders.reduce((n, o) => n + o.done, 0), of: g.orders.reduce((n, o) => n + o.need, 0) } : null, id: st.id, won, quit, outOfDrops: !won && g.outOfDrops, score: won ? score : g.score, duet: du ? { jar: du.jar, of: jars, before: du.before.map((t) => t.score) } : null, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won && !st.kitchen ? firstClearPoints() : null, champ },
+    { within: st.kitchen ? { par: st.par, drops: g.drops } : null, bestRun: won && hasBestRun(st) ? bestRunOn() : null, orders: g.kitchen ? { done: g.orders.reduce((n, o) => n + o.done, 0), of: g.orders.reduce((n, o) => n + o.need, 0) } : null, id: st.id, won, quit, outOfDrops: !won && g.outOfDrops, score: won ? score : g.score, duet: du ? { jar: du.jar, of: jars, before: du.before.map((t) => t.score) } : null, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won && !st.kitchen ? firstClearPoints() : null, champ },
     {
       onChamp: () => openChampion(champ),
       onNext: () => (after ? startStage(after.index) : openJourney({ focus: st.index })),
       onRetry: () => startStage(st.index, du?.jar),
       onRedo: (j) => startStage(st.index, j),
+      onBestRun: (on) => {
+        setBestRunOn(on);
+        audio.ui();
+      },
       onMap: () => openJourney({ focus: after?.index ?? st.index }),
       onName: (name) => renameStageBests(name),
       onTick: (k) => audio.tally(k),
@@ -1673,14 +1683,18 @@ function starSetup(): void {
   const top = st.targets[1] * 1.08;
   starEl.style.setProperty('--s2', `${(st.targets[0] / top) * 100}%`);
   starEl.style.setProperty('--s3', `${(st.targets[1] / top) * 100}%`);
-  for (const b of starEl.querySelectorAll('b')) b.classList.remove('got', 'pop');
+  for (const b of starEl.querySelectorAll('b')) b.classList.remove('got', 'pop', 'late');
   starFill.style.width = '0%';
 }
 function starBar(v: number): void {
   if (journeyIdx === null || mode !== 'solo') return;
   const st = ALL_STAGES[journeyIdx];
   starFill.style.width = `${Math.min(100, (v / (st.targets[1] * 1.08)) * 100)}%`;
-  const got = v >= st.targets[1] ? 2 : v >= st.targets[0] ? 1 : 0;
+  // in the Candy Kitchen ★★★ takes its score within par: past it the star fades out (4.7+)
+  const late = !!st.kitchen && !!game && game.drops > st.par;
+  starEl.querySelector('.s3')!.classList.toggle('late', late);
+  if (late) starEl.querySelector('.s3')!.classList.remove('got', 'pop');
+  const got = v >= st.targets[1] && !late ? 2 : v >= st.targets[0] ? 1 : 0;
   while (starGot < got) {
     starGot++;
     const b = starEl.querySelector<HTMLElement>(starGot === 1 ? '.s2' : '.s3')!;
@@ -1688,7 +1702,7 @@ function starBar(v: number): void {
     audio.plip(starGot * 3, 6);
     if (starGot === 2) audio.shootingStar();
     haptic('chain');
-    jar.celebrate(starGot === 1 ? '★★ reached!' : '★★★ reached!', [0xffd34d, 0xffffff]);
+    jar.celebrate(starGot === 1 ? '★★ reached!' : st.kitchen ? '★★★ score!' : '★★★ reached!', [0xffd34d, 0xffffff]);
   }
 }
 
@@ -1900,6 +1914,14 @@ function onGameEvents(events: GameEvent[]): void {
         }, e.into ? Math.max(280, (f.done * 1000) / 60) : 720);
         break;
       }
+      case 'untied':
+        for (let i = 0; i < 3; i++) setTimeout(() => audio.plip(i * 2, 9), i * 60);
+        audio.jellyOoh(2);
+        haptic('chain');
+        break;
+      case 'flow':
+        audio.boing(0.015);
+        break;
       case 'roll':
         audio.boing(0.05);
         haptic('clear');
@@ -2465,6 +2487,7 @@ app.ticker.add((ticker) => {
       rushPending = false;
       injected = [];
       const ev = game.step({ cmds, soft: keyboard.soft || touch.soft || buttons.soft, guide: touch.guide });
+      if (tape?.game === game) tape.tape.note(ev, game.board);
       onGameEvents(ev);
       if (duet && game) {
         if (ev.some((e) => e.type === 'settled' || e.type === 'spawn' || e.type === 'pop')) filmJar(game);
@@ -2489,7 +2512,9 @@ app.ticker.add((ticker) => {
   fadeCornerButtons();
 
   // keep rendering after win/lose so the celebration / grins play out
-  if (game) jar.render(game, time, dt / 1000, { ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing, guide: paused ? null : touch.guide });
+  const bestSpot = tape?.best && tape.game === game && game.active && !inIntro ? tape.tape.next(tape.best, game.board) : null;
+  rushBtn.classList.toggle('bestshake', !!bestSpot?.shake && !!game?.canRattle);
+  if (game) jar.render(game, time, dt / 1000, { best: bestSpot, ghost: settings.ghost, beat: paused ? 0 : audio.beatPhase(), grab: !paused && touch.grabbing, guide: paused ? null : touch.guide });
 });
 
 // ------------------------------------------------------------------ versus

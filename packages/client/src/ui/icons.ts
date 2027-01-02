@@ -51,6 +51,10 @@ export function jellySwitch(color: string): string {
 
 const ICONS = {
   chef: `<path d="M7 24 v-7 a6 6 0 0 1 -1 -11 a8.5 6.5 0 0 1 16 0 a6 6 0 0 1 -1 11 v7z" fill="${W}" ${S}/><path d="M7 19.5 h14 M12 16 v-3 M16 16 v-3" fill="none" ${S}/>`,
+  taffy: `<path d="M6 14 C10 9 12 17 14 14 S18 11 22 14" fill="none" stroke="${C.ink}" stroke-width="9" stroke-linecap="round"/><path d="M6 14 C10 9 12 17 14 14 S18 11 22 14" fill="none" stroke="${C.pink}" stroke-width="5" stroke-linecap="round"/><circle cx="5" cy="14" r="4.5" fill="${C.red}" ${S}/><circle cx="23" cy="14" r="4.5" fill="${C.blue}" ${S}/>`,
+  syrup: `<path d="M14 3 C18 9 22 12 22 17 a8 8 0 0 1 -16 0 C6 12 10 9 14 3z" fill="${C.gold}" ${S}/><path d="M10 17 a4 4 0 0 0 3 4" fill="none" stroke="${W}" stroke-width="2" stroke-linecap="round"/>`,
+  choco: `<path d="M3 9 q5.5 -5 11 0 t11 0 v13 h-22z" fill="${C.orange45}" ${S}/><path d="M9 17 h9 m-4 -4 l4 4 l-4 4" fill="none" stroke="${W}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  rope: `<circle cx="14" cy="14" r="9" fill="${C.red}" ${S}/><path d="M5 11 q9 6 18 0 M5 18 q9 -6 18 0" fill="none" stroke="${C.ink}" stroke-width="3.6" stroke-linecap="round"/>`,
   bowl: `<circle cx="11" cy="17" r="8.5" fill="${C.blue}" ${S}/><path d="M2.5 17 q4 -6 8.5 0 t8.5 0" fill="none" stroke="${W}" stroke-width="2.6"/><path d="M22 4 q4 0 2.6 5 q-.6 3 1 7 q1.4 6 -1.6 8 h-4 q-3 -2 -1.6 -8 q1.6 -4 1 -7 q-1.4 -5 2.6 -5z" fill="${W}" ${S}/>`,
   shakejar: `<rect x="6" y="8" width="16" height="17" rx="5" fill="${C.pink}" ${S}/><rect x="8" y="3" width="12" height="5" rx="2" fill="${C.gold}" ${S}/><path d="M2.5 11 v7 M25.5 11 v7" ${S}/>`,
   gift: `<rect x="4" y="12" width="20" height="13" rx="2" fill="${C.pink}" ${S}/><rect x="2.5" y="8" width="23" height="6" rx="2" fill="${C.red}" ${S}/><path d="M14 8 v17" stroke="${C.gold}" stroke-width="4"/><path d="M14 8 C8 8 6 2 10 2 C13 2 14 6 14 8 C14 6 15 2 18 2 C22 2 20 8 14 8z" fill="${C.gold}" ${S}/>`,
