@@ -21,10 +21,28 @@ const ON_KEY = 'jellyjar.bestrun.on';
 /** The stages it's for. */
 export const hasBestRun = (st: JourneyStage): boolean => !!st.kitchen && st.speed !== 'low';
 
+/** Where storage is blocked or full (a sandboxed page), what would have been saved lasts until the game is closed. */
+const kept = new Map<string, string>();
+function read(key: string): string | null {
+  try {
+    return kept.get(key) ?? localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function write(key: string, v: string): void {
+  try {
+    localStorage.setItem(key, v);
+    kept.delete(key);
+  } catch {
+    kept.set(key, v);
+  }
+}
+
 type Saved = Record<string, [seed: number, score: number, stars: number, drops: string]>;
 function all(): Saved {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const v = JSON.parse(read(KEY) ?? '{}');
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   } catch {
     return {};
@@ -41,27 +59,11 @@ export function loadBestRun(st: JourneyStage): BestRun | null {
 export function keepBestRun(st: JourneyStage, run: BestRun): void {
   const old = loadBestRun(st);
   if (!run.drops.length || (old && (old.stars > run.stars || (old.stars === run.stars && old.score >= run.score)))) return;
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ ...all(), [st.id]: [run.seed, run.score, run.stars, run.drops.join('')] }));
-  } catch {
-    /* storage full or blocked: no outline, nothing else lost */
-  }
+  write(KEY, JSON.stringify({ ...all(), [st.id]: [run.seed, run.score, run.stars, run.drops.join('')] }));
 }
 
-export function bestRunOn(): boolean {
-  try {
-    return localStorage.getItem(ON_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-export function setBestRunOn(on: boolean): void {
-  try {
-    localStorage.setItem(ON_KEY, on ? '1' : '0');
-  } catch {
-    /* storage blocked */
-  }
-}
+export const bestRunOn = (): boolean => read(ON_KEY) === '1';
+export const setBestRunOn = (on: boolean): void => write(ON_KEY, on ? '1' : '0');
 
 /** Writes down a run as it's played. */
 export class Tape {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Game, KITCHEN, kitchenOptions, type GameEvent } from '@jelly/core';
-import { Tape, hasBestRun, keepBestRun, loadBestRun } from '../src/ui/bestRun';
+import { Tape, bestRunOn, hasBestRun, keepBestRun, loadBestRun, setBestRunOn } from '../src/ui/bestRun';
 
 const box = new Map<string, string>();
 beforeEach(() => {
@@ -66,6 +66,18 @@ describe('Show my best run (4.7)', () => {
     run(60, 2);
     expect(loadBestRun(st)).toMatchObject({ score: 60 });
     expect(loadBestRun({ ...st, seed: st.seed + 1 })).toBeNull();
+  });
+
+  it('still works for the session where storage is blocked', () => {
+    const no = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: no, setItem: no });
+    const other = KITCHEN[30];
+    keepBestRun(other, { seed: other.seed, score: 5, stars: 1, drops: ['0001'] });
+    setBestRunOn(true);
+    expect(loadBestRun(other)).toMatchObject({ score: 5 });
+    expect(bestRunOn()).toBe(true);
   });
 
   it('marks the Drop the jar was shaken on', () => {
