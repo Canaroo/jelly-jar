@@ -1122,6 +1122,10 @@ export interface StageResult {
   duet?: { jar: number; of: number; before: number[] } | null;
   /** A Candy Kitchen stage (4.4+): how many of its orders were filled. */
   orders?: { done: number; of: number } | null;
+  /** A Candy Kitchen stage: its par, and the Drops this run took (★★★ needs its score within par, 4.7+). */
+  within?: { par: number; drops: number } | null;
+  /** Offer the best-run outline (4.7+), and whether it's on. */
+  bestRun?: boolean | null;
 }
 
 /**
@@ -1129,14 +1133,16 @@ export interface StageResult {
  * how far this run's score got (a bar) and how many more points it needed, so the gap to each star is plain.
  * Before, only the next star's gap was shown, in one line.
  */
-export function starGoalsHtml(score: number, targets: readonly [number, number], delay: number): string {
+export function starGoalsHtml(score: number, targets: readonly [number, number], delay: number, par?: { par: number; drops: number } | null): string {
+  const over = par ? Math.max(0, par.drops - par.par) : 0; // ★★★ in the Candy Kitchen takes its score within par (4.7+)
   const row = (stars: number, target: number, i: number) => {
-    const got = score >= target;
+    const late = stars === 3 && over > 0;
+    const got = score >= target && !late;
     const pct = Math.min(100, Math.round((score / target) * 100));
     return `<div class="rg${got ? ' got' : ''}" style="--d:${(delay + i * 0.12).toFixed(2)}s">
-      <span class="rg-k">${starIcons(stars)}</span><b>${target.toLocaleString()}</b>
+      <span class="rg-k">${starIcons(stars)}</span><b>${target.toLocaleString()}</b>${stars === 3 && par ? `<span class="rg-par${late ? ' late' : ''}">in ${par.par} Drops: ${late ? `you took ${par.drops}` : `you took ${par.drops}, nice!`}</span>` : ''}
       <span class="rg-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
-      <small>${got ? 'Got it!' : `${(target - score).toLocaleString()} more`}</small></div>`;
+      <small>${got ? 'Got it!' : score >= target ? 'Score: got it!' : `${(target - score).toLocaleString()} more`}</small></div>`;
   };
   return `<div class="rgoals" aria-label="Score targets: ${targets[0].toLocaleString()} for 2 stars, ${targets[1].toLocaleString()} for 3 stars">${row(2, targets[0], 0)}${row(3, targets[1], 1)}</div>`;
 }
@@ -1145,7 +1151,7 @@ export function starGoalsHtml(score: number, targets: readonly [number, number],
  * The result card for a Journey stage. On a loss Retry is the main button, one tap (fail fast, retry fast);
  * on a clear the next stage is, with Retry beside it for more stars.
  */
-export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void; onChamp?: () => void; onRedo?: (jar: number) => void }): void {
+export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry: () => void; onMap: () => void; onName?: (name: string) => void; onStar?: (i: number) => void; onTick?: (k: number) => void; onLine?: (i: number) => void; onRevenge?: () => void; onChamp?: () => void; onRedo?: (jar: number) => void; onBestRun?: (on: boolean) => void }): void {
   const needName = r.posted && !loadName();
   const du = r.duet;
   const J = 'ABC';
@@ -1162,11 +1168,12 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
     ${r.won && r.orders ? `<p>Bonus orders filled: <b>${r.orders.done} of ${r.orders.of}</b></p>` : ''}
-    ${r.won && r.stars < 3 ? starGoalsHtml(r.score, r.targets, starAt(r.stars) + 0.2) : ''}
+    ${r.won && r.stars < 3 ? starGoalsHtml(r.score, r.targets, starAt(r.stars) + 0.2, r.within) : ''}
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : r.outOfDrops ? `The Drop Budget ran out. ${lossLine(r.popped)}` : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
     ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it', mirror: 'Mirror Master! Claim your badge', monarch: 'Every Mirror star! Claim it', duo: 'Dynamic Duo! Claim your badge', harmony: 'Every Duet star! Claim it', chef: 'Candy Chef! Claim your badge', maestro: 'Every Kitchen star! Claim it' }[r.champ]}</button>` : ''}
+    ${typeof r.bestRun === 'boolean' ? `<button class="switch-row brun ${r.bestRun ? 'on' : ''}" id="rbrun" role="switch" aria-checked="${r.bestRun}">${icon('ghost')}<span class="sw-text"><b>Show my best run</b><small>An outline of where each Drop went</small></span>${jellySwitch(C.mint)}</button>` : ''}
     ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}${du ? `Redo ${J[du.jar]}` : 'Retry'}</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${du ? `Jar ${J[du.jar]}` : stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
     ${du && du.jar > 0 ? `<div class="row2">${Array.from({ length: du.jar }, (_, i) => `<button class="btn dredo-b" data-jar="${i}">${icon('gift')}Redo Jar ${J[i]}</button>`).join('')}</div><p class="note">Better gifts, or a better ${J[du.jar]}? Your best total is safe either way.</p>` : ''}
   `);
@@ -1176,6 +1183,15 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
       h.onRedo?.(Number(b.dataset.jar));
     }),
   );
+  const brun = panel.querySelector<HTMLElement>('#rbrun');
+  brun?.addEventListener('click', () => {
+    const on = brun.classList.toggle('on');
+    brun.classList.remove('flip');
+    void brun.offsetWidth; // restart the wobble
+    brun.classList.add('flip');
+    brun.setAttribute('aria-checked', String(on));
+    h.onBestRun?.(on);
+  });
   const nameInput = panel.querySelector<HTMLInputElement>('#rname');
   nameInput?.addEventListener('input', () => {
     saveName(nameInput.value);

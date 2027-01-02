@@ -26,30 +26,30 @@ export const KITCHEN_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 6140, par: 35, two: 5100, three: 8600 }, // K5-1: bot won 8 of 8, 9760 to 14820
   { seed: 6237, par: 34, two: 5300, three: 8900 }, // K5-2: bot won 8 of 8, 9460 to 10540
   { seed: 6360, par: 32, two: 7200, three: 12000 }, // K5-3: bot won 8 of 8, 10400 to 15960
-  { seed: 6431, par: 28, two: 4200, three: 7000 }, // K5-4: bot won 8 of 8, 8000 to 17580
-  { seed: 6528, par: 24, two: 6000, three: 10000 }, // K5-5: bot won 8 of 8, 10640 to 12140
+  { seed: 22894, par: 28, two: 10000, three: 18000 }, // K5-4: bot won 8 of 8, 17280 to 21540
+  { seed: 6528, par: 29, two: 6600, three: 11000 }, // K5-5: bot won 8 of 8, 13160 to 13220
   { seed: 6638, par: 21, two: 14000, three: 24000 }, // K6-1: bot won 8 of 8, 17940 to 31700
   { seed: 6722, par: 32, two: 8400, three: 14000 }, // K6-2: bot won 8 of 8, 13700 to 21140
   { seed: 6819, par: 15, two: 11000, three: 19000 }, // K6-3: bot won 8 of 8, 23420 to 23500
-  { seed: 6916, par: 36, two: 14000, three: 24000 }, // K6-4: bot won 8 of 8, 21020 to 29040
-  { seed: 7013, par: 34, two: 9600, three: 16000 }, // K6-5: bot won 8 of 8, 16560 to 19980
+  { seed: 6916, par: 37, two: 22000, three: 37000 }, // K6-4: bot won 6 of 8, 43900 to 47840
+  { seed: 7039, par: 42, two: 11000, three: 19000 }, // K6-5: bot won 6 of 8, 22800 to 28960
   { seed: 7110, par: 22, two: 15000, three: 25000 }, // K7-1: bot won 8 of 8, 27440 to 30740
   { seed: 7207, par: 33, two: 14000, three: 24000 }, // K7-2: bot won 8 of 8, 16800 to 34520
   { seed: 7304, par: 30, two: 18000, three: 30000 }, // K7-3: bot won 8 of 8, 35220 to 56300
-  { seed: 7401, par: 17, two: 10000, three: 17000 }, // K7-4: bot won 8 of 8, 19960 to 20720
-  { seed: 7498, par: 20, two: 13000, three: 27000 }, // K7-5: bot won 8 of 8, 15620 to 42880
+  { seed: 7401, par: 21, two: 9600, three: 16000 }, // K7-4: bot won 8 of 8, 16420 to 36600
+  { seed: 7498, par: 16, two: 7200, three: 12000 }, // K7-5: bot won 8 of 8, 15100 to 20900
   { seed: 7595, par: 43, two: 16000, three: 28000 }, // K8-1: bot won 8 of 8, 22200 to 92520
   { seed: 7705, par: 32, two: 29000, three: 49000 }, // K8-2: bot won 8 of 8, 50490 to 106260
   { seed: 7802, par: 29, two: 36000, three: 61000 }, // K8-3: bot won 7 of 8, 41100 to 124920
-  { seed: 7912, par: 35, two: 23000, three: 39000 }, // K8-4: bot won 8 of 8, 46470 to 46560
-  { seed: 7996, par: 30, two: 27000, three: 45000 }, // K8-5: bot won 8 of 8, 53460 to 67590
+  { seed: 23777, par: 26, two: 30000, three: 53000 }, // K8-4: bot won 7 of 8, 36120 to 63270
+  { seed: 23809, par: 26, two: 35000, three: 59000 }, // K8-5: bot won 8 of 8, 36270 to 69840
   { seed: 8080, par: 30, two: 25000, three: 42000 }, // K9-1: bot won 8 of 8, 47250 to 71280
   { seed: 8177, par: 35, two: 31000, three: 53000 }, // K9-2: bot won 8 of 8, 54270 to 66330
   { seed: 8274, par: 25, two: 37000, three: 62000 }, // K9-3: bot won 8 of 8, 44130 to 91110
   { seed: 8371, par: 28, two: 55000, three: 92000 }, // K9-4: bot won 8 of 8, 108540 to 108540
   { seed: 8468, par: 35, two: 31000, three: 53000 }, // K9-5: bot won 6 of 8, 56550 to 119700
   { seed: 8578, par: 38, two: 53000, three: 120000 }, // K10-1: bot won 6 of 8, 63510 to 273300
-  { seed: 8662, par: 33, two: 52000, three: 88000 }, // K10-2: bot won 8 of 8, 65070 to 241050
+  { seed: 8662, par: 40, two: 52000, three: 88000 }, // K10-2: bot won 8 of 8, 65070 to 241050
   { seed: 8759, par: 25, two: 66000, three: 110000 }, // K10-3: bot won 8 of 8, 58020 to 193020
   { seed: 8856, par: 23, two: 28000, three: 47000 }, // K10-4: bot won 8 of 8, 56250 to 124650
   { seed: 8953, par: 18, two: 42000, three: 70000 }, // K10-5: bot won 8 of 8, 77970 to 83340

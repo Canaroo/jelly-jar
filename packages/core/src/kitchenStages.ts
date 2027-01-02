@@ -1,6 +1,6 @@
 import type { Board } from './board';
 import { Game, type GameOptions } from './game';
-import { solidDrops, type JourneyStage } from './journey';
+import type { JourneyStage } from './journey';
 import { candies, putCandy, type Candy } from './kitchen';
 import { generateLevel, type LevelShape } from './levelgen';
 import type { Color, Pos } from './types';
@@ -11,21 +11,30 @@ const WAITING: Partial<Record<string, readonly Candy[]>> = {
   bowling: [{ id: 1, x: 0, y: 0, size: 3, color: 1 }],
   bonbonBox: [{ id: 1, x: 0, y: 0, size: 2, color: 0 }, { id: 2, x: 6, y: 0, size: 2, color: 1 }],
   grandKitchen: [{ id: 1, x: 5, y: 0, size: 3, color: 2 }],
+  // ropes of two Bonbons, lying on top of Jellies: one over half the jar, or two that make a lid right across it
+  rope: [{ id: 1, x: 0, y: 2, size: 2, color: 0, tied: 1 }, { id: 2, x: 2, y: 2, size: 2, color: 1, tied: 1 }],
+  licorice: [
+    { id: 1, x: 0, y: 3, size: 2, color: 0, tied: 1 }, { id: 2, x: 2, y: 3, size: 2, color: 1, tied: 1 },
+    { id: 3, x: 4, y: 3, size: 2, color: 2, tied: 2 }, { id: 4, x: 6, y: 3, size: 2, color: 0, tied: 2 },
+  ],
 };
 const HEART = ['...##...', '..####..', '.######.', '########', '########', '########', '########', '########', '.##..##.'];
 
 function kitchenBoard(s: JourneyStage): Board {
   const k = s.kitchen!;
   const kind = s.twist?.kind ?? '';
-  const waiting = WAITING[kind] ?? [];
+  const feel = k.rules.feel;
+  const waiting = WAITING[feel?.kind === 'licorice' && !feel.boss ? 'rope' : kind] ?? [];
+  const dry = (x: number, y: number) => !feel?.pockets?.some((p) => p.x === x && p.y === y);
   // room for the waiting candy, and a clear way down the wall beside a Jawbreaker's top: the first shot is always on
   const free = (x: number, y: number) =>
     waiting.every((c) => x < c.x || x >= c.x + c.size || y < c.y || y >= c.y + c.size) && !waiting.some((c) => c.size === 3 && x === (c.x ? 7 : 0));
   const shape: LevelShape = { count: k.jellies, top: k.top };
   if (kind === 'towers') Object.assign(shape, { top: k.top + 3, mask: (x: number) => x === 1 || x === 2 || x === 5 || x === 6 });
-  else if (kind === 'checker') Object.assign(shape, { top: 10, mask: (x: number, y: number) => (x + y) % 2 === 0 });
-  else if (kind === 'heart') Object.assign(shape, { top: 8, mask: (x: number, y: number) => HEART[y]?.[x] === '#' });
+  else if (kind === 'syrup') Object.assign(shape, { top: 10, mask: (x: number, y: number) => (x + y) % 2 === 0 });
+  else if (kind === 'chocolate') Object.assign(shape, { top: 8, mask: (x: number, y: number) => HEART[y]?.[x] === '#' });
   else if (waiting.length) shape.mask = free;
+  else if (feel?.pockets) shape.mask = dry;
   if (kind === 'grandKitchen') shape.top = 11;
   const b = generateLevel(s.level, s.seed, shape);
   for (const c of waiting) putCandy(b, c);
@@ -42,8 +51,6 @@ export function kitchenOptions(s: JourneyStage): GameOptions {
     pace: s.pace,
     board: kitchenBoard(s),
     kitchen: s.kitchen!.rules,
-    ...(s.twist?.kind === 'solid' ? { scripted: solidDrops(s.seed) } : {}),
-    ...(s.twist?.kind === 'dropBudget' && s.par ? { dropLimit: s.par } : {}),
   };
 }
 

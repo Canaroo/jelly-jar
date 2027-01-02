@@ -7,7 +7,7 @@ import type { Color, Gift, SpeedSetting, ToonKind } from './types';
 import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, DUET_TUNING, MIRROR_TUNING, RAINBOW_TUNING } from './journeyTuning';
 import { Board } from './board';
 import { W } from './constants';
-import type { KitchenRules } from './kitchen';
+import type { FeelKind, KitchenRules } from './kitchen';
 import { KITCHEN_STAGES, kitchenStage } from './kitchenPlans';
 import { mixSeed } from './rng';
 import { STAR_TARGETS } from './starTargets';
@@ -44,7 +44,9 @@ export type TwistKind =
   // Duet Hall's finale (4.3+)
   | 'trio'
   // Candy Kitchen Journey (4.4+)
-  | 'headStart' | 'bowling' | 'fullShake' | 'bonbonBox' | 'grandKitchen';
+  | 'headStart' | 'bowling' | 'fullShake' | 'bonbonBox' | 'grandKitchen'
+  // the Candy Kitchen's world feels (4.7+)
+  | FeelKind;
 
 /** Chameleon Jellies shift every this many Drops. */
 export const CHAMELEON_EVERY = 8;
@@ -80,6 +82,10 @@ export const TWISTS: Record<TwistKind, Twist> = {
   fullShake: { kind: 'fullShake', name: 'Double Shake', text: 'Shake the Jar starts full. Pick your moment!' },
   bonbonBox: { kind: 'bonbonBox', name: 'Midnight Snack', text: 'A Bonbon is waiting in each corner. Make one more beside either!' },
   grandKitchen: { kind: 'grandKitchen', name: 'The Grand Finale', text: 'The tallest jar, a Jawbreaker ready to roll, and a full Shake the Jar.' },
+  taffy: { kind: 'taffy', name: 'Stretchy Taffy', text: 'Candies stretch over a gap to reach each other.' },
+  syrup: { kind: 'syrup', name: 'Syrup Pockets', text: 'Candy that touches syrup sticks there.' },
+  chocolate: { kind: 'chocolate', name: 'Chocolate River', text: 'Candy drifts one step after every Drop.' },
+  licorice: { kind: 'licorice', name: 'Licorice Ropes', text: 'Pop a match beside a rope to free its candy.' },
   trio: { kind: 'trio', name: 'The Grand Trio', text: 'Three jars, one score: you and two of your past selves. Every chain sends its gift to every jar after it.' },
 };
 
@@ -457,10 +463,13 @@ export function journeyByLabel(label: string): JourneyStage | null {
 /** What players call the stage with key `id` ("4-3" → "4-5"); the key itself if there's no such stage. */
 export const stageLabelOf = (id: string): string => journeyById(id)?.label ?? id;
 
-/** Stars for a finished stage: 0 if it wasn't cleared. */
-export function starsFor(s: JourneyStage, won: boolean, score: number): 0 | 1 | 2 | 3 {
+/**
+ * Stars for a finished stage: 0 if it wasn't cleared. In the Candy Kitchen ★★★ takes its score within par Drops (4.7+):
+ * on score alone, play that never thought about candy got it on 3 clears in 4.
+ */
+export function starsFor(s: JourneyStage, won: boolean, score: number, drops = Infinity): 0 | 1 | 2 | 3 {
   if (!won) return 0;
-  return score >= s.targets[1] ? 3 : score >= s.targets[0] ? 2 : 1;
+  return score >= s.targets[1] && (!s.kitchen || drops <= s.par) ? 3 : score >= s.targets[0] ? 2 : 1;
 }
 
 /** Stars needed to open each world (world 1 is open from the start). */

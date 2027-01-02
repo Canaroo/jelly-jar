@@ -3646,3 +3646,17 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 #champ.ch-kitchen { background: radial-gradient(70% 60% at 50% 36%, color-mix(in srgb, var(--red-65) 55%, transparent), transparent), repeating-conic-gradient(from 0deg at 50% 36%, var(--rose-15) 0 15deg, var(--rose-7) 15deg 30deg); }
 #champ.ch-kitchen .ch-kicker { color: var(--ink); background: var(--cream); }
 #panel .sid-no, .stage-id .sid-no { white-space: nowrap; }
+
+/* 4.7: ★★★ within par, the worlds' own feels, and the best-run switch */
+#stagecard .goals b small { display: block; font-size: 11.5px; line-height: 1.15; }
+#stagecard .gfeel { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 9px; border: 2px solid var(--ink); border-radius: var(--r-12); background: var(--cream); color: var(--ink); text-align: left; font-size: 14px; font-weight: 700; line-height: 1.2; }
+#stagecard .gfeel svg { flex: none; width: 30px; height: 30px; }
+#stagecard .gfeel b { display: block; font-family: var(--display); }
+#journey .jtgt small { display: block; font: 600 11px var(--display); margin-top: 2px; white-space: nowrap; }
+.rg .rg-par { grid-area: par; justify-self: start; font-size: 12.5px; font-weight: 700; }
+.rg .rg-par.late { color: var(--pink-49); }
+.rgoals:has(.rg-par) { grid-template-columns: 1fr; }
+.rg:has(.rg-par) { grid-template-areas: "k b" "bar bar" "par par" "more more"; }
+.switch-row.brun { width: 100%; margin: 10px 0 2px; }
+#hud-stars b.late { opacity: 0.3; }
+#rush.bestshake, .shaker.bestshake { outline: 4px dashed var(--white); outline-offset: 3px; border-radius: var(--r-pill); }

@@ -67,8 +67,8 @@ import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
   CANDY_CHAIN_MAX, CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, RATTLE_FRAMES, RATTLE_PER_MATCH, RATTLE_PER_MERGE,
-  applyShove, candies, candyCells, candyGravity, findRoll, rollOn, slipStep, rollLength, rollTime, findMerge, findOrder, gumdropSpots, sweetLines, putCandy,
-  type Candy, type KitchenRules, type Merge, type Order, type OrderSize,
+  applyShove, candies, candyCells, candyGravity, flowStep, untie, findRoll, rollOn, slipStep, rollLength, rollTime, findMerge, findOrder, gumdropSpots, sweetLines, putCandy,
+  type Candy, type Feel, type KitchenRules, type Merge, type Order, type OrderSize,
 } from './kitchen';
 import {
   TICK_HOVER_DROPS,
@@ -157,6 +157,10 @@ export type GameEvent =
   /** Two candies are merging (`into`: null for a Grand Pop), gobbling `gobbled` (`jellies` of them Jellies). */
   | { type: 'candyMerge'; a: Candy; b: Candy; into: Candy | null; gobbled: Pos[]; jellies: number; chain: number; points: number }
   | { type: 'orderFilled'; candy: Candy | null; order: number; left: number; points: number }
+  /** Licorice Lane: a match undid a rope, and these candies are free. */
+  | { type: 'untied'; candies: Candy[] }
+  /** Chocolate Falls: the candy slid one column along. */
+  | { type: 'flow'; dir: -1 | 1 }
   /** Shake the Jar (Candy Kitchen): its meter is full; the jar is being shaken (a `squishLand` follows). */
   | { type: 'rattleReady' }
   /** A Jawbreaker sets off rolling, and comes to a stop at `candy`. */
@@ -363,6 +367,9 @@ export class Game {
   giftsMade: Gift[] = [];
   /** The Candy Kitchen (4.4+): on, its orders, Shake the Jar's meter (0→1), and how many of each size (and Grand Pops) were made. */
   kitchen = false;
+  /** The world's own feel (4.7+), and whether the chocolate has moved since this Drop landed. */
+  feel: Feel | null = null;
+  private flowed = true;
   orders: Order[] = [];
   rattleOn = false;
   rattleMeter = 0;
@@ -474,6 +481,7 @@ export class Game {
     if (opts.kitchen) {
       this.kitchen = true;
       this.orders = opts.kitchen.orders.map((o) => ({ ...o, done: 0 }));
+      this.feel = opts.kitchen.feel ?? null;
       this.rattleOn = opts.kitchen.shake;
       this.rattleMeter = opts.kitchen.shakeFull ? 1 : 0;
       this.candyId = 1 + Math.max(0, ...candies(this.board).map((c) => c.id));
@@ -894,6 +902,7 @@ export class Game {
     const halves = lockDrop(this.board, this.active!);
     this.landed = halves.map(({ x, y }) => ({ x, y }));
     this.nudge = this.landed;
+    this.flowed = false;
     this.active = null;
     this.piecesLocked++;
     this.drops++;
@@ -984,7 +993,7 @@ export class Game {
   /** The jar is still and nothing matches: fill an order, or merge two candies. Returns false if there's neither. */
   private cook(): boolean {
     const ship = findOrder(this.board, this.orders);
-    const merge = ship ? null : findMerge(this.board, this.candyId);
+    const merge = ship ? null : findMerge(this.board, this.candyId, this.feel);
     if (!ship && !merge) return false;
     this.cooking = { merge, ship };
     this.phase = 'clearing';
@@ -1041,7 +1050,7 @@ export class Game {
 
   private stepSettle(): void {
     this.toonHold = false;
-    const fell = this.kitchen && candyGravity(this.board);
+    const fell = this.kitchen && candyGravity(this.board, this.feel);
     if (stepGravity(this.board, this.squishFall) || fell) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
       this.unsettled = this.kitchen;
@@ -1051,7 +1060,7 @@ export class Game {
     }
     if (this.rolling) {
       const { id, dir } = this.rolling;
-      const flat = rollOn(this.board, id, dir);
+      const flat = rollOn(this.board, id, dir, this.feel);
       if (flat) {
         this.jellies -= flat.jellies;
         this.flattened += flat.jellies;
@@ -1135,21 +1144,32 @@ export class Game {
       return;
     }
     if (this.kitchen && this.cook()) return;
-    if (this.kitchen && slipStep(this.board)) {
+    if (this.kitchen && slipStep(this.board, this.feel)) {
       this.unsettled = true;
       this.timer = FALL_FRAMES;
       this.version++;
       return;
     }
     if (this.kitchen) {
-      this.rolling = findRoll(this.board, this.nudge);
+      this.rolling = findRoll(this.board, this.nudge, this.feel);
       this.nudge = [];
       if (this.rolling) {
         this.rolled = 0;
         this.rollFrom = this.frame + 1;
-        this.emit({ type: 'roll', ...this.rolling, columns: rollLength(this.board, this.rolling.id, this.rolling.dir) });
+        this.emit({ type: 'roll', ...this.rolling, columns: rollLength(this.board, this.rolling.id, this.rolling.dir, this.feel) });
         this.timer = 1;
         return;
+      }
+      // the chocolate carries the candy along once a Drop, when everything else is still
+      if (!this.flowed) {
+        this.flowed = true;
+        if (flowStep(this.board, this.feel)) {
+          this.unsettled = true;
+          this.timer = FALL_FRAMES;
+          this.version++;
+          this.emit({ type: 'flow', dir: this.feel!.dir ?? 1 });
+          return;
+        }
       }
     }
     if (this.fireToon()) return;
@@ -1240,6 +1260,10 @@ export class Game {
     this.emit({ type: 'pop', cells: popped });
     const sweet = this.kitchen ? sweetLines(this.board, this.matchLines) : [];
     this.jellies -= clearCells(this.board, this.clearingCells);
+    if (this.kitchen && this.feel?.kind === 'licorice') {
+      const freed = untie(this.board, this.clearingCells);
+      if (freed.length) this.emit({ type: 'untied', candies: freed });
+    }
     this.clearingCells = [];
     if (this.kitchen) {
       const made = gumdropSpots(sweet, this.landed).map((s): Candy => ({ id: this.candyId++, x: s.x, y: s.y, size: 1, color: s.color }));

@@ -1,4 +1,4 @@
-import { ALL_STAGES, DUET, DUET_FIRST, KITCHEN, KITCHEN_FIRST, JOURNEY, JOURNEY_STAGES, MIRROR, MIRROR_FIRST, RAINBOW, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
+import { ALL_STAGES, DUET, DUET_FIRST, KITCHEN, KITCHEN_FIRST, JOURNEY, JOURNEY_STAGES, MIRROR, MIRROR_FIRST, RAINBOW, TOON_MIN_LEVEL, TWISTS, TASTE_TEXT, type JourneyStage } from '@jelly/core';
 import { icon, jelly } from './icons';
 import { C } from '../tokens';
 import { pointsHtml, pointsInfo, pointsLine } from './points';
@@ -11,6 +11,7 @@ import { DUET_NAME, KITCHEN_NAME, MIRROR_INK, MIRROR_NAME } from './stages';
 import { duetStatus } from './duet';
 import { bestDiffers, loadDuet, nextJar, useBest } from './duetStore';
 import { stageTheme } from './stages';
+import { bestLine } from './starGoals';
 import { toast } from './toast';
 import { BADGE_NAME, badgeSvg, championKind, kitchenKind, type ChampKind } from './champion';
 import { barOf, loadPeak, peakLine, peakOf, savePeak, type Peak } from './peak';
@@ -339,6 +340,7 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const best = p[st.id];
   const t = stageTheme(st);
   const mirror = st.mirrorOf !== undefined;
+  const feel = st.kitchen?.rules.feel;
   const tiers = [0, st.targets[0], st.targets[1]];
   const have = best?.stars ?? 0;
   const nextT = have >= 1 && have < 3 ? tiers[have] : null;
@@ -359,12 +361,12 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     ${st.duet ? `<div class="jflag duet">${st.twist ? 'The finale!' : 'Duet'}</div>` : st.rainbow ? '<div class="jflag rainbow">Rainbow stage!</div>' : mirror ? `<div class="jflag mirror">${st.twist ? 'Mirror special!' : 'Mirror stage'}</div>` : st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
     <div class="jrow"><div class="jbadge${st.kitchen ? ' kitchen' : st.duet ? ' duet' : st.rainbow ? ' rainbow' : mirror ? ' mirror' : ''}" style="background:${t.accent}">${st.label}</div>
       <div><h2>${esc(st.duet ? st.duet.name : t.name)}</h2><div class="jsub"><span>${st.duet ? DUET_NAME : st.rainbow ? 'Secret world' : mirror ? `Mirror ${st.world + 1}` : `World ${st.world + 1}`}</span><span>${st.duet?.jars.length === 3 ? 'Three jars, one score' : ideaOf(st)}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
-    ${st.duet ? `<div class="jtwist duet">${esc(st.duet.text)}${st.twist ? '' : ' Every chain you make in Jar A sends a gift to Jar B: same color, same column, same Drop.'}</div>${status ? `<p class="dstatus">${status}</p>` : ''}` : mirror ? `<div class="jtwist mirror">In the mirror: ${esc(JOURNEY[st.mirrorOf!].label)}'s jar, flipped side to side and upside down, red and blue swapped, with new Drops.${st.twist ? ` And its twist: ${esc(st.twist.text)}` : ''}</div>` : st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
+    ${st.duet ? `<div class="jtwist duet">${esc(st.duet.text)}${st.twist ? '' : ' Every chain you make in Jar A sends a gift to Jar B: same color, same column, same Drop.'}</div>${status ? `<p class="dstatus">${status}</p>` : ''}` : mirror ? `<div class="jtwist mirror">In the mirror: ${esc(JOURNEY[st.mirrorOf!].label)}'s jar, flipped side to side and upside down, red and blue swapped, with new Drops.${st.twist ? ` And its twist: ${esc(st.twist.text)}` : ''}</div>` : st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : feel ? `<div class="jtwist">A taste of ${esc(TWISTS[feel.kind].name)}: ${esc(TASTE_TEXT[feel.kind] ?? TWISTS[feel.kind].text)}</div>` : ''}
     ${beatenBanner(st.id)}
     <div class="jtgt${showPeak ? ' four' : ''}">
       <div class="${have >= 1 ? 'got' : ''}"><span>★</span>Clear it</div>
       <div class="${have >= 2 ? 'got' : ''}"><span>★★</span>${n(st.targets[0])}</div>
-      <div class="${have >= 3 ? 'got' : ''}"><span>★★★</span>${n(st.targets[1])}</div>
+      <div class="${have >= 3 ? 'got' : ''}"><span>★★★</span>${n(st.targets[1])}${st.kitchen ? `<small>in ${st.par} Drops</small>` : ''}</div>
       ${showPeak ? '<div class="jpeak"></div>' : ''}
     </div>
     <div class="jbest"></div>
@@ -386,6 +388,8 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     }
     card.querySelector('.jbest')!.innerHTML = !best
       ? `Not cleared yet. Everyone gets ${st.duet ? 'these same jars' : 'this same jar'}.`
+      : st.kitchen && have === 2
+        ? bestLine(st.targets, best, st.par)
       : nextT !== null
         ? `Your best: ${n(best.score)}. ${n(toNext)} more for the next star!`
         : peakLine(best.score, pk, n);

@@ -17,6 +17,8 @@ export interface Cell {
   /** The Candy Kitchen: part of this candy (its id, the same in every cell it covers), of this size (1–3). Never part of a match. */
   candy?: number;
   size?: 1 | 2 | 3;
+  /** …and tied up in this licorice rope (Licorice Lane, 4.7+): it can't merge until a match beside it pops. */
+  tied?: number;
   /** Cosmetic only (December, solo): this Jelly wears a Santa hat. Travels with the Jelly and is saved with it. */
   hat?: boolean;
 }

@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, rollTime, MERGE_FRAMES, RATTLE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, rollTime, MERGE_FRAMES, RATTLE_FRAMES, type Candy, touching, type DropPreview, type Feast } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -8,6 +8,7 @@ import { Trio } from './trio';
 import { OppView } from './opp';
 import { Bodies, type Body, type Rest } from './bodies';
 import { EchoView } from './echo';
+import { LICORICE, drawFeel, drawRopes, drawTaffy } from './feels';
 import { MergeLadder, OrdersView, drawCandy } from './candy';
 import { hitstopFor, popPose } from './pop';
 import { renderRes } from './resolution';
@@ -175,6 +176,28 @@ function nextWinWord(): string {
   return lastWin;
 }
 
+/** Dashes along a closed path (the caller strokes them). */
+function dashes(g: Graphics, path: readonly [number, number][], on: number, off: number): void {
+  let left = on;
+  let drawing = true;
+  g.moveTo(...path[0]);
+  for (let i = 0; i < path.length; i++) {
+    let [x, y] = path[i];
+    const [tx, ty] = path[(i + 1) % path.length];
+    for (let d = Math.hypot(tx - x, ty - y); d > 1e-6; d = Math.hypot(tx - x, ty - y)) {
+      const s = Math.min(d, left);
+      x += ((tx - x) / d) * s;
+      y += ((ty - y) / d) * s;
+      if (drawing) g.lineTo(x, y);
+      else g.moveTo(x, y);
+      left -= s;
+      if (left > 1e-6) continue;
+      drawing = !drawing;
+      left = drawing ? on : off;
+    }
+  }
+}
+
 export interface RenderOpts {
   ghost: boolean;
   /** 0→1 phase within the current music beat (0 when silent). */
@@ -183,6 +206,8 @@ export interface RenderOpts {
   grab?: boolean;
   /** Hold to guide (3.16+): the row a held finger is guiding the Drop's bottom to (null: none). */
   guide?: number | null;
+  /** Where the player's best run put this Drop (4.7+). */
+  best?: { cells: { x: number; y: number; color: Color }[]; same: boolean } | null;
 }
 
 export interface EventSummary {
@@ -645,6 +670,7 @@ export class JarView extends Container {
       drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: !!lean, scared: doomed || hit, worried: !lean && moving });
       g.resetTransform();
     }
+    drawRopes(g, all.filter((q) => q.tied).map((q) => ({ rope: q.tied!, size: q.size, ...where(q) })), c, t);
     if (cook?.merge) {
       const { a, b, into } = cook.merge;
       const pa = where(a);
@@ -652,6 +678,12 @@ export class JarView extends Container {
       const to = into ? middle(into) : { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
       const e = k * k * (3 - 2 * k);
       const shake = into ? 0 : Math.sin(t * 70) * c * 0.06 * k;
+      if (into && game.feel?.kind === 'taffy' && !touching(a, b)) {
+        // across a gap: a strand of taffy reels them in
+        const go = Math.min(1, e * 2.2);
+        const at = (m: { x: number; y: number }) => ({ x: m.x + (to.x - m.x) * go, y: m.y + (to.y - m.y) * go });
+        if (go < 1) drawTaffy(g, at(pa), at(pb), PALETTE[a.color], PALETTE[b.color], c * a.size, 1 - go);
+      }
       for (const [q, m] of [[a, pa], [b, pb]] as const) {
         const go = into ? Math.min(1, e * 2.2) : e * 0.35;
         if (into && go >= 1) continue;
@@ -1439,6 +1471,17 @@ export class JarView extends Container {
           });
           break;
         }
+        case 'untied': {
+          for (const q of e.candies) {
+            const x = (q.x + q.size / 2) * c;
+            const y = (VISIBLE_H - q.y - q.size / 2) * c;
+            this.fx.burst(x, y, LICORICE, c, 12, 1.1);
+            this.fx.ring(x, y, 0xffffff, c * 0.4, c * 1.7, c * 0.12, 0.35);
+            this.bodies.kick(x / c, VISIBLE_H - y / c, 3, 3);
+          }
+          this.fx.popup('Untied!', mid, VISIBLE_H * c * 0.3, 0xffffff, c * 0.8, 'bite');
+          break;
+        }
         case 'roll':
           this.bodies.roll(e.id, e.dir, e.columns);
           this.fx.popup('Roll!', mid, VISIBLE_H * c * 0.3, 0xffffff, c * 0.8, 'bite');
@@ -2185,6 +2228,7 @@ export class JarView extends Container {
       this.tintLife -= dt;
       tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: this.tintColor, alpha: T.tintAlpha * Math.max(0, this.tintLife / 0.8) });
     }
+    if (game.feel) drawFeel(tg, game.feel, c, t);
     const danger = game.dangerous;
     if (game.rushing) {
       tg.roundRect(-6, -6, jarW + 12, jarH + 12, 18).fill({ color: 0xff7ad9, alpha: 0.07 + 0.03 * Math.sin(t * 6) });
@@ -3053,6 +3097,26 @@ export class JarView extends Container {
     const gg = this.ghostG.clear();
     const ag = this.activeG.clear();
     const flyG = this.flyG.clear();
+    if (opts.best && game.active && !this.firstHeld) {
+      // your best run's Drop: one dashed outline round both halves, each end in its own flavor; fainter once this run
+      // has gone its own way
+      const [p, q] = opts.best.cells;
+      const k = opts.best.same ? 1 : 0.55;
+      const x0 = this.px(p.x) + c * 0.05;
+      const y0 = this.py(q.y) + c * 0.05;
+      const w = (q.x - p.x + 1) * c - c * 0.1;
+      const hgt = (q.y - p.y + 1) * c - c * 0.1;
+      gg.roundRect(x0, y0, w, hgt, c * 0.42).fill({ color: 0xffffff, alpha: 0.14 * k });
+      const r = c * 0.42;
+      const edge: [number, number][] = [];
+      for (const [cx, cy, from] of [[x0 + w - r, y0 + r, -90], [x0 + w - r, y0 + hgt - r, 0], [x0 + r, y0 + hgt - r, 90], [x0 + r, y0 + r, 180]] as const)
+        for (let a = 0; a <= 90; a += 15) edge.push([cx + r * Math.cos(((from + a) * Math.PI) / 180), cy + r * Math.sin(((from + a) * Math.PI) / 180)]);
+      for (const [width, color, alpha] of [[c * 0.15, OUTLINE, 0.55], [c * 0.08, 0xffffff, 0.95]] as const) {
+        dashes(gg, edge, c * 0.24, c * 0.15);
+        gg.stroke({ width, color, alpha: alpha * k, cap: 'round' });
+      }
+      for (const h of opts.best.cells) gg.circle(this.px(h.x) + c / 2, this.py(h.y) + c / 2, c * 0.17).fill({ color: PALETTE[h.color], alpha: 0.9 * k }).stroke({ width: 1.5, color: OUTLINE, alpha: 0.6 * k });
+    }
     if (game.active && this.vis && !this.firstHeld) {
       const ghost = opts.ghost ? game.ghost : null;
       if (ghost && ghost.y !== game.active.y) {

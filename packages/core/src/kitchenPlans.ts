@@ -1,5 +1,5 @@
 import type { JourneyStage, Twist, TwistKind } from './journey';
-import type { KitchenRules, OrderSize } from './kitchen';
+import type { Feel, FeelKind, KitchenRules, OrderSize } from './kitchen';
 import { KITCHEN_TUNING } from './kitchenTuning';
 import type { Color, SpeedSetting } from './types';
 
@@ -30,18 +30,34 @@ const WORLDS: readonly { speed: SpeedSetting; shake: boolean; twist: TwistKind; 
   // Milkshake Bar: Shake the Jar
   { speed: 'med', shake: true, twist: 'fullShake', orders: [[any(BON, 2)], [any(JAW)], [of(BON, RED), of(BON, BLUE)], [any(JAW)], [any(JAW)]] },
   // Taffy Pull: every color wanted
-  { speed: 'med', shake: true, twist: 'solid', orders: [[of(BON, RED), of(BON, YELLOW)], [of(BON, BLUE), of(BON, YELLOW)], [of(BON, RED), of(BON, BLUE), of(BON, YELLOW)], [of(JAW, RED)], [of(BON, RED), of(BON, BLUE), of(BON, YELLOW)]] },
+  { speed: 'med', shake: true, twist: 'taffy', orders: [[of(BON, RED), of(BON, YELLOW)], [of(BON, BLUE), of(BON, YELLOW)], [of(BON, RED), of(BON, BLUE), of(BON, YELLOW)], [of(JAW, RED)], [of(BON, RED), of(BON, BLUE), of(BON, YELLOW)]] },
   // Waffle Works: bigger jars, bigger bites
-  { speed: 'med', shake: true, twist: 'checker', orders: [[any(JAW)], [any(BON), any(JAW)], [of(JAW, BLUE)], [any(JAW, 2)], [any(JAW)]] },
+  { speed: 'med', shake: true, twist: 'syrup', orders: [[any(JAW)], [any(BON), any(JAW)], [of(JAW, BLUE)], [any(JAW, 2)], [any(JAW)]] },
   // Chocolate Falls: Grand Pops
-  { speed: 'med', shake: true, twist: 'heart', orders: [[any(JAW, 2)], [any(POP)], [any(JAW, 2)], [any(POP)], [any(POP)]] },
-  // Licorice Lane: make every Drop count
-  { speed: 'hi', shake: true, twist: 'dropBudget', orders: [[of(JAW, YELLOW)], [any(JAW, 2)], [any(POP)], [any(BON), any(JAW, 2)], [any(JAW)]] },
+  { speed: 'med', shake: true, twist: 'chocolate', orders: [[any(JAW, 2)], [any(POP)], [any(JAW, 2)], [any(POP)], [any(POP)]] },
+  // Licorice Lane: candy tied up in ropes
+  { speed: 'hi', shake: true, twist: 'licorice', orders: [[of(JAW, YELLOW)], [any(JAW, 2)], [any(POP)], [any(JAW)], [any(POP)]] },
   // Midnight Pantry: tall, busy jars
   { speed: 'hi', shake: true, twist: 'bonbonBox', orders: [[any(JAW, 2)], [of(JAW, RED), of(JAW, BLUE)], [any(POP)], [any(JAW), any(POP)], [any(POP)]] },
   // The Grand Kitchen: all of it
   { speed: 'hi', shake: true, twist: 'grandKitchen', orders: [[any(POP)], [any(JAW, 2)], [any(JAW), any(POP)], [any(POP)], [any(POP), any(JAW)]] },
 ];
+
+/** What a feel's taste does, where that's less than the boss does (TWISTS has the boss's own words). */
+export const TASTE_TEXT: Partial<Record<FeelKind, string>> = {
+  taffy: 'Gumdrops stretch over a gap to reach each other.',
+  chocolate: 'Gumdrops drift one step after every Drop.',
+};
+/** Each world's own feel (4.7+): a taste in its fourth stage, all of it in the fifth. Pockets sit where no Jelly does. */
+const FEELS: Partial<Record<TwistKind, readonly [taste: Feel, boss: Feel]>> = {
+  taffy: [{ kind: 'taffy', boss: false }, { kind: 'taffy', boss: true }],
+  syrup: [
+    { kind: 'syrup', boss: false, pockets: [{ x: 2, y: 4 }, { x: 5, y: 4 }] },
+    { kind: 'syrup', boss: true, pockets: [{ x: 4, y: 3 }, { x: 1, y: 4 }, { x: 6, y: 5 }, { x: 3, y: 6 }] },
+  ],
+  chocolate: [{ kind: 'chocolate', boss: false, dir: 1 }, { kind: 'chocolate', boss: true, dir: 1 }],
+  licorice: [{ kind: 'licorice', boss: false }, { kind: 'licorice', boss: true }],
+};
 
 /** Jellies and how high they reach: 12 in K1-1, climbing evenly to 50. */
 const jelliesOf = (n: number) => Math.round(12 + (38 * n) / (KITCHEN_STAGES - 1));
@@ -55,7 +71,9 @@ export function kitchenStage(n: number, first: number, twists: Record<TwistKind,
   const w = WORLDS[world];
   const k = n / (KITCHEN_STAGES - 1);
   const twist = stage === KITCHEN_PER_WORLD - 1 ? twists[w.twist] : null;
+  const feel = FEELS[w.twist]?.[stage - 3];
   const rules: KitchenRules = {
+    ...(feel ? { feel } : {}),
     orders: w.orders[stage].map(([size, color, need]) => ({ size, color, need })),
     shake: w.shake,
     ...(twist?.kind === 'fullShake' || twist?.kind === 'grandKitchen' ? { shakeFull: true } : {}),
