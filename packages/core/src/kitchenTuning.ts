@@ -41,7 +41,7 @@ export const KITCHEN_TUNING: readonly { seed: number; par: number; two: number; 
   { seed: 7595, par: 43, two: 31000, three: 53000 }, // K8-1: bot won 8 of 8, 52140 to 63240
   { seed: 7705, par: 32, two: 29000, three: 49000 }, // K8-2: bot won 8 of 8, 50490 to 106260
   { seed: 7789, par: 29, two: 18000, three: 31000 }, // K8-3: bot won 7 of 8, 36600 to 61140
-  { seed: 7899, par: 43, two: 24000, three: 41000 }, // K8-4: bot won 7 of 8, 36660 to 56940
+  { seed: 7912, par: 35, two: 23000, three: 39000 }, // K8-4: bot won 8 of 8, 46470 to 46560
   { seed: 7983, par: 29, two: 17000, three: 29000 }, // K8-5: bot won 8 of 8, 32310 to 37680
   { seed: 8080, par: 30, two: 25000, three: 42000 }, // K9-1: bot won 8 of 8, 47250 to 71280
   { seed: 8177, par: 29, two: 38000, three: 64000 }, // K9-2: bot won 8 of 8, 54270 to 77820
