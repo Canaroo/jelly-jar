@@ -477,7 +477,7 @@ export class JarView extends Container {
   private worldTabG = new Graphics();
   private worldTabText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 13, fill: OUTLINE } });
 
-  /** The Candy Kitchen (trial): its orders, in place of the Jelly counts. */
+  /** The Candy Kitchen: its orders, in place of the Jelly counts. */
   readonly orders = new OrdersView();
   /** What merges into what, on the jar's lid (beside the jar in landscape) the whole time. */
   private ladder = new MergeLadder();

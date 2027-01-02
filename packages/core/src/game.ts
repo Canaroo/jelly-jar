@@ -66,9 +66,9 @@ import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer
 import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
-  CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, RATTLE_FRAMES, RATTLE_PER_MATCH, RATTLE_PER_MERGE,
+  CANDY_CHAIN_MAX, CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, RATTLE_FRAMES, RATTLE_PER_MATCH, RATTLE_PER_MERGE,
   applyShove, candies, candyCells, candyGravity, findRoll, rollOn, slipStep, rollLength, rollTime, findMerge, findOrder, gumdropSpots, putCandy,
-  type Candy, type KitchenRules, type Merge, type Order,
+  type Candy, type KitchenRules, type Merge, type Order, type OrderSize,
 } from './kitchen';
 import {
   TICK_HOVER_DROPS,
@@ -230,7 +230,7 @@ export interface GameOptions {
   relayRush?: boolean;
   /** Duet (4.3+): gifts on their way from the jars played before this one. Each lands just before its Drop comes in. */
   gifts?: readonly Gift[];
-  /** The Candy Kitchen (trial): matches become candy, and growing candy eats Jellies (see kitchen.ts). */
+  /** The Candy Kitchen (4.4+): matches become candy, and growing candy eats Jellies (see kitchen.ts). */
   kitchen?: KitchenRules;
 }
 
@@ -359,7 +359,7 @@ export class Game {
   gifts: Gift[] = [];
   giftsGot = 0;
   giftsMade: Gift[] = [];
-  /** The Candy Kitchen (trial): on, its orders, Shake the Jar's meter (0→1), and how many of each size (and Grand Pops) were made. */
+  /** The Candy Kitchen (4.4+): on, its orders, Shake the Jar's meter (0→1), and how many of each size (and Grand Pops) were made. */
   kitchen = false;
   orders: Order[] = [];
   rattleOn = false;
@@ -473,6 +473,8 @@ export class Game {
       this.kitchen = true;
       this.orders = opts.kitchen.orders.map((o) => ({ ...o, done: 0 }));
       this.rattleOn = opts.kitchen.shake;
+      this.rattleMeter = opts.kitchen.shakeFull ? 1 : 0;
+      this.candyId = 1 + Math.max(0, ...candies(this.board).map((c) => c.id));
     }
     // the first Drop is already in when a stage starts, so the soonest a gift can land is before the second
     this.gifts = (opts.gifts ?? []).map((g) => ({ ...g, drop: Math.max(2, g.drop) })).sort((a, b) => a.drop - b.drop);
@@ -972,7 +974,7 @@ export class Game {
 
   /** Candy points: more for each step of the chain it's part of. */
   private candyPoints(base: number): number {
-    const pts = base * Math.max(1, this.chain) * SPEEDS[this.speed].scoreMult;
+    const pts = base * Math.min(CANDY_CHAIN_MAX, Math.max(1, this.chain)) * SPEEDS[this.speed].scoreMult;
     this.score += pts;
     return pts;
   }
@@ -1003,10 +1005,12 @@ export class Game {
       const points = this.candyPoints(bitePoints(jellies, merge.into?.size ?? 4));
       this.fillRattle(RATTLE_PER_MERGE * (size - 1));
       this.emit({ type: 'candyMerge', ...merge, jellies, chain: this.chain, points });
-      const grand = merge.into ? -1 : this.orders.findIndex((o) => o.size === 4 && o.done < o.need);
-      if (grand >= 0) {
-        this.orders[grand].done++;
-        this.emit({ type: 'orderFilled', candy: null, order: grand, left: this.orders.reduce((n, q) => n + q.need - q.done, 0), points: this.candyPoints(CANDY_POINTS[4] * ORDER_MULT) });
+      // a Jawbreaker's order, or a Grand Pop's, counts as it's made
+      const open = size < 3 ? [] : this.orders.filter((o) => o.size === size && o.done < o.need);
+      const made = open.find((o) => o.color === merge.into?.color) ?? open.find((o) => o.color === null);
+      if (made) {
+        made.done++;
+        this.emit({ type: 'orderFilled', candy: null, order: this.orders.indexOf(made), left: this.orders.reduce((n, q) => n + q.need - q.done, 0), points: this.candyPoints(CANDY_POINTS[size as OrderSize] * ORDER_MULT) });
       }
     }
     this.version++;

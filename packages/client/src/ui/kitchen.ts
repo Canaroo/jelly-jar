@@ -1,8 +1,7 @@
-import { CANDY_NAMES, KITCHEN, type Color, type JourneyStage, type Order } from '@jelly/core';
-import { loadJourney } from './profile';
-import { hideOverlay, show } from './screens';
+import { CANDY_NAMES, type Color, type Order } from '@jelly/core';
+import { show } from './screens';
 
-/** The Candy Kitchen's trial menu and picture guide (only the trial build opens them; see main.ts). */
+/** The Candy Kitchen's orders, Shake the Jar button and picture guide (4.4+). */
 type Picture = (size: 1 | 2 | 3 | 4, color: Color) => string;
 
 const FLAVOR = ['red', 'blue', 'yellow'];
@@ -26,29 +25,6 @@ export const SHAKE_JAR = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <g class="t-face t-sleep"><path d="M15 27 q3 2.6 6 0 M27 27 q3 2.6 6 0"/><path d="M22 33 h4"/></g>
   <g class="t-face t-awake"><circle class="w" cx="18" cy="26" r="4"/><circle class="w" cx="30" cy="26" r="4"/><circle class="p" cx="18" cy="26.4" r="2"/><circle class="p" cx="30" cy="26.4" r="2"/><path class="m" d="M18.6 32 a5.4 5 0 0 0 10.8 0Z"/></g>
 </svg><i class="t-spark"></i><i class="t-spark"></i><i class="t-spark"></i>`;
-
-export function showKitchenMenu(pic: Picture, h: { onPlay: (index: number) => void; onGuide: () => void }): void {
-  const best = loadJourney();
-  const row = (s: JourneyStage) => {
-    const b = best[s.id];
-    const o = s.kitchen!.rules.orders;
-    return `<button class="btn kt-stage" data-i="${s.index}"><span class="kt-no">${s.label}</span><span class="kt-what"><b>${s.kitchen!.name}</b><span class="kt-want" role="img" aria-label="${s.kitchen!.jellies} Jellies. Bonus: ${ordersText(o)}"><small class="kt-j">${s.kitchen!.jellies} Jellies</small>${ordersHtml(pic, o)}${b ? `<small>Best ${b.score.toLocaleString('en-US')}</small>` : ''}</span></span><span class="kt-stars" aria-label="${b?.stars ?? 0} of 3 stars">${[1, 2, 3].map((n) => `<i class="${(b?.stars ?? 0) >= n ? 'on' : ''}">★</i>`).join('')}</span></button>`;
-  };
-  show(`
-    <h1 class="tab">Candy Kitchen</h1>
-    <div class="kt-pic" aria-hidden="true"><img src="${pic(1, 0)}" alt="" /><img src="${pic(3, 1)}" alt="" /><img src="${pic(2, 2)}" alt="" /></div>
-    <p class="note">Three trial stages. Same jar and same Drops every try.</p>
-    ${KITCHEN.map(row).join('')}
-    <button class="btn" id="kt-how">How it works</button>
-  `);
-  document.querySelectorAll<HTMLElement>('.kt-stage').forEach((b) =>
-    b.addEventListener('click', () => {
-      hideOverlay();
-      h.onPlay(Number(b.dataset.i));
-    }),
-  );
-  document.getElementById('kt-how')!.addEventListener('click', h.onGuide);
-}
 
 export function showKitchenGuide(pic: Picture, onDone: () => void, label: string): void {
   const img = (s: 1 | 2 | 3, c: Color) => `<img class="s${s}" src="${pic(s, c)}" alt="" />`;

@@ -12,4 +12,5 @@ export * from './game';
 export * from './toon';
 export * from './journey';
 export * from './kitchen';
+export * from './kitchenPlans';
 export * from './kitchenStages';

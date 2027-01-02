@@ -55,7 +55,7 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
       .join('')}</div>
     ${line ? `<div class="gbest">${line}</div>` : ''}
     ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>${st.kitchen ? '' : `: ${parText}`}</div>` : ''}`;
-  showCard(kicker, st.label, st.kitchen ? st.kitchen.name : st.duet ? st.duet.name : stageTheme(st).name, meta, null, twist, par, goals);
+  showCard(kicker, st.label, st.duet ? st.duet.name : stageTheme(st).name, meta, null, twist, par, goals);
 }
 
 /** Versus: "ROUND n" over the jar during the countdown. */
@@ -79,7 +79,7 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     ${goals || (par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">Clear the jar in fewer for a bonus</span></div>` : '')}
     ${par > 0 && kicker !== 'CANDY KITCHEN' ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}
     ${holdSec === null ? '<button class="go" type="button">Start</button>' : ''}`;
-  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : /^(DUET|TRIO) /.test(kicker) ? 'duet' : '';
+  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : /^(DUET|TRIO) /.test(kicker) ? 'duet' : kicker === 'CANDY KITCHEN' ? 'kitchen' : '';
   void card.offsetWidth; // restart the entrance animation
   if (holdSec === null) return;
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
@@ -118,6 +118,11 @@ const TWIST_ICON: Record<string, string> = {
   chameleon: icon('chameleon'),
   relay: icon('relay'),
   trio: icon('gift') + icon('gift'),
+  headStart: icon('candy') + icon('candy'),
+  bowling: icon('bowl'),
+  fullShake: icon('shakejar'),
+  bonbonBox: icon('candy') + icon('moon'),
+  grandKitchen: icon('chef') + icon('bowl'),
 };
 const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];
 
@@ -137,7 +142,8 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   special = document.createElement('div');
   special.id = 'specialcard';
-  if (st.duet) special.className = 'duet';
+  if (st.kitchen) special.className = 'kitchen';
+  else if (st.duet) special.className = 'duet';
   else if (st.rainbow) special.className = 'rainbow';
   else if (st.mirrorOf !== undefined) special.className = 'mirror';
   special.setAttribute('role', 'status');

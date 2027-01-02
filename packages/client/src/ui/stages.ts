@@ -180,17 +180,52 @@ export const DUET_THEME: Theme = {
   sky: `radial-gradient(ellipse 60% 75% at 18% 40%, #ff5a7c55 0%, transparent 70%), radial-gradient(ellipse 60% 75% at 82% 40%, #3aa4ff4d 0%, transparent 70%), radial-gradient(ellipse at 50% 30%, #7a2a5c 0%, #1d0d2b 85%)`,
 };
 
-/** Theme numbers for the backdrop: 0–9 the ten worlds, 10 Rainbow Ribbon, 11–20 Mirror Manor's worlds, 21 Duet Hall. */
+/**
+ * The Candy Kitchen Journey (4.4+): ten kitchens of its own, from a mint soda counter to the Grand Kitchen. The tunes
+ * are the Journey's, world for world, in other keys.
+ */
+export const KITCHEN_NAME = 'Candy Kitchen Journey';
+/** Its peppermint stripes, the gingerbread road and its icing, and the chef's whites. */
+export const KITCHEN_ROAD = { bread: '#c9793a', crust: '#8a4a1e', icing: '#fff6ea' };
+const swirl = (x: number, y: number, r: number, o: number) =>
+  `<g stroke='#fff' stroke-opacity='${o}' stroke-width='2.5' fill='none'><circle cx='${x}' cy='${y}' r='${r}'/><path d='M${x - r} ${y} q${r / 2} ${-r * 0.7} ${r} 0 t${r} 0'/></g>`;
+const KITCHEN_MOTIFS = {
+  gumdrops: svg(`<g ${a('#fff', 0.15)}><path d='M18 48 q2 -28 16 -28 t16 28 q-16 7 -32 0z'/><path d='M80 102 q1 -18 11 -18 t11 18 q-11 5 -22 0z'/></g><g ${a('#fff', 0.2)}><circle cx='28' cy='34' r='2'/><circle cx='36' cy='40' r='2'/><circle cx='88' cy='95' r='1.6'/></g>`),
+  bonbons: svg(`<g ${a('#ffe3ec', 0.17)}><circle cx='36' cy='36' r='12'/><path d='M24 36 l-13 -8 v16z M48 36 l13 -8 v16z'/><circle cx='88' cy='94' r='8'/><path d='M80 94 l-9 -6 v12z M96 94 l9 -6 v12z'/></g>`),
+  bowling: svg(swirl(34, 36, 14, 0.2) + swirl(90, 94, 9, 0.16) + `<g ${a('#fff', 0.14)}><path d='M84 18 q7 0 5 9 q-1 5 3 12 q3 12 -3 16 h-10 q-6 -4 -3 -16 q4 -7 3 -12 q-2 -9 5 -9z'/></g>`),
+  shakes: svg(`<g ${a('#fff', 0.15)}><path d='M20 30 h28 l-5 32 h-18z'/><circle cx='27' cy='26' r='7'/><circle cx='40' cy='25' r='8'/></g><path d='M38 20 l7 -14' stroke='#fff' stroke-opacity='0.24' stroke-width='3'/><g ${a('#fff', 0.14)}><circle cx='92' cy='90' r='7'/><circle cx='106' cy='70' r='3'/></g>`),
+  taffy: svg(`<g fill='none' stroke='#ffe0ff' stroke-opacity='0.18' stroke-width='7' stroke-linecap='round'><path d='M10 30 q14 -16 28 0 t28 0 t28 0'/><path d='M30 92 q11 -12 22 0 t22 0 t22 0' stroke-width='5'/></g>`),
+  waffles: svg(`<g fill='none' stroke='#ffe9b8' stroke-opacity='0.2' stroke-width='3'><rect x='16' y='18' width='38' height='38' rx='7'/><path d='M29 18 v38 M41 18 v38 M16 31 h38 M16 43 h38'/><rect x='78' y='82' width='24' height='24' rx='5'/><path d='M90 82 v24 M78 94 h24'/></g>`),
+  chocolate: svg(`<g ${a('#ffd9b8', 0.13)}><path d='M0 0 h120 v10 q-6 0 -6 9 t-9 9 t-9 -12 t-10 -4 v22 q0 9 -8 9 t-8 -9 v-14 q-5 -6 -10 0 t-10 4 t-9 -4 q-6 -2 -6 8 v20 q0 8 -8 8 t-8 -8 v-26 q0 -8 -9 -6z'/><circle cx='86' cy='96' r='5'/><circle cx='30' cy='100' r='3'/></g>`),
+  licorice: svg(`<g fill='none' stroke='#ffb3bd' stroke-opacity='0.2' stroke-width='4' stroke-linecap='round'><path d='M34 36 m0 0 a4 4 0 0 1 7 4 a9 9 0 0 1 -16 -4 a14 14 0 0 1 26 -2 a18 18 0 0 1 -8 20'/><path d='M76 84 l28 18 M104 84 l-28 18'/></g>`),
+  pantry: svg(`<g ${a('#fff', 0.13)}><rect x='20' y='30' width='26' height='30' rx='7'/><rect x='23' y='22' width='20' height='6' rx='3'/></g><path d='M92 70 a12 12 0 1 0 10 17 a10 10 0 1 1 -10 -17z' ${a('#fff', 0.17)}/><g ${a('#fff', 0.24)}><circle cx='78' cy='26' r='1.8'/><circle cx='104' cy='40' r='1.4'/><circle cx='34' cy='96' r='1.8'/></g>`),
+  grand: svg(`<g ${a('#ffe27a', 0.2)}><path d='M34 20 l4 10 11 1 -8 7 3 11 -10 -6 -10 6 3 -11 -8 -7 11 -1z'/></g><g ${a('#fff', 0.15)}><path d='M78 104 v-10 a9 9 0 0 1 2 -17 a11 11 0 0 1 20 0 a9 9 0 0 1 2 17 v10z'/></g><g ${a('#fff', 0.22)}><circle cx='96' cy='30' r='1.8'/><circle cx='24' cy='88' r='2'/></g>`),
+};
+export const KITCHEN_THEMES: Theme[] = [
+  { name: 'Gumdrop Counter', top: '#36a08c', bottom: '#103c38', accent: '#a8f5dc', motif: KITCHEN_MOTIFS.gumdrops, key: 3 },
+  { name: 'Bonbon Bakery', top: '#d9688c', bottom: '#4b1833', accent: '#ffc4d8', motif: KITCHEN_MOTIFS.bonbons, key: 5 },
+  { name: 'Jawbreaker Alley', top: '#3a6cc8', bottom: '#14234e', accent: '#a5d2ff', motif: KITCHEN_MOTIFS.bowling, key: 7 },
+  { name: 'Milkshake Bar', top: '#de8263', bottom: '#532326', accent: '#ffd5bd', motif: KITCHEN_MOTIFS.shakes, key: 8 },
+  { name: 'Taffy Pull', top: '#ab55b8', bottom: '#39184a', accent: '#f6bcff', motif: KITCHEN_MOTIFS.taffy, key: 10 },
+  { name: 'Waffle Works', top: '#c48a34', bottom: '#472810', accent: '#ffdf9a', motif: KITCHEN_MOTIFS.waffles, key: 0 },
+  { name: 'Chocolate Falls', top: '#80492f', bottom: '#24110c', accent: '#f5bd94', motif: KITCHEN_MOTIFS.chocolate, key: 10 },
+  { name: 'Licorice Lane', top: '#4b5568', bottom: '#11151d', accent: '#ff9aa6', motif: KITCHEN_MOTIFS.licorice, key: 8 },
+  { name: 'Midnight Pantry', top: '#343f86', bottom: '#0b0f2e', accent: '#bccaff', motif: KITCHEN_MOTIFS.pantry, key: 6 },
+  { name: 'The Grand Kitchen', top: '#96263f', bottom: '#240917', accent: '#ffd75e', motif: KITCHEN_MOTIFS.grand, key: 4 },
+];
+
+/** Theme numbers for the backdrop: 0–9 the ten worlds, 10 Rainbow Ribbon, 11–20 Mirror Manor's worlds, 21 Duet Hall, 22–31 the Candy Kitchen's. */
 export const MIRROR_THEME_BASE = THEMES.length + 1;
 export const DUET_THEME_INDEX = MIRROR_THEME_BASE + THEMES.length;
+export const KITCHEN_THEME_BASE = DUET_THEME_INDEX + 1;
 
-/** A Journey world's theme: 0–9 the ten, 10 Rainbow Ribbon, 11–20 Mirror Manor's ten. */
-export const worldTheme = (world: number): Theme => (world === DUET_THEME_INDEX ? DUET_THEME : world >= MIRROR_THEME_BASE ? mirrorTheme(world - MIRROR_THEME_BASE) : world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
+/** A Journey world's theme: 0–9 the ten, 10 Rainbow Ribbon, 11–20 Mirror Manor's ten, 21 Duet Hall, 22–31 the Candy Kitchen's. */
+export const worldTheme = (world: number): Theme => (world >= KITCHEN_THEME_BASE ? KITCHEN_THEMES[world - KITCHEN_THEME_BASE] : world === DUET_THEME_INDEX ? DUET_THEME : world >= MIRROR_THEME_BASE ? mirrorTheme(world - MIRROR_THEME_BASE) : world >= THEMES.length ? RAINBOW_THEME : THEMES[world]);
 
 /** A stage's theme number (for worldTheme and the backdrop): Mirror Manor's stages wear their mirror world's. */
-export const stageThemeIndex = (st: { world: number; mirrorOf?: number; duet?: unknown }): number => (st.duet ? DUET_THEME_INDEX : st.mirrorOf !== undefined ? MIRROR_THEME_BASE + st.world : st.world);
+export const stageThemeIndex = (st: { world: number; mirrorOf?: number; duet?: unknown; kitchen?: unknown }): number => (st.kitchen ? KITCHEN_THEME_BASE + st.world : st.duet ? DUET_THEME_INDEX : st.mirrorOf !== undefined ? MIRROR_THEME_BASE + st.world : st.world);
 /** A stage's theme. */
-export const stageTheme = (st: { world: number; mirrorOf?: number; duet?: unknown }): Theme => worldTheme(stageThemeIndex(st));
+export const stageTheme = (st: { world: number; mirrorOf?: number; duet?: unknown; kitchen?: unknown }): Theme => worldTheme(stageThemeIndex(st));
 
 export interface StageInfo {
   /** 1-based, what the player sees. */

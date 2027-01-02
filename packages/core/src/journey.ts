@@ -8,6 +8,7 @@ import { JOURNEY_TUNING, JOURNEY_TUNING_ADDED, DUET_TUNING, MIRROR_TUNING, RAINB
 import { Board } from './board';
 import { W } from './constants';
 import type { KitchenRules } from './kitchen';
+import { KITCHEN_STAGES, kitchenStage } from './kitchenPlans';
 import { mixSeed } from './rng';
 import { STAR_TARGETS } from './starTargets';
 import type { Cell } from './types';
@@ -41,7 +42,9 @@ export type TwistKind =
   // Rainbow Ribbon (3.33+)
   | 'stripes' | 'peakParade' | 'dropBudget' | 'chameleon' | 'relay'
   // Duet Hall's finale (4.3+)
-  | 'trio';
+  | 'trio'
+  // Candy Kitchen Journey (4.4+)
+  | 'headStart' | 'bowling' | 'fullShake' | 'bonbonBox' | 'grandKitchen';
 
 /** Chameleon Jellies shift every this many Drops. */
 export const CHAMELEON_EVERY = 8;
@@ -72,6 +75,11 @@ export const TWISTS: Record<TwistKind, Twist> = {
   dropBudget: { kind: 'dropBudget', name: 'Drop Budget', text: 'Clear the jar within par Drops, or the stage ends.' },
   chameleon: { kind: 'chameleon', name: 'Chameleon Jellies', text: `Every ${CHAMELEON_EVERY} Drops, each Jelly turns the next flavor: red to blue to yellow.` },
   relay: { kind: 'relay', name: 'Ribbon Relay', text: 'Three jars, back to back, each with a full Sugar Rush. Clear all three.' },
+  headStart: { kind: 'headStart', name: 'Head Start', text: 'Two Gumdrops are already in the jar. Bring them together!' },
+  bowling: { kind: 'bowling', name: 'Bowling Night', text: 'A Jawbreaker is waiting in the corner. Line up your shot!' },
+  fullShake: { kind: 'fullShake', name: 'Double Shake', text: 'Shake the Jar starts full. Pick your moment!' },
+  bonbonBox: { kind: 'bonbonBox', name: 'Midnight Snack', text: 'A Bonbon is waiting in each corner. Make one more beside either!' },
+  grandKitchen: { kind: 'grandKitchen', name: 'The Grand Finale', text: 'The tallest jar, a Jawbreaker ready to roll, and a full Shake the Jar.' },
   trio: { kind: 'trio', name: 'The Grand Trio', text: 'Three jars, one score: you and two of your past selves. Every chain sends its gift to every jar after it.' },
 };
 
@@ -113,8 +121,8 @@ export interface JourneyStage {
   mirrorOf?: number;
   /** A Duet Hall stage (4.3+; see DUET): its name, and its jars, played one after the other. */
   duet?: Duet;
-  /** A Candy Kitchen stage (trial; see kitchenStages.ts). */
-  kitchen?: { name: string; jellies: number; top: number; rules: KitchenRules };
+  /** A Candy Kitchen Journey stage (4.4+; see kitchenStages.ts). */
+  kitchen?: { jellies: number; top: number; rules: KitchenRules };
   /**
    * The stage's stable key: saves, scoreboards and beaten flags use it. "w-1".."w-3" are the stages of the
    * three-a-world Journey (the same keys as before 3.24), "w-4" and "w-5" the two added in 3.24.
@@ -391,8 +399,12 @@ export function duetOptions(s: JourneyStage, jar: number, gifts: readonly Gift[]
   return { ...base, ...(j.reflects || j.flip ? { board: board() } : {}), gifts };
 }
 
-/** Every stage there is, by index: the Journey's 50, Rainbow Ribbon's 5, Mirror Manor's 50, then Duet Hall's 11. */
-export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW, ...MIRROR, ...DUET];
+/** Index of the first Candy Kitchen stage in ALL_STAGES (4.4+). */
+export const KITCHEN_FIRST = DUET_FIRST + DUET_STAGES;
+export const KITCHEN: readonly JourneyStage[] = Array.from({ length: KITCHEN_STAGES }, (_, n) => kitchenStage(n, KITCHEN_FIRST, TWISTS));
+
+/** Every stage there is, by index: the Journey's 50, Rainbow Ribbon's 5, Mirror Manor's 50, Duet Hall's 11, then the Candy Kitchen's 50. */
+export const ALL_STAGES: readonly JourneyStage[] = [...JOURNEY, ...RAINBOW, ...MIRROR, ...DUET, ...KITCHEN];
 
 /** Mirror Manor is there to see: Rainbow Ribbon's last stage has been cleared (Rainbow Legend). */
 export function mirrorRevealed(cleared: (id: string) => boolean): boolean {
@@ -489,7 +501,7 @@ function shapeFor(s: JourneyStage): LevelShape {
 }
 
 /** One-flavor Drops for the Solid twists: plenty for a whole stage, never the same flavor 4 times running. */
-function solidDrops(seed: number): DropColors[] {
+export function solidDrops(seed: number): DropColors[] {
   const rng = new Rng(seed ^ 0x5011d);
   const out: DropColors[] = [];
   for (let n = 0; n < 400; n++) {

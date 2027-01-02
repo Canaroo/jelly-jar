@@ -14,7 +14,7 @@ export interface CandyFace {
 }
 
 /**
- * The Candy Kitchen's candies (trial), centred on (x, y) and `s` px across: a sugared Gumdrop dome, a wrapped Bonbon
+ * The Candy Kitchen's candies, centred on (x, y) and `s` px across: a sugared Gumdrop dome, a wrapped Bonbon
  * and a layered Jawbreaker. The same ink edge, flavors and shape marks as the rest of the jar, each with a face.
  */
 export function drawCandy(g: Graphics, size: CandySize, color: Color, x: number, y: number, s: number, f: CandyFace): void {

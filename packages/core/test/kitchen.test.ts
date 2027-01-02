@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_STAGES, Board, Game, KITCHEN, candies, feast, findMerge, findOrder, kitchenOptions, previewDrop, putCandy, type Candy, type CandySize, type Cell, type Color, type KitchenRules } from '../src';
+import { ALL_STAGES, Board, Game, KITCHEN, KITCHEN_FIRST, candies, feast, findMerge, findOrder, kitchenOptions, previewDrop, putCandy, type Candy, type CandySize, type Cell, type Color, type KitchenRules } from '../src';
 import { choosePlan, inputFor } from '../src/bot';
 
 const jelly = (color: Color): Cell => ({ kind: 'jelly', color, link: null });
@@ -361,7 +361,53 @@ describe('the Candy Kitchen', () => {
     expect(h.snapshot()).toEqual(g.snapshot());
   });
 
-  it('stays out of the live game', () => {
-    expect(ALL_STAGES.some((s) => s.kitchen)).toBe(false);
+  it('a Jawbreaker fills its order as it is made, and stays in the jar to roll', () => {
+    const bonbons = (need: number, color: Color | null) => play((b) => {
+      putCandy(b, candy(1, 0, 0, 2, 0));
+      putCandy(b, candy(2, 2, 0, 2, 1));
+    }, rules({ orders: [{ size: 3, color, need }] }));
+    const g = bonbons(1, null);
+    expect(g.orders[0].done).toBe(1);
+    expect(sizes(g)).toEqual([3]);
+    const made = candies(g.board)[0].color;
+    expect(bonbons(1, made).orders[0].done).toBe(1);
+    expect(bonbons(1, ((made + 1) % 3) as Color).orders[0].done).toBe(0);
+  });
+});
+
+describe('the Candy Kitchen Journey', () => {
+  it('has ten worlds of five stages after every other stage, each world ending in a special', () => {
+    expect(KITCHEN).toHaveLength(50);
+    expect(ALL_STAGES.slice(KITCHEN_FIRST)).toEqual(KITCHEN);
+    expect(new Set(ALL_STAGES.map((s) => s.id)).size).toBe(ALL_STAGES.length);
+    ALL_STAGES.forEach((s, i) => expect(s.index).toBe(i));
+    KITCHEN.forEach((s, n) => {
+      expect(s.label).toBe(`K${Math.floor(n / 5) + 1}-${(n % 5) + 1}`);
+      expect(!!s.twist).toBe(n % 5 === 4);
+      expect(s.par).toBeGreaterThan(5);
+      expect(s.targets[0]).toBeLessThan(s.targets[1]);
+    });
+    expect(new Set(KITCHEN.filter((s) => s.twist).map((s) => s.twist!.kind)).size).toBe(10);
+  });
+
+  it('opens every stage with its jar as drawn: nothing falls, matches or merges before the first Drop', () => {
+    for (const s of KITCHEN) {
+      const g = new Game(kitchenOptions(s));
+      const at = JSON.stringify(g.board.cells);
+      const n = g.jellies;
+      // the towers and the checkerboard may hold one fewer than asked
+      expect(Math.abs(n - s.kitchen!.jellies)).toBeLessThanOrEqual(1);
+      run(g, () => g.phase === 'falling');
+      expect(JSON.stringify(g.board.cells), s.id).toBe(at);
+      expect(g.rattleMeter).toBe(s.kitchen!.rules.shakeFull ? 1 : 0);
+      expect(g.dropLimit ?? 0).toBe(s.twist?.kind === 'dropBudget' ? s.par : 0);
+    }
+  });
+
+  it('numbers new candy after the candy already in the jar', () => {
+    const s = KITCHEN.find((x) => x.twist?.kind === 'bonbonBox')!;
+    const g = new Game(kitchenOptions(s));
+    expect(candies(g.board).map((c) => c.id)).toEqual([1, 2]);
+    expect((g as unknown as { candyId: number }).candyId).toBe(3);
   });
 });

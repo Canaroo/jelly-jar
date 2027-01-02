@@ -4,6 +4,7 @@
  * Drawn in the same inline-SVG style as the menus' Jellies (ui/howto.ts), animated with CSS.
  */
 import { jelly } from './howto';
+import { WEAR } from './icons';
 import { RAINBOW_COLORS } from './stages';
 
 const INK = '#1a1030';
@@ -115,14 +116,14 @@ const sparkle = (x: number, y: number, r: number, cls = '') =>
   `<path class="pz-spark ${cls}" d="M${x} ${y - r} Q${x} ${y} ${x + r} ${y} Q${x} ${y} ${x} ${y + r} Q${x} ${y} ${x - r} ${y} Q${x} ${y} ${x} ${y - r} Z" fill="#fff7c2"/>`;
 
 /** The place's Jelly with its prize, as a standalone SVG (podium, and the result-screen celebration). */
-export function prizeJelly(place: Place, cls = '', rainbow = false): string {
+export function prizeJelly(place: Place, cls = '', rainbow = false, chef = false): string {
   const p = PLACE[place];
   const face = place === 1 ? 'happy' : place === 2 ? 'wow' : 'happy';
   const extras =
     place === 1
       ? rainbow
         ? `${rainbowCrown()}${sparkle(-30, -40, 5, 's1')}${sparkle(29, -50, 4.4, 's2')}${sparkle(31, -10, 3.4, 's3')}${sparkle(-31, -6, 3, 's2')}`
-        : `${crown()}${sparkle(-26, -32, 5, 's1')}${sparkle(25, -40, 4, 's2')}${sparkle(29, -8, 3.4, 's3')}`
+        : `${chef ? `<g transform="translate(0 -1) scale(1.05)">${WEAR.chef}</g>` : crown()}${sparkle(-26, -32, 5, 's1')}${sparkle(25, -40, 4, 's2')}${sparkle(29, -8, 3.4, 's3')}`
       : place === 2
         ? `${spoon()}${sparkle(36, -58, 4, 's1')}`
         : `<g transform="scale(-1 1)">${plunger()}</g>${sparkle(42, -64, 3.6, 's2')}`; // on its outer (right) side, clear of #1

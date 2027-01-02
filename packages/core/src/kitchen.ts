@@ -7,7 +7,7 @@ import type { Cell, Color, Pos } from './types';
 import type { PoppedCell } from './game';
 
 /**
- * The Candy Kitchen (trial): match 4 to make candy, touch two to grow it, and growing candy eats the Jellies around it.
+ * The Candy Kitchen: match 4 to make candy, touch two to grow it, and growing candy eats the Jellies around it.
  * The stage is won, like any other, when every Jelly is gone.
  *  - A match leaves a Gumdrop (1×1) where your last piece landed; a run of 5+ leaves two.
  *  - Two touching candies of the same size (corners count) merge into the next: Bonbon (2×2), then Jawbreaker (3×3).
@@ -39,6 +39,8 @@ export interface KitchenRules {
   orders: { size: OrderSize; color: Color | null; need: number }[];
   /** Shake the Jar is in this stage. */
   shake: boolean;
+  /** …and it starts full. */
+  shakeFull?: boolean;
 }
 
 /** What a candy is worth to an order, before the chain and the speed's multiplier. */
@@ -52,6 +54,8 @@ export const BITE_POINTS = 20;
 export const bitePoints = (jellies: number, into: CandySize | 4): number => BITE_POINTS * jellies * jellies * (into - 1);
 /** A filled order pays this many times the candy's points. */
 export const ORDER_MULT = 2;
+/** A chain multiplies candy points up to this far, so one lucky chain can't set a score nobody could plan for. */
+export const CANDY_CHAIN_MAX = 4;
 /** Shake the Jar: how much of the meter a merge fills (bigger merges more), and a plain match. */
 export const RATTLE_PER_MERGE = 0.3;
 export const RATTLE_PER_MATCH = 0.1;
@@ -392,8 +396,10 @@ export function gumdropSpots(lines: readonly MatchLine[], landed: readonly Pos[]
 }
 
 /** The first candy in the jar that an open order wants. */
+/** A finished Gumdrop or Bonbon an order is waiting for: it's taken from the jar. (A Jawbreaker stays in, to roll: its order counts when it's made.) */
 export function findOrder(board: Board, orders: readonly Order[]): { candy: Candy; order: number } | null {
   for (const candy of candies(board)) {
+    if (candy.size === 3) continue;
     // an order for this color comes before an "any color" one
     let order = orders.findIndex((o) => o.done < o.need && o.size === candy.size && o.color === candy.color);
     if (order < 0) order = orders.findIndex((o) => o.done < o.need && o.size === candy.size && o.color === null);

@@ -1,6 +1,7 @@
 import type { SpeedSetting } from '@jelly/core';
 import { FIREBASE_CONFIG } from './firebaseConfig';
 import { APP_VERSION } from '../update';
+import { PREVIEW } from '../preview';
 import { SEASON, cleanName, type ScoreEntry } from '../ui/profile';
 
 /**
@@ -14,7 +15,7 @@ import { SEASON, cleanName, type ScoreEntry } from '../ui/profile';
  */
 
 const EMULATOR = import.meta.env.DEV && new URLSearchParams(location.search).has('fbemu');
-const CONFIG = EMULATOR ? { apiKey: 'demo-key', authDomain: 'demo-jelly-jar.firebaseapp.com', projectId: 'demo-jelly-jar', appId: 'demo' } : FIREBASE_CONFIG;
+const CONFIG = EMULATOR ? { apiKey: 'demo-key', authDomain: 'demo-jelly-jar.firebaseapp.com', projectId: 'demo-jelly-jar', appId: 'demo' } : PREVIEW ? null : FIREBASE_CONFIG;
 
 export const leaderboardOn = (): boolean => !!CONFIG;
 

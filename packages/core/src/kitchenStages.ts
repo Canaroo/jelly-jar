@@ -1,46 +1,50 @@
+import type { Board } from './board';
 import { Game, type GameOptions } from './game';
-import { ALL_STAGES, type JourneyStage } from './journey';
-import { candies, type OrderSize, type KitchenRules } from './kitchen';
-import { generateLevel } from './levelgen';
+import { solidDrops, type JourneyStage } from './journey';
+import { candies, putCandy, type Candy } from './kitchen';
+import { generateLevel, type LevelShape } from './levelgen';
 import type { Color, Pos } from './types';
 
-/**
- * The Candy Kitchen's three trial stages. They aren't part of ALL_STAGES: only the trial build adds them (main.ts), so
- * the live game never sees them. Seeds, pars and targets come from sim/kitchen.sim.ts (TUNE=1).
- */
-const order = (size: OrderSize, color: Color | null, need = 1) => ({ size, color, need });
-const PLANS: { name: string; jellies: number; top: number; rules: KitchenRules; speed: 'low' | 'med'; seed: number; par: number; two: number; three: number }[] = [
-  { name: 'First Batch', jellies: 16, top: 5, rules: { orders: [order(2, null, 1)], shake: false }, speed: 'low', seed: 4588, par: 26, two: 1800, three: 2600 },
-  { name: 'Color Counter', jellies: 28, top: 6, rules: { orders: [order(2, 0), order(2, 1), order(2, 2)], shake: true }, speed: 'low', seed: 4394, par: 32, two: 4500, three: 6800 },
-  { name: 'The Big Bite', jellies: 40, top: 7, rules: { orders: [order(4, null)], shake: true }, speed: 'med', seed: 4394, par: 30, two: 24000, three: 34000 },
-];
-export const KITCHEN_FIRST = ALL_STAGES.length;
-export const KITCHEN: readonly JourneyStage[] = PLANS.map((p, k) => ({
-  index: KITCHEN_FIRST + k,
-  kitchen: { name: p.name, jellies: p.jellies, top: p.top, rules: p.rules },
-  id: `K-${k + 1}`,
-  label: `K-${k + 1}`,
-  world: 6, // Cotton Candy's look and tune, for now
-  stage: k,
-  added: false,
-  level: 8,
-  speed: p.speed,
-  seed: p.seed,
-  twist: null,
-  toon: null,
-  par: p.par,
-  targets: [p.two, p.three] as const,
-  pace: undefined,
-}) as unknown as JourneyStage);
+/** The candy a special stage starts with, on the floor. */
+const WAITING: Partial<Record<string, readonly Candy[]>> = {
+  headStart: [{ id: 1, x: 1, y: 0, size: 1, color: 0 }, { id: 2, x: 6, y: 0, size: 1, color: 1 }],
+  bowling: [{ id: 1, x: 0, y: 0, size: 3, color: 1 }],
+  bonbonBox: [{ id: 1, x: 0, y: 0, size: 2, color: 0 }, { id: 2, x: 6, y: 0, size: 2, color: 1 }],
+  grandKitchen: [{ id: 1, x: 5, y: 0, size: 3, color: 2 }],
+};
+const HEART = ['...##...', '..####..', '.######.', '########', '########', '########', '########', '########', '.##..##.'];
 
-/** The trial build plays them through the Journey's own screens, so there they join its list. */
-export function addKitchen(): void {
-  if (!ALL_STAGES.includes(KITCHEN[0])) (ALL_STAGES as JourneyStage[]).push(...KITCHEN);
+function kitchenBoard(s: JourneyStage): Board {
+  const k = s.kitchen!;
+  const kind = s.twist?.kind ?? '';
+  const waiting = WAITING[kind] ?? [];
+  // room for the waiting candy, and a clear way down the wall beside a Jawbreaker's top: the first shot is always on
+  const free = (x: number, y: number) =>
+    waiting.every((c) => x < c.x || x >= c.x + c.size || y < c.y || y >= c.y + c.size) && !waiting.some((c) => c.size === 3 && x === (c.x ? 7 : 0));
+  const shape: LevelShape = { count: k.jellies, top: k.top };
+  if (kind === 'towers') Object.assign(shape, { top: k.top + 3, mask: (x: number) => x === 1 || x === 2 || x === 5 || x === 6 });
+  else if (kind === 'checker') Object.assign(shape, { top: 10, mask: (x: number, y: number) => (x + y) % 2 === 0 });
+  else if (kind === 'heart') Object.assign(shape, { top: 8, mask: (x: number, y: number) => HEART[y]?.[x] === '#' });
+  else if (waiting.length) shape.mask = free;
+  if (kind === 'grandKitchen') shape.top = 11;
+  const b = generateLevel(s.level, s.seed, shape);
+  for (const c of waiting) putCandy(b, c);
+  return b;
 }
 
+/** Everything to start a Candy Kitchen stage. */
 export function kitchenOptions(s: JourneyStage): GameOptions {
-  const k = s.kitchen!;
-  return { level: s.level, speed: s.speed, seed: s.seed, par: s.par, board: generateLevel(s.level, s.seed, { count: k.jellies, top: k.top }), kitchen: k.rules };
+  return {
+    level: s.level,
+    speed: s.speed,
+    seed: s.seed,
+    par: s.par,
+    pace: s.pace,
+    board: kitchenBoard(s),
+    kitchen: s.kitchen!.rules,
+    ...(s.twist?.kind === 'solid' ? { scripted: solidDrops(s.seed) } : {}),
+    ...(s.twist?.kind === 'dropBudget' && s.par ? { dropLimit: s.par } : {}),
+  };
 }
 
 /** What the Drop in play would set off if it were dropped now. */
@@ -56,7 +60,7 @@ export interface DropPreview {
 /** Plays the Drop out on a copy of the game, so the preview is exactly what will happen. */
 export function previewDrop(game: Game): DropPreview {
   const out: DropPreview = { lean: [], rolls: [], eaten: [] };
-  if (!game.kitchen || game.phase !== 'falling' || !game.active || !candies(game.board).length) return out;
+  if (!game.kitchen || game.phase !== 'falling' || !game.active) return out;
   const here = new Set(candies(game.board).map((c) => c.id));
   const g = Game.restore(game.snapshot())!;
   for (let f = 0, done = false; f < 2000 && !done; f++) {

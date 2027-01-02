@@ -5,9 +5,10 @@ import '@fontsource/fredoka/latin-700.css';
 import '@fontsource/permanent-marker/latin-400.css';
 import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, duetOptions, jarName, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
-import { KITCHEN, addKitchen, feast, kitchenOptions } from '@jelly/core';
+import { feast, kitchenOptions } from '@jelly/core';
+import { PREVIEW } from './preview';
 import { drawCandy, drawGrand } from './render/candy';
-import { SHAKE_JAR, ordersHtml, showKitchenGuide, showKitchenMenu } from './ui/kitchen';
+import { SHAKE_JAR, ordersHtml, showKitchenGuide } from './ui/kitchen';
 import { drawToon } from './render/toon';
 import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -71,10 +72,7 @@ const hud = {
 
 // the display font is drawn into the canvas too (NEXT, word popups): have it ready first, but never wait long
 await Promise.race([Promise.all(['400 16px Fredoka', '600 16px Fredoka', '700 16px Fredoka'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-/** The Candy Kitchen trial: its own build (VITE_KITCHEN=1), apart from the live game. It opens on its three stages. */
-const TRIAL = import.meta.env.VITE_KITCHEN === '1';
-if (TRIAL) {
-  addKitchen();
+if (PREVIEW) {
   // @ts-expect-error pixi ships no types for this entry
   await import('pixi.js/unsafe-eval'); // its page doesn't allow eval
 }
@@ -416,9 +414,11 @@ function applyStageLook(st: JourneyStage): boolean {
     return showTheme(stageThemeIndex(st), true);
   }
   if (st.kitchen) {
-    applyTheme(st.world);
-    jar.setAccent(hexNum(stageTheme(st).accent), hexNum(stageTheme(st).bottom), { n: st.label, name: 'Candy Kitchen' });
-    return true;
+    const t = stageTheme(st);
+    jar.setAccent(hexNum(t.accent), hexNum(t.bottom), { n: `K${st.world + 1}`, name: t.name });
+    audio.setKey(t.key);
+    audio.setStage(st.world, 1); // the Journey world's tune, in the kitchen's own key
+    return showTheme(stageThemeIndex(st), true);
   }
   if (st.duet) {
     jar.setAccent(hexNum(DUET_THEME.accent), hexNum(DUET_THEME.bottom), { n: `D${st.stage + 1}`, name: DUET_NAME });
@@ -741,7 +741,7 @@ function beginRound(changed: boolean, toon: boolean): void {
 
 /** How points work for the level being played: its speed's multiplier, its par, Toon Blobs if it has them. */
 function curPoints(): PointsInfo | undefined {
-  return game ? pointsInfo(game.speed, game.par, game.level >= TOON_MIN_LEVEL, game.shakeEnabled) : undefined;
+  return game && !game.kitchen ? pointsInfo(game.speed, game.par, game.level >= TOON_MIN_LEVEL, game.shakeEnabled) : undefined;
 }
 
 /**
@@ -1016,8 +1016,7 @@ function setHudLabel(text: string): void {
 }
 
 /** The Journey map, over everything; `focus` scrolls to a stage, `card` opens its card. */
-function openJourney(opts: { focus?: number; card?: number } = {}): void {
-  if (TRIAL) return openKitchen();
+function openJourney(opts: { focus?: number; card?: number; kitchen?: boolean } = {}): void {
   hideTip();
   roundOnScreen = false;
   journeyIdx = null;
@@ -1035,10 +1034,17 @@ function openJourney(opts: { focus?: number; card?: number } = {}): void {
   const due = checkChampion(); // also crowns anyone who finished before 3.24, the first time they open the map
   showJourney(
     {
-      onChamp: () => openChampion(),
+      onChamp: (kind) => openChampion(kind),
+      onGuide: () => {
+        hideJourney();
+        kitchenGuide(() => openJourney({ kitchen: true }));
+      },
+      orders: (st) => ordersHtml(candyPic, st.kitchen!.rules.orders),
       onPlay: (i, jarNo) => {
         hideJourney();
         audio.mapMode(false);
+        // the Candy Kitchen plays by its own rules: the picture guide comes first, once
+        if (ALL_STAGES[i].kitchen && !localSeen('jellyjar.seen.kitchen')) return kitchenGuide(() => startStage(i), 'Start cooking!');
         startStage(i, jarNo);
       },
       onBack: () => {
@@ -1149,20 +1155,20 @@ function stageOver(g: Game, won: boolean, quit = false): void {
   let posted = false;
   if (won) {
     ({ oldStars, newBest } = noteStage(st.id, score, stars));
-    if (newBest && settings.worldScores && !st.kitchen) {
+    if (newBest && settings.worldScores) {
       posted = queueStageBest(st.id, displayName(loadName()), score, Math.max(stars, oldStars));
       if (posted && loadName()) void flushStageBests();
     }
   }
-  const after = !won ? null : st.kitchen ? (KITCHEN[st.stage + 1] ?? null) : stageAfter(st.index);
+  const after = won ? stageAfter(st.index) : null;
   const best = won ? Math.max(score, loadJourney()[st.id]?.score ?? 0) : 0;
-  const champ = won && !st.kitchen ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
+  const champ = won ? checkChampion() : null; // the Journey's last stage, or every stage at 3 stars (3.24+)
   askToKeepData(); // 3.30+: once, on the first result card
   showStageResult(
     { orders: g.kitchen ? { done: g.orders.reduce((n, o) => n + o.done, 0), of: g.orders.reduce((n, o) => n + o.need, 0) } : null, id: st.id, won, quit, outOfDrops: !won && g.outOfDrops, score: won ? score : g.score, duet: du ? { jar: du.jar, of: jars, before: du.before.map((t) => t.score) } : null, stars, oldStars, newBest, best, targets: st.targets, next: after?.label ?? null, posted, bonus: won ? bonusOf(g) : null, popped: won ? null : poppedOf(g), points: won && !st.kitchen ? firstClearPoints() : null, champ },
     {
       onChamp: () => openChampion(champ),
-      onNext: () => (after ? startStage(after.index) : openJourney()),
+      onNext: () => (after ? startStage(after.index) : openJourney({ focus: st.index })),
       onRetry: () => startStage(st.index, du?.jar),
       onRedo: (j) => startStage(st.index, j),
       onMap: () => openJourney({ focus: after?.index ?? st.index }),
@@ -1215,7 +1221,7 @@ const poppedOf = (g: Game) => ({ n: Math.max(0, g.startJellies - g.jellies), of:
 /** The result card's count-up sounds. */
 const tallySounds = { tick: (k: number) => audio.tally(k), line: (i: number) => audio.plip(3 + i * 2, 8) };
 
-/** A candy's picture for the trial's menu and guide, drawn by the jar's own art. */
+/** A candy's picture for the Candy Kitchen's guide and cards, drawn by the jar's own art. */
 const candyPics = new Map<string, string>();
 function candyPic(size: 1 | 2 | 3 | 4, color: Color): string {
   const key = `${size}${color}`;
@@ -1232,37 +1238,16 @@ function candyPic(size: 1 | 2 | 3 | 4, color: Color): string {
   return url;
 }
 
-/** The trial's menu: its three stages and the picture guide (which comes up by itself the first time). */
-function openKitchen(): void {
-  hideTip();
-  roundOnScreen = false;
-  journeyIdx = null;
-  paused = true;
-  setInputEnabled(false);
-  audio.stopMusic();
-  hideStageCard();
-  setMood(null);
-  applyTheme(KITCHEN[0].world);
-  audio.menuMode(true);
-  showKitchenMenu(candyPic, {
-    onPlay: (i) => {
-      const go = () => {
-        hideOverlay();
-        audio.menuMode(false);
-        startStage(i);
-      };
-      if (seen('jellyjar.seen.kitchen')) go();
-      else showKitchenGuide(candyPic, go, 'Start cooking!');
-    },
-    onGuide: () => {
-      seen('jellyjar.seen.kitchen');
-      showKitchenGuide(candyPic, openKitchen, 'Back');
-    },
-  });
+/** The Candy Kitchen's picture guide (4.4+), over the map or a paused stage; `after` runs when it's closed. */
+function kitchenGuide(after: () => void, label = 'Back'): void {
+  seen('jellyjar.seen.kitchen');
+  showKitchenGuide(candyPic, () => {
+    audio.ui();
+    after();
+  }, label);
 }
 
 function toMenu(view: 'home' | 'new' | 'settings' | 'help' = 'home'): void {
-  if (TRIAL) return openKitchen();
   closePractice();
   closeChampion();
   reloadIfStale(); // a file failed to load because the site moved on to a newer build: back on the menu is a safe moment
@@ -1297,12 +1282,18 @@ function toMenu(view: 'home' | 'new' | 'settings' | 'help' = 'home'): void {
       hideAway();
       openJourney();
     },
+    onKitchen: () => {
+      audio.ui();
+      hideAway();
+      openJourney({ kitchen: true });
+    },
     onStage: (index) => {
       audio.ui();
       hideAway();
       openJourney({ focus: index, card: index });
     },
-    beaten: () => beatenAlerts().length,
+    beaten: () => beatenAlerts().filter((a) => !inKitchen(a.stage)).length,
+    beatenKitchen: () => beatenAlerts().filter((a) => inKitchen(a.stage)).length,
     beatenEndless: () => endlessAlerts().length,
     onPreview: previewMusic,
     onPop: () => {
@@ -1428,7 +1419,8 @@ function togglePause(): void {
     if (journeyIdx !== null) {
       const i = journeyIdx;
       const jarNo = duet?.jar;
-      showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i, jarNo)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints());
+      const card = () => showStagePause(settings, ALL_STAGES[i].id, resume, () => leaveStage(() => startStage(i, jarNo)), () => leaveStage(() => openJourney({ focus: i })), applySettings, curPoints(), ALL_STAGES[i].kitchen ? () => kitchenGuide(card) : undefined);
+      card();
     } else showPause(settings, resume, quitLevel, applySettings, saveAndExit, curPoints());
   }
 }
@@ -2128,6 +2120,15 @@ const rushTag = rushBtn.querySelector<HTMLElement>('.rush-tag')!;
 let rushPopsShown = -1;
 
 /** One-time flags (hints, explainers) kept on this device. */
+const inKitchen = (id: string) => id.startsWith('K');
+/** A once-only thing has been shown (this only looks; `seen` marks it). */
+const localSeen = (key: string): boolean => {
+  try {
+    return !!localStorage.getItem(key);
+  } catch {
+    return false;
+  }
+};
 function seen(key: string): boolean {
   try {
     if (localStorage.getItem(key)) return true;
@@ -2944,25 +2945,22 @@ function fullScreenApp(): void {
     togglePause();
   });
 }
-if (!TRIAL) fullScreenApp();
+if (!PREVIEW) fullScreenApp();
 
 // iPhone Safari ignores user-scalable=no (since iOS 10): a pinch on a menu zoomed the whole page, and it stayed
 // zoomed once play started. Its own gesture events still let a page refuse the pinch (3.8+).
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
-if (TRIAL) openKitchen();
-else {
-  if (!autoJoin()) toMenu();
-  lookForBeaten();
-}
+if (!autoJoin()) toMenu();
+lookForBeaten();
 
 // new version on the server? download it, reload (never mid-round) and say so
 // 3.8+: a paused round counts too. Going to the background pauses solo play, and reloading then lost a Journey
 // stage in progress (only Endless levels are saved mid-play) and set off the "Reload site?" prompt.
-if (!TRIAL) startUpdateChecks(() => mode === 'versus' || inGame());
+if (!PREVIEW) startUpdateChecks(() => mode === 'versus' || inGame());
 
 // installed web app: offline solo play (not in dev, where it would cache stale code; not in the native app)
-if (import.meta.env.PROD && !NATIVE && !TRIAL && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && !NATIVE && !PREVIEW && 'serviceWorker' in navigator) {
   const register = () => navigator.serviceWorker.register('./sw.js').catch(() => {});
   // the game finishes starting up after 'load' has usually fired already
   if (document.readyState === 'complete') void register();

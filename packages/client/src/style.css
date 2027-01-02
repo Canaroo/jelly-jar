@@ -325,23 +325,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   100% { transform: scale(1); box-shadow: 0 3px 0 var(--ink), 0 0 0 14px transparent; }
 }
 
-/* The Candy Kitchen (trial): its menu, picture guide and the Shake the Jar button */
-.kt-pic { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 104px; }
-.kt-pic img { height: 54%; }
-.kt-pic img:nth-child(2) { height: 100%; }
-.kt-pic img:nth-child(3) { height: 74%; }
-.btn.kt-stage { display: flex; align-items: center; gap: 12px; text-align: left; height: auto; min-height: 64px; padding-block: 8px; }
-.kt-want { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
-.kt-want img { height: 24px; }
-.kt-want img.s3, .kt-want img.s4 { height: 30px; }
-.kt-want small { margin-left: 6px; }
-.kt-want .kt-j { margin: 0 6px 0 0; }
-.kt-no { flex: none; font-weight: 900; }
-.kt-what { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
-.kt-what small { font-size: 13px; font-weight: 600; opacity: 0.8; }
-.kt-stars { flex: none; display: flex; }
-.kt-stars i { font-style: normal; opacity: 0.28; }
-.kt-stars i.on { opacity: 1; color: var(--gold); }
+/* The Candy Kitchen (4.4+): its picture guide, bonus orders and the Shake the Jar button */
 .kt-guide { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 12px; text-align: left; }
 .kt-guide p { margin: 4px 0 0; font-size: 15px; line-height: 1.35; }
 .kt-eq { display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -3203,7 +3187,7 @@ svg.b-star { width: 15px; height: 15px; }
 .jscores li { display: block; padding: 0; }
 .jscores li > button { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: grid; grid-template-columns: 44px 1fr auto auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-10); }
 .jscores li > button:hover, .jscores li > button:focus-visible { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.jscores .js-id { justify-self: center; padding: 3px 7px; border-radius: var(--r-8); border: 2px solid var(--ink); background: var(--white); font: 700 13px/1 var(--display); color: var(--ink); }
+.jscores .js-id { justify-self: center; white-space: nowrap; padding: 3px 5px; border-radius: var(--r-8); border: 2px solid var(--ink); background: var(--white); font: 700 13px/1 var(--display); color: var(--ink); }
 .jscores .js-bj { justify-self: center; width: 34px; height: 34px; }
 .jscores .who { display: grid; min-width: 0; }
 .jscores .who b { font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -3641,3 +3625,22 @@ body.practice #hud .stat:not(.stat-jellies) { display: none; }
 #champ.ch-duet { background: radial-gradient(60% 60% at 15% 35%, color-mix(in srgb, var(--du1) 45%, transparent), transparent), radial-gradient(60% 60% at 85% 35%, color-mix(in srgb, var(--du2) 45%, transparent), transparent), radial-gradient(110% 70% at 50% 34%, var(--du5), var(--du6)); }
 #champ.ch-duet .ch-kicker { color: var(--ink); background: linear-gradient(100deg, var(--du1), var(--du3) 50%, var(--du2)); }
 @media (prefers-reduced-motion: reduce) { #journey .jmap.dreveal * { animation: none !important; } }
+
+/* ---------- Candy Kitchen Journey (4.4+): peppermint stripes, gingerbread and icing ---------- */
+.mb-k { background: linear-gradient(180deg, color-mix(in srgb, var(--mint) 75%, var(--white)) 0%, var(--mint) 50%, color-mix(in srgb, var(--mint) 65%, var(--green-47)) 100%); color: var(--ink); box-shadow: var(--spec), 0 5px 0 var(--green-47); }
+.mode-pick .mb-k b { font-size: clamp(18px, 5.7vw, 23px); }
+.seg3 { grid-template-columns: repeat(3, 1fr); }
+#journey .jtop.kitchen h1 { font-size: clamp(17px, 5.4vw, 24px); line-height: 1.02; color: var(--cream); }
+#journey .jtot.kitchen { border-color: var(--mint); }
+#journey .jplay.kitchen,
+#specialcard.kitchen .sp-rib { background: repeating-linear-gradient(115deg, var(--red) 0 16px, var(--red-62) 16px 32px); color: var(--white); text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink); }
+#journey .jplay.kitchen small { color: var(--white); }
+#journey .jswap.kitchen { background: var(--cream); animation: none; box-shadow: 0 6px 0 var(--ink); }
+#journey .jbadge.kitchen { font-size: 22px; white-space: nowrap; letter-spacing: -.3px; }
+#journey .jbonus { display: flex; align-items: center; gap: 5px; margin: 10px 0 2px; font: 600 14px/1.2 Fredoka; }
+#journey .jbonus img { height: 34px; }
+#journey .jbonus img.s3, #journey .jbonus img.s4 { height: 42px; }
+#journey .jbonus span { margin-left: auto; text-align: right; }
+#stagecard.kitchen { border-color: var(--mint); }
+#champ.ch-kitchen { background: radial-gradient(70% 60% at 50% 36%, color-mix(in srgb, var(--red-65) 55%, transparent), transparent), repeating-conic-gradient(from 0deg at 50% 36%, var(--rose-15) 0 15deg, var(--rose-7) 15deg 30deg); }
+#champ.ch-kitchen .ch-kicker { color: var(--ink); background: var(--cream); }

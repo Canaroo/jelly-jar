@@ -34,7 +34,7 @@ function versionFiles(): Plugin {
   };
 }
 
-/** The Candy Kitchen trial (VITE_KITCHEN=1): the whole game in one HTML file, so it can be shared as a single page. */
+/** The preview (VITE_KITCHEN=1, see src/preview.ts): the whole game in one HTML file, so it can be shared as a single page. */
 function onePage(): Plugin {
   return {
     name: 'jelly-one-page',
@@ -52,7 +52,7 @@ function onePage(): Plugin {
       }
       html.source = page
         .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>/g, '')
-        .replace(/<title>.*<\/title>/, '<title>Candy Kitchen</title><meta name="claude:search" content="A playable trial of a falling-block puzzle game about making candy. Match four colored pieces to squeeze them into a gumdrop, then merge touching candies into bigger ones to fill each stage\'s orders. Three short stages with star scores, bright cartoon candy faces in a glass jar, made for phones.">');
+        .replace(/<title>.*<\/title>/, '<title>Candy Kitchen</title><meta name="claude:search" content="A preview of Jelly Jar, a falling-block puzzle game about candy, with its new Candy Kitchen Journey: fifty stages across ten cartoon kitchens. Match four to make a gumdrop, merge candies into bigger ones, roll jawbreakers and clear every jelly for up to three stars. Made for phones.">');
       for (const k of Object.keys(bundle)) if (k !== 'index.html') delete bundle[k];
     },
   };

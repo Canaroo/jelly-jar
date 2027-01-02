@@ -1,17 +1,18 @@
-import { ALL_STAGES, DUET, DUET_FIRST, JOURNEY, JOURNEY_STAGES, MIRROR, MIRROR_FIRST, RAINBOW, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
+import { ALL_STAGES, DUET, DUET_FIRST, KITCHEN, KITCHEN_FIRST, JOURNEY, JOURNEY_STAGES, MIRROR, MIRROR_FIRST, RAINBOW, TOON_MIN_LEVEL, type JourneyStage } from '@jelly/core';
 import { icon, jelly } from './icons';
 import { C } from '../tokens';
 import { pointsHtml, pointsInfo, pointsLine } from './points';
 import { leaderboardOn, stageBoard } from '../net/leaderboard';
 import { beatenAlerts, takeYanked } from '../net/beaten';
-import { doorY, duetMapSvg, hallY, mapSvg, mirrorLock, mirrorMapSvg, rainbowLock, rainbowShown, SPEED_LABEL, WORLD_IDEAS, stageY, stateOf, worldLock } from './journeyMap';
-import { duetShown, duetStars, journeyStars, loadJourney, mirrorShown, mirrorStars, nextStage, stageOpen } from './profile';
-import { DUET_NAME, MIRROR_INK, MIRROR_NAME } from './stages';
+import { doorY, duetMapSvg, hallY, mapSvg, mirrorLock, mirrorMapSvg, rainbowLock, rainbowShown, SPEED_LABEL, ideaOf, kitchenLock, stageY, stateOf, worldLock } from './journeyMap';
+import { kitchenMapSvg } from './kitchenMap';
+import { duetShown, duetStars, journeyStars, kitchenStars, loadJourney, mirrorShown, mirrorStars, nextStage, stageOpen } from './profile';
+import { DUET_NAME, KITCHEN_NAME, MIRROR_INK, MIRROR_NAME } from './stages';
 import { duetStatus } from './duet';
 import { bestDiffers, loadDuet, nextJar, useBest } from './duetStore';
 import { stageTheme } from './stages';
 import { toast } from './toast';
-import { BADGE_NAME, badgeSvg, championKind } from './champion';
+import { BADGE_NAME, badgeSvg, championKind, kitchenKind, type ChampKind } from './champion';
 import { barOf, loadPeak, peakLine, peakOf, savePeak, type Peak } from './peak';
 
 export interface JourneyHandlers {
@@ -26,7 +27,11 @@ export interface JourneyHandlers {
   /** A skull flag got pulled out (you took a stage back): a pop as it flies. */
   onYank?: () => void;
   /** The trophy (Journey finished, 3.24+): the party again. */
-  onChamp?: () => void;
+  onChamp?: (kind: ChampKind | null) => void;
+  /** The Candy Kitchen's picture guide (4.4+). */
+  onGuide?: () => void;
+  /** A Candy Kitchen stage's bonus orders, as pictures (4.4+). */
+  orders?: (st: JourneyStage) => string;
   /** Rainbow Ribbon just appeared on the map (3.33+): its fanfare. */
   onReveal?: () => void;
 }
@@ -53,18 +58,20 @@ const seen = (key: string) => {
 };
 
 /** Which map is showing: the Journey's, or Mirror Manor's (4.0+), kept between visits. */
-type MapView = 'journey' | 'mirror' | 'duet';
+type MapView = 'journey' | 'mirror' | 'duet' | 'kitchen';
 const VIEW_KEY = 'jellyjar.map.view';
-let view: MapView = (() => {
+const savedView = (): MapView => {
   try {
     const v = localStorage.getItem(VIEW_KEY);
     return v === 'mirror' || v === 'duet' ? v : 'journey';
   } catch {
     return 'journey';
   }
-})();
+};
+let view = savedView();
 function setView(v: MapView): void {
   view = v;
+  if (v === 'kitchen') return; // its own card in the mode picker: the Journey still opens where you left it
   try {
     localStorage.setItem(VIEW_KEY, v);
   } catch {
@@ -160,7 +167,7 @@ const MIRROR_ICON = `<svg viewBox="0 0 24 28" width="22" height="26" aria-hidden
  * and a banner says what happened. Waits (holdReveal) while a Champion party is on screen; call it when that closes.
  */
 export function playReveal(): void {
-  if (!root || !journeyShown()) return;
+  if (!root || !journeyShown() || view === 'kitchen') return;
   if (duetShown(loadJourney()) && !seen(DUET_REVEAL_KEY)) return playDuetReveal();
   if (revealSeen()) return playMirrorReveal();
   if (!rainbowShown(loadJourney())) return;
@@ -195,29 +202,33 @@ export function hideJourney(): void {
 }
 
 /** Open the map, scrolled to the current stage (or `focus`); `card` opens that stage's card at once. */
-export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number; holdReveal?: boolean } = {}): void {
+export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: number; holdReveal?: boolean; kitchen?: boolean } = {}): void {
   lastHandlers = h;
   const p = loadJourney();
   // a Mirror stage asked for shows Mirror Manor's map; it's only there once it's been found
   const asked = opts.card ?? opts.focus;
-  if (asked !== undefined) setView(asked >= DUET_FIRST ? 'duet' : asked >= MIRROR_FIRST ? 'mirror' : 'journey');
-  if (!mirrorShown(p)) view = 'journey';
+  if (asked !== undefined) setView(asked >= KITCHEN_FIRST ? 'kitchen' : asked >= DUET_FIRST ? 'duet' : asked >= MIRROR_FIRST ? 'mirror' : 'journey');
+  else if (opts.kitchen) setView('kitchen');
+  else if (view === 'kitchen') view = savedView();
+  const kitchen = view === 'kitchen';
+  if (!kitchen && !mirrorShown(p)) view = 'journey';
   if (view === 'duet' && !duetShown(p)) view = 'mirror';
   const mirror = view === 'mirror';
   const duet = view === 'duet';
-  const side = mirror ? ' mirror' : duet ? ' duet' : '';
+  const side = kitchen ? ' kitchen' : mirror ? ' mirror' : duet ? ' duet' : '';
   const flags = Object.fromEntries(beatenAlerts().map((a) => [a.stage, { rival: a.rival, rivalScore: a.rivalScore, crown: a.crown }]));
   const yanked = takeYanked();
-  const { svg, height, current } = (duet ? duetMapSvg : mirror ? mirrorMapSvg : mapSvg)(p, flags, yanked);
+  const { svg, height, current } = (kitchen ? kitchenMapSvg : duet ? duetMapSvg : mirror ? mirrorMapSvg : mapSvg)(p, flags, yanked);
   if (yanked.length && h.onYank) window.setTimeout(h.onYank, 600);
   root ??= Object.assign(document.createElement('div'), { id: 'journey' });
   if (!root.isConnected) document.getElementById('app')!.append(root);
   const cur = ALL_STAGES[current];
-  const champ = championKind();
+  const champ = kitchen ? kitchenKind() : championKind();
+  const myStars = kitchen ? kitchenStars(p) : journeyStars(p);
   root.innerHTML = `
     <div class="jtop${side}">
       <button class="jback" aria-label="Back">‹</button>
-      <h1>${duet ? DUET_NAME : mirror ? MIRROR_NAME : 'Journey'}</h1>
+      <h1>${kitchen ? KITCHEN_NAME : duet ? DUET_NAME : mirror ? MIRROR_NAME : 'Journey'}</h1>
       <button class="jsnd${h.musicOn() ? '' : ' off'}" aria-label="Map music">♪</button>
       ${
         duet
@@ -225,12 +236,12 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
           : mirror
           ? `<div class="jtot mirror" aria-label="Mirror stars">★ ${mirrorStars(p)} / ${MIRROR.length * 3}</div>`
           : champ // the badge rides in the stars pill, which then replays the celebration
-          ? `<button class="jtot jtrophy${champ === 'gold' ? ' gold' : champ === 'mirror' || champ === 'monarch' ? ' mirror' : champ === 'duo' || champ === 'harmony' ? ' gold' : champ === 'champ' ? '' : ' gold rainbow'}" aria-label="${BADGE_NAME[champ]}, ${journeyStars(p)} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</button>`
-          : `<div class="jtot" aria-label="Stars">★ ${journeyStars(p)} / ${JOURNEY_STAGES * 3}</div>`
+          ? `<button class="jtot jtrophy${champ === 'gold' || champ === 'maestro' ? ' gold' : champ === 'mirror' || champ === 'monarch' ? ' mirror' : champ === 'duo' || champ === 'harmony' ? ' gold' : champ === 'champ' || champ === 'chef' ? '' : ' gold rainbow'}" aria-label="${BADGE_NAME[champ]}, ${myStars} stars: watch your celebration">${badgeSvg(champ, 'jt-svg')}★ ${myStars} / ${JOURNEY_STAGES * 3}</button>`
+          : `<div class="jtot" aria-label="Stars">★ ${myStars} / ${JOURNEY_STAGES * 3}</div>`
       }
     </div>
     <div class="jmap${side}">${svg}</div>
-    <div class="jbottom">${!mirrorShown(p) || view === 'journey' ? '' : `<button class="jswap back" data-to="journey" aria-label="Back to the Journey map"><b>★</b><small>Journey</small></button>`}${!mirrorShown(p) || mirror ? '' : `<button class="jswap" data-to="mirror" aria-label="Step through the mirror to ${MIRROR_NAME}">${MIRROR_ICON}<small>Mirror</small></button>`}${!duetShown(p) || duet ? '' : `<button class="jswap duet" data-to="duet" aria-label="Go in to ${DUET_NAME}">${icon('gift')}<small>Duet</small></button>`}<button class="jplay${side}" id="jplay">Play ${cur.label}<small>${cur.duet ? esc(cur.duet.name) : `${esc(stageTheme(cur).name)}, ${cur.twist ? esc(cur.twist.name) : WORLD_IDEAS[cur.world]}`}</small></button></div>
+    <div class="jbottom">${kitchen ? `<button class="jswap kitchen" id="jhow" aria-label="How the Candy Kitchen works">${icon('book')}<small>How to</small></button>` : `${!mirrorShown(p) || view === 'journey' ? '' : `<button class="jswap back" data-to="journey" aria-label="Back to the Journey map"><b>★</b><small>Journey</small></button>`}${!mirrorShown(p) || mirror ? '' : `<button class="jswap" data-to="mirror" aria-label="Step through the mirror to ${MIRROR_NAME}">${MIRROR_ICON}<small>Mirror</small></button>`}${!duetShown(p) || duet ? '' : `<button class="jswap duet" data-to="duet" aria-label="Go in to ${DUET_NAME}">${icon('gift')}<small>Duet</small></button>`}`}<button class="jplay${side}" id="jplay">Play ${cur.label}<small>${cur.duet ? esc(cur.duet.name) : `${esc(stageTheme(cur).name)}, ${cur.twist ? esc(cur.twist.name) : ideaOf(cur)}`}</small></button></div>
     <div class="jsheet" role="dialog" aria-modal="true"><div class="jcard"></div></div>`;
   root.classList.remove('hidden');
   const map = root.querySelector<HTMLElement>('.jmap')!;
@@ -246,9 +257,13 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
   });
   root.querySelector('.jtrophy')?.addEventListener('click', () => {
     h.onUi();
-    h.onChamp?.();
+    h.onChamp?.(champ);
   });
-  root.querySelectorAll<HTMLElement>('.jswap').forEach((b) =>
+  root.querySelector('#jhow')?.addEventListener('click', () => {
+    h.onUi();
+    h.onGuide?.();
+  });
+  root.querySelectorAll<HTMLElement>('.jswap[data-to]').forEach((b) =>
     b.addEventListener('click', () => {
       h.onUi();
       swapView(h, b.dataset.to as MapView);
@@ -271,6 +286,13 @@ export function showJourney(h: JourneyHandlers, opts: { focus?: number; card?: n
     const g = (e.target as Element).closest<SVGGElement>('.jjar');
     if (!g) return;
     const st = ALL_STAGES[Number(g.dataset.stage)];
+    if (st.kitchen) {
+      const lock = kitchenLock(st.world, loadJourney());
+      if (lock) return toast(`World ${st.world + 1}: ${lock.charAt(0).toLowerCase()}${lock.slice(1)}.`);
+      if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${KITCHEN[st.index - KITCHEN_FIRST - 1].label} first.`);
+      h.onUi();
+      return openCard(st, h);
+    }
     if (st.duet) {
       if (!stageOpen(st.index, loadJourney())) return toast(`Clear ${DUET[st.stage - 1].label} first.`);
       h.onUi();
@@ -335,8 +357,8 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
   const pts = pointsInfo(st.speed, st.par, st.level >= TOON_MIN_LEVEL);
   card.innerHTML = `
     ${st.duet ? `<div class="jflag duet">${st.twist ? 'The finale!' : 'Duet'}</div>` : st.rainbow ? '<div class="jflag rainbow">Rainbow stage!</div>' : mirror ? `<div class="jflag mirror">${st.twist ? 'Mirror special!' : 'Mirror stage'}</div>` : st.twist ? '<div class="jflag">Special stage!</div>' : '<div class="jgrab"></div>'}
-    <div class="jrow"><div class="jbadge${st.duet ? ' duet' : st.rainbow ? ' rainbow' : mirror ? ' mirror' : ''}" style="background:${t.accent}">${st.label}</div>
-      <div><h2>${esc(st.duet ? st.duet.name : t.name)}</h2><div class="jsub"><span>${st.duet ? DUET_NAME : st.rainbow ? 'Secret world' : mirror ? `Mirror ${st.world + 1}` : `World ${st.world + 1}`}</span><span>${st.duet?.jars.length === 3 ? 'Three jars, one score' : WORLD_IDEAS[st.world]}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
+    <div class="jrow"><div class="jbadge${st.kitchen ? ' kitchen' : st.duet ? ' duet' : st.rainbow ? ' rainbow' : mirror ? ' mirror' : ''}" style="background:${t.accent}">${st.label}</div>
+      <div><h2>${esc(st.duet ? st.duet.name : t.name)}</h2><div class="jsub"><span>${st.duet ? DUET_NAME : st.rainbow ? 'Secret world' : mirror ? `Mirror ${st.world + 1}` : `World ${st.world + 1}`}</span><span>${st.duet?.jars.length === 3 ? 'Three jars, one score' : ideaOf(st)}</span><span>${SPEED_LABEL[st.speed]}</span></div></div></div>
     ${st.duet ? `<div class="jtwist duet">${esc(st.duet.text)}${st.twist ? '' : ' Every chain you make in Jar A sends a gift to Jar B: same color, same column, same Drop.'}</div>${status ? `<p class="dstatus">${status}</p>` : ''}` : mirror ? `<div class="jtwist mirror">In the mirror: ${esc(JOURNEY[st.mirrorOf!].label)}'s jar, flipped side to side and upside down, red and blue swapped, with new Drops.${st.twist ? ` And its twist: ${esc(st.twist.text)}` : ''}</div>` : st.twist ? `<div class="jtwist">The twist: ${esc(st.twist.text)}</div>` : ''}
     ${beatenBanner(st.id)}
     <div class="jtgt${showPeak ? ' four' : ''}">
@@ -347,10 +369,10 @@ function openCard(st: JourneyStage, h: JourneyHandlers): void {
     </div>
     <div class="jbest"></div>
     <div class="jbar"><i></i></div>
-    <details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>
+    ${st.kitchen ? `<div class="jbonus"><b>Bonus</b>${h.orders?.(st) ?? ''}<span>${st.kitchen.jellies} Jellies · par ${st.par}</span></div>` : `<details class="jpts"><summary><span>${esc(pointsLine(pts))}</span><b>How points work</b></summary>${pointsHtml(pts)}</details>`}
     ${leaderboardOn() ? `<div class="jboard"><h3>World top 50</h3><ol class="jrows"><li class="jwait">Loading…</li></ol></div>` : ''}
     ${at > 0 ? `<div class="dredo">${Array.from({ length: at }, (_, i) => `<button data-jar="${i}">${icon('retry')}Redo Jar ${'ABC'[i]}</button>`).join('')}${toBest ? `<button data-best>${icon('star')}Use my best ${at > 1 ? 'A and B' : 'Jar A'}</button>` : ''}</div>` : ''}
-    <button class="jplay${mirror ? ' mirror' : st.duet ? ' duet' : ''}" id="jgo">${st.duet ? `Play Jar ${'ABC'[at]}` : `${best ? 'Play again' : 'Play'} ${st.label}`}</button>`;
+    <button class="jplay${st.kitchen ? ' kitchen' : mirror ? ' mirror' : st.duet ? ' duet' : ''}" id="jgo">${st.duet ? `Play Jar ${'ABC'[at]}` : `${best ? 'Play again' : 'Play'} ${st.label}`}</button>`;
   /** The Peak tile, the line under the targets and the bar, for the Peak known now. */
   const paint = (pk: Peak | null) => {
     const tile = card.querySelector<HTMLElement>('.jpeak');
@@ -421,6 +443,8 @@ export function stageAfter(index: number): JourneyStage | null {
   if (index === MIRROR_FIRST - 1) return null;
   // and Mirror Manor's last to its party and Duet Hall's reveal (4.3+)
   if (index === DUET_FIRST - 1) return null;
+  // Duet Hall's finale to its party: the Candy Kitchen is a Journey of its own (4.4+)
+  if (index === KITCHEN_FIRST - 1) return null;
   const next = ALL_STAGES[index + 1];
   return next && stageOpen(next.index, loadJourney()) ? next : null;
 }

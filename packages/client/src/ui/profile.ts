@@ -1,4 +1,5 @@
-import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, MIRROR_FIRST, RAINBOW, TOON_KINDS, mirrorRevealed, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind, DUET, DUET_FIRST, duetRevealed } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, MIRROR_FIRST, RAINBOW, TOON_KINDS, mirrorRevealed, rainbowOpen, starsFor, worldGate, type GameSnapshot, type SpeedSetting, type ToonKind, DUET, DUET_FIRST, duetRevealed, KITCHEN, KITCHEN_FIRST, KITCHEN_PER_WORLD } from '@jelly/core';
+import { PREVIEW } from '../preview';
 import { webBase } from '../net/net';
 import { readStoredName, writeStoredName } from './nameStore';
 
@@ -288,7 +289,16 @@ export const rainbowStars = (p: JourneyProgress): number => RAINBOW.reduce((n, s
 export const mirrorStars = (p: JourneyProgress): number => MIRROR.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
 /** Duet Hall's stars (4.3+), out of 33. */
 export const duetStars = (p: JourneyProgress): number => DUET.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
-const isSecretKey = (k: string) => k.startsWith('R-') || k.startsWith('M') || k.startsWith('D-');
+/** The Candy Kitchen Journey's stars (4.4+), out of 150. */
+export const kitchenStars = (p: JourneyProgress): number => KITCHEN.reduce((n, s) => n + (p[s.id]?.stars || 0), 0);
+/** Every key that isn't one of the Journey's own 50 stages. */
+const isSecretKey = (k: string) => k.startsWith('R-') || k.startsWith('M') || k.startsWith('D-') || k.startsWith('K');
+
+/** A Candy Kitchen world opens the way a Journey world does, on Kitchen stars. The first is open to everyone. */
+export function kitchenWorldOpen(world: number, p: JourneyProgress): boolean {
+  if (world <= 0 || PREVIEW) return true;
+  return !!p[KITCHEN[world * KITCHEN_PER_WORLD - 1].id] && kitchenStars(p) >= worldGate(world);
+}
 
 /** Duet Hall is there to see: M10-5 has been cleared (4.3+). */
 export const duetShown = (p: JourneyProgress): boolean => duetRevealed((id) => !!p[id]);
@@ -336,6 +346,13 @@ export function worldOpen(world: number, p: JourneyProgress): boolean {
  * open too: since 3.24 a new stage can sit before one you cleared in the three-a-world Journey.
  */
 export function stageOpen(index: number, p: JourneyProgress): boolean {
+  if (index >= KITCHEN_FIRST) {
+    // the Candy Kitchen (4.4+): its own worlds, opened on its own stars
+    const k = index - KITCHEN_FIRST;
+    const s = KITCHEN[k];
+    if (!s || !kitchenWorldOpen(s.world, p)) return false;
+    return s.stage === 0 || !!p[s.id] || !!p[KITCHEN[k - 1].id];
+  }
   if (index >= DUET_FIRST) {
     // Duet Hall (4.3+): one after the other, no star gates
     const k = index - DUET_FIRST;
@@ -369,6 +386,12 @@ export function nextStage(p: JourneyProgress): number {
   // Rainbow Ribbon (3.33+): once the Journey is all cleared, an open Rainbow stage not cleared yet comes next
   const rainbow = RAINBOW.find((s) => !p[s.id] && stageOpen(s.index, p));
   return (open.find((s) => !p[s.id] && s.index > furthest) ?? open.find((s) => !p[s.id]) ?? rainbow ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? JOURNEY[0]).index;
+}
+
+/** Where Play goes in the Candy Kitchen (4.4+): the first open stage not cleared, else the first short of 3 stars, else the last open. */
+export function nextKitchen(p: JourneyProgress): number {
+  const open = KITCHEN.filter((s) => stageOpen(s.index, p));
+  return (open.find((s) => !p[s.id]) ?? open.find((s) => (p[s.id]?.stars ?? 0) < 3) ?? open[open.length - 1] ?? KITCHEN[0]).index;
 }
 
 /** Where Play goes in Duet Hall (4.3+): the first open Duet not cleared, else the first short of 3 stars, else the last. */
