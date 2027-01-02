@@ -1,5 +1,6 @@
 import { H, W } from './constants';
 import { Game } from './game';
+import { candies } from './kitchen';
 import type { FrameInput, Rot } from './types';
 
 /**
@@ -66,13 +67,38 @@ function runValue(len: number, jellies: number, need: number): number {
   return near * near * (jellies ? 60 + 40 * jellies : 12);
 }
 
+/** Kitchen experiments: `plan` false plays the Candy Kitchen blind, just making matches as in the main game; `candy` is how much it prizes candy. */
+export const botStyle = { plan: true, candy: 1, shakeAt: H - 8 };
+
+/** The Candy Kitchen: candy is worth the Jellies it's near, and like candies are worth having close together. */
+function kitchenValue(g: Game): number {
+  let v = 0;
+  const all = candies(g.board);
+  for (const o of g.orders) v += o.done * 4000 * o.size;
+  for (const c of all) {
+    let near = 0;
+    for (let y = c.y - 2; y < c.y + c.size + 2; y++) for (let x = c.x - 2; x < c.x + c.size + 2; x++) if (g.board.get(x, y)?.kind === 'jelly') near++;
+    v += 1500 * c.size + near * 350;
+  }
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i];
+      const b = all[j];
+      if (a.size !== b.size) continue;
+      const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.x, b.x) - a.size);
+      const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.y, b.y) - a.size);
+      v -= (dx * 900 + dy * 1100) * a.size;
+    }
+  return v;
+}
+
 /** How good a board is, after a placement. Higher is better. */
 function evaluate(before: { score: number; jellies: number }, g: Game): number {
   if (g.phase === 'lost') return -1e12;
   if (g.phase === 'won') return 1e12 + g.score;
   const hs = heights(g);
   const need = g.rushing ? 3 : 4;
-  let v = (before.jellies - g.jellies) * 5000 + (g.score - before.score) * 0.5;
+  let v = (before.jellies - g.jellies) * 5000 + (g.score - before.score) * (g.kitchen && !botStyle.plan ? 0 : 0.5);
   // the spawn columns matter most: a tall stack there loses the game
   v -= Math.max(hs[3], hs[4]) ** 3 * 3 + hs.reduce((s, h) => s + h * h, 0) * 2;
   // runs in the making (vertical and horizontal), and Jellies buried under other colors
@@ -82,14 +108,14 @@ function evaluate(before: { score: number; jellies: number }, g: Game): number {
     let col = -1;
     for (let y = 0; y <= H; y++) {
       const c = y < H ? g.board.get(x, y) : null;
-      if (c && !c.toon && c.color === col) {
+      if (c && !c.toon && (c.size ?? 1) === 1 && c.color === col) {
         len++;
         if (c.kind === 'jelly') jel++;
       } else {
         v += runValue(len, jel, need);
-        len = c && !c.toon ? 1 : 0;
+        len = c && !c.toon && (c.size ?? 1) === 1 ? 1 : 0;
         jel = c?.kind === 'jelly' ? 1 : 0;
-        col = c && !c.toon ? c.color : -1;
+        col = c && !c.toon && (c.size ?? 1) === 1 ? c.color : -1;
       }
     }
   }
@@ -99,17 +125,18 @@ function evaluate(before: { score: number; jellies: number }, g: Game): number {
     let col = -1;
     for (let x = 0; x <= W; x++) {
       const c = x < W ? g.board.get(x, y) : null;
-      if (c && !c.toon && c.color === col) {
+      if (c && !c.toon && (c.size ?? 1) === 1 && c.color === col) {
         len++;
         if (c.kind === 'jelly') jel++;
       } else {
         v += runValue(len, jel, need) * 0.7;
-        len = c && !c.toon ? 1 : 0;
+        len = c && !c.toon && (c.size ?? 1) === 1 ? 1 : 0;
         jel = c?.kind === 'jelly' ? 1 : 0;
-        col = c && !c.toon ? c.color : -1;
+        col = c && !c.toon && (c.size ?? 1) === 1 ? c.color : -1;
       }
     }
   }
+  if (g.kitchen && botStyle.plan) v += kitchenValue(g) * botStyle.candy;
   return v;
 }
 
@@ -169,7 +196,10 @@ export function playLevel(game: Game, opts: BotOptions = {}, maxDrops = 400): Bo
     const plan = choosePlan(game);
     const hs = heights(game);
     const rush = game.rushReady && (opts.rushEarly || Math.max(...hs) >= H - 8);
-    if (!runToNextDrop(game, plan, rush, opts.think ?? 0)) break;
+    // the kitchen bot shakes the jar when it's ready and the stack is at `shakeAt` rows
+    const tip = game.canRattle && Math.max(...hs) >= botStyle.shakeAt;
+    if (!runToNextDrop(game, tip ? null : plan, rush || tip, opts.think ?? 0)) break;
+    if (tip) continue;
     drops++;
   }
   return { won: game.phase === 'won', score: game.score, drops, frames: game.frame };

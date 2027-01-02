@@ -1,7 +1,8 @@
-import { DUET, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, MIRROR, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
+import { DUET, JOURNEY, JOURNEY_STAGES_PER_WORLD, JOURNEY_WORLDS, KITCHEN, KITCHEN_PER_WORLD, MIRROR, RAINBOW, RAINBOW_GATES, RAINBOW_WORLD, rainbowRevealed, worldGate, type JourneyStage } from '@jelly/core';
 import { DUET_COLORS, DUET_GOLD, DUET_INK, DUET_NAME, DUET_THEME, MIRROR_COLORS, MIRROR_GLASS, MIRROR_INK, MIRROR_NAME, MIRROR_SILVER, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
-import { duetShown, duetStars, journeyStars, mirrorShown, mirrorStars, mirrorWorldOpen, nextDuet, nextMirror, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
+import { duetShown, duetStars, journeyStars, mirrorShown, mirrorStars, kitchenStars, kitchenWorldOpen, mirrorWorldOpen, nextDuet, nextMirror, nextStage, rainbowStars, stageOpen, worldOpen, type JourneyProgress } from './profile';
 import { C } from '../tokens';
+import { WEAR } from './icons';
 
 /**
  * The Journey map (2.0+): a tall, scrolling cartoon map, one band per world, drawn as if with a playful marker.
@@ -10,20 +11,28 @@ import { C } from '../tokens';
 
 /** What each world is about, under its banner. */
 export const WORLD_IDEAS = ['The basics', 'Meet the Toon Blobs', 'Sugar Rush', 'Medium speed', 'Bigger chains', 'Busy jars', 'Sweet tricks', 'Top speed', 'Night shift', 'The finale', 'The ultimate challenge', 'Two jars, one score'];
+/** And each Candy Kitchen world (4.4+). */
+export const KITCHEN_IDEAS = ['Match and merge', 'Pick the color', 'Let it roll', 'Shake the Jar', 'Every color', 'Big batches', 'Grand Pops', 'Make Drops count', 'Midnight snacks', 'The grand finale'];
+/** What a stage's world is about. */
+export const ideaOf = (st: JourneyStage): string => (st.kitchen ? KITCHEN_IDEAS : WORLD_IDEAS)[st.world];
 export const SPEED_LABEL = { low: 'Slow', med: 'Medium', hi: 'Fast' } as const;
 
 const INK = C.ink;
 const GOLD = C.gold;
-const W = 412;
+export const W = 412;
 /** One world's band of the map: 650 for 3 jars before 3.24, taller for 5. */
-const BAND = 950;
+export const BAND = 950;
 /** The map's height: one band a world, plus Rainbow Ribbon's on top once it's revealed (set by mapSvg). */
 let H = BAND * JOURNEY_WORLDS + 170;
+/** Ten bands and the ground under them: the Candy Kitchen's map (kitchenMap.ts). Places are worked out from it. */
+export function tenBands(): number {
+  return (H = BAND * JOURNEY_WORLDS + 170);
+}
 const STAR = 'M0,-1 L0.29,-0.4 L0.95,-0.31 L0.47,0.15 L0.59,0.81 L0,0.5 L-0.59,0.81 L-0.47,0.15 L-0.95,-0.31 L-0.29,-0.4 Z';
 /** Each world's drifting decorations. */
 const MOTIF = ['cloud', 'bubble', 'leaf', 'fizz', 'slice', 'berry', 'puff', 'fizz', 'star', 'star', 'star'] as const;
 
-const baseOf = (w: number) => H - 110 - w * BAND;
+export const baseOf = (w: number) => H - 110 - w * BAND;
 const SPECIAL = JOURNEY_STAGES_PER_WORLD - 1;
 const yOf = (w: number, s: number) => baseOf(w) - 175 - s * 160 - (s === SPECIAL ? 25 : 0);
 // zigzag up the band; a world ends on the side the next one starts across from
@@ -38,7 +47,7 @@ const DOOR_ROOM = 330;
 /** Duet Hall's map (4.3+): one tall theatre, its eleven jars climbing from the footlights to the Grand Trio. */
 const DUET_GAP = 158;
 const DUET_H = 330 + DUET.length * DUET_GAP + 120;
-const posOf = (st: JourneyStage): [number, number] =>
+export const posOf = (st: JourneyStage): [number, number] =>
   st.duet
     ? [st.twist ? W / 2 : st.stage % 2 ? 292 : 120, DUET_H - 330 - st.stage * DUET_GAP - (st.twist ? 30 : 0)]
     : st.mirrorOf !== undefined ? [W - xOf(st.world, st.stage), mTopOf(st.world) + 175 + st.stage * 160 + (st.stage === SPECIAL ? 25 : 0)] : [xOf(st.world, st.stage), yOf(st.world, st.stage)];
@@ -46,19 +55,19 @@ const posOf = (st: JourneyStage): [number, number] =>
 const mTopOf = (w: number) => 110 + w * BAND;
 
 /** A tiny seeded random, so the decorations sit in the same places every time. */
-function rand(seed: number): () => number {
+export function rand(seed: number): () => number {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32);
 }
 
-const f1 = (n: number) => n.toFixed(1);
+export const f1 = (n: number) => n.toFixed(1);
 
-function star(x: number, y: number, r: number, fill: string, ink = INK, w = 0.34): string {
+export function star(x: number, y: number, r: number, fill: string, ink = INK, w = 0.34): string {
   // a fat marker-outlined star: the ink stroke is painted under the fill, so the outline is chunky but even
   return `<path d="${STAR}" transform="translate(${f1(x)},${f1(y)}) scale(${r})" fill="${fill}" stroke="${ink}" stroke-width="${w}" stroke-linejoin="round" paint-order="stroke"/>`;
 }
 
-function starPill(cx: number, cy: number, n: number, reached: boolean): string {
+export function starPill(cx: number, cy: number, n: number, reached: boolean): string {
   let out = `<rect x="${cx - 38}" y="${cy - 16}" width="76" height="32" rx="16" fill="${INK}" opacity=".78"/>`;
   for (let i = 0; i < 3; i++) {
     const x = cx + (i - 1) * 23;
@@ -82,7 +91,7 @@ function burst(x: number, y: number, r: number, n: number, fill: string): string
 
 type JarState = 'done' | 'current' | 'open' | 'ahead' | 'locked';
 
-function jar(st: JourneyStage, accent: string, state: JarState): string {
+export function jar(st: JourneyStage, accent: string, state: JarState): string {
   const [x, y] = posOf(st);
   const special = !!st.twist;
   let body = { done: accent, current: C.white, open: C.grey87, ahead: C.blue62, locked: C.candy }[state];
@@ -93,6 +102,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   out += `<circle cx="${x}" cy="${y}" r="${62 * k}" fill="transparent"/>`; // a big, forgiving tap target
   if (state === 'current') out += `<circle cx="${x}" cy="${y}" r="${48 * k}" fill="${accent}" opacity=".35" class="jpulse"/>`;
   const mirror = st.mirrorOf !== undefined;
+  const kitchen = !!st.kitchen;
   if (st.duet && !special) {
     // a Duet's second jar peeks out behind the first, in your reflection's blue
     const dim = state === 'locked' ? ' opacity=".5"' : '';
@@ -116,6 +126,14 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
   }
   const w = 60 * k;
   const h = 56 * k;
+  if (kitchen) {
+    // a Candy Kitchen jar wears a candy for its knob: a Gumdrop, or a Jawbreaker on the special ones
+    const ky = y - h / 2 - 11 * k;
+    const col = state === 'locked' ? C.candy : [C.red, C.blue, C.yellow][st.index % 3];
+    out += special
+      ? `<g><circle cx="${x}" cy="${ky - 9}" r="15" fill="${col}" stroke="${INK}" stroke-width="4.5"/><path d="M${x - 12},${ky - 9} q6,-10 12,0 t12,0" fill="none" stroke="${C.white}" stroke-width="4" opacity="${state === 'locked' ? 0.25 : 1}"/></g>`
+      : `<path d="M${x - 14},${ky + 2} q1,-21 14,-21 t14,21 z" fill="${col}" stroke="${INK}" stroke-width="4.5" stroke-linejoin="round"/><path d="M${x - 6},${ky - 8} q2,-5 5,-6" fill="none" stroke="${C.white}" stroke-width="2.6" stroke-linecap="round" opacity="${state === 'locked' ? 0.3 : 0.9}"/>`;
+  }
   out +=
     `<g filter="url(#jmk)"><rect x="${x - w / 2 + 4}" y="${y - h / 2 - 12 * k}" width="${w - 8}" height="${13 * k}" rx="6" fill="${INK}"/>` +
     `<rect x="${x - w / 2}" y="${y - h / 2 + 2}" width="${w}" height="${h}" rx="${20 * k}" fill="${body}" stroke="${INK}" stroke-width="5"/></g>` +
@@ -133,8 +151,8 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
       `<rect x="${x - 9}" y="${y}" width="18" height="14" rx="3" fill="${C.blue67}" stroke="${INK}" stroke-width="2"/>` +
       `<path d="M${x - 6},${y} v-5 a6,6 0 0 1 12,0 v5" fill="none" stroke="${C.blue67}" stroke-width="3"/>`;
   } else {
-    // on Mirror Manor's map the "M" goes without saying
-    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${mirror ? st.label.slice(1) : st.label}</text>`;
+    // on Mirror Manor's map the "M" goes without saying, and so does the Candy Kitchen's "K"
+    out += `<text x="${x}" y="${y + 11}" text-anchor="middle" class="jnum" fill="${INK}" font-size="${16 * k}">${mirror || kitchen ? st.label.slice(1) : st.label}</text>`;
   }
   if (special) {
     // a ribbon across the jar's foot: the stage reads as SPECIAL even with no colour cues
@@ -150,7 +168,7 @@ function jar(st: JourneyStage, accent: string, state: JarState): string {
 }
 
 /** The player's Ruby Jelly, hopping on the current stage. */
-function jelly(x: number, y: number): string {
+export function jelly(x: number, y: number, chef = false): string {
   return (
     `<g transform="translate(${x},${y})"><g class="jhop">` +
     `<ellipse cx="0" cy="30" rx="16" ry="4" fill="${C.black}" opacity=".3"/>` +
@@ -158,7 +176,7 @@ function jelly(x: number, y: number): string {
     `<rect x="-19" y="-16" width="38" height="34" rx="14" fill="${C.red}" stroke="${INK}" stroke-width="4"/>` +
     `<circle cx="-7" cy="-1" r="5" fill="${C.white}"/><circle cx="7" cy="-1" r="5" fill="${C.white}"/>` +
     `<circle cx="-6" cy="0" r="2.4" fill="${INK}"/><circle cx="8" cy="0" r="2.4" fill="${INK}"/>` +
-    `<path d="M-6,8 Q0,13 6,8" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/></g></g>`
+    `<path d="M-6,8 Q0,13 6,8" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>${chef ? WEAR.chef : ''}</g></g>`
   );
 }
 
@@ -184,7 +202,7 @@ function motif(w: number, accent: string): string {
   return out;
 }
 
-function road(points: [number, number][], lead = 0): string {
+export function road(points: [number, number][], lead = 0): string {
   let d = `M ${points[0][0]} ${points[0][1] + lead} L ${points[0][0]} ${points[0][1]}`;
   for (let i = 1; i < points.length; i++) {
     const [x0, y0] = points[i - 1];
@@ -196,6 +214,12 @@ function road(points: [number, number][], lead = 0): string {
 }
 
 export function stateOf(st: JourneyStage, p: JourneyProgress, current: number): JarState {
+  if (st.kitchen) {
+    if (!kitchenWorldOpen(st.world, p)) return 'locked';
+    if (st.index === current) return 'current';
+    if (p[st.id]) return 'done';
+    return stageOpen(st.index, p) ? 'open' : 'ahead';
+  }
   if (st.duet) {
     if (st.index === current) return 'current';
     if (p[st.id]) return 'done';
@@ -245,6 +269,14 @@ export function mirrorLock(world: number, p: JourneyProgress): string | null {
   return `Clear ${MIRROR[world * JOURNEY_STAGES_PER_WORLD - 1].label} to open`;
 }
 
+/** Why a Candy Kitchen world is still shut, for its banner (null: it's open). The Journey's gates, on Kitchen stars. */
+export function kitchenLock(world: number, p: JourneyProgress): string | null {
+  if (kitchenWorldOpen(world, p)) return null;
+  const need = worldGate(world);
+  if (kitchenStars(p) < need) return `Collect ${need} Kitchen ★ to open`;
+  return `Clear ${KITCHEN[world * KITCHEN_PER_WORLD - 1].label} to open`;
+}
+
 /** A beaten stage's flag (2.7+): who passed you there, and their score. */
 export interface MapFlag {
   rival: string;
@@ -257,7 +289,7 @@ const TAUNTS = ['Beat me!', 'Too slow!', 'Come and get it!', 'Your move!', 'Catc
 const escSvg = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The skull flag planted on a beaten stage, flapping, with the rival's taunt in a bubble; or being yanked out. */
-function skullFlag(st: JourneyStage, f: MapFlag | null, yank: boolean): string {
+export function skullFlag(st: JourneyStage, f: MapFlag | null, yank: boolean): string {
   const [x, y] = posOf(st);
   const k = st.twist ? 1.22 : 1;
   const d = x > W / 2 ? 1 : -1; // the cloth flies away from the jar, on the side the star pill isn't
@@ -287,6 +319,21 @@ function skullFlag(st: JourneyStage, f: MapFlag | null, yank: boolean): string {
     `<rect x="${bx - bw / 2}" y="${by - 16}" width="${bw}" height="30" rx="15" fill="${C.white}" stroke="${INK}" stroke-width="3"/>` +
     `<text x="${bx}" y="${by + 4}" text-anchor="middle" class="jtauntt"><tspan class="jtt">${escSvg(taunt)}</tspan> <tspan class="jtn">${escSvg(f.rival)} ${f.rivalScore.toLocaleString('en-US')}</tspan></text></g>`;
   return out;
+}
+
+/** "Next up!", hand-lettered, with a curly marker arrow into the current jar at (cx, cy). */
+export function nextUp(cx: number, cy: number): string {
+  const left = cx > W / 2;
+  const nx = left ? cx - 160 : cx + 56;
+  const ny = cy - 40;
+  return (
+    `<text x="${nx}" y="${ny}" class="jhand" transform="rotate(${left ? -8 : 8} ${nx} ${ny})">Next up!</text>` +
+      (left
+        ? `<path d="M${nx + 70},${ny + 14} C ${nx + 92},${ny + 60} ${cx - 90},${ny + 70} ${cx - 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
+          `<path d="M${cx - 58},${cy - 2} L${cx - 41},${cy + 7} L${cx - 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`
+        : `<path d="M${nx + 40},${ny + 14} C ${nx + 20},${ny + 60} ${cx + 90},${ny + 70} ${cx + 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
+          `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`)
+  );
 }
 
 /** The whole map as SVG markup, and where the current stage sits on it. */
@@ -392,18 +439,8 @@ export function mapSvg(p: JourneyProgress, flags: Record<string, MapFlag> = {}, 
   }
   // "Next up!": hand-lettered, with a curly marker arrow into the current jar, and your Jelly hopping on it
   const [cx, cy] = pts[current];
-  const left = cx > W / 2;
-  const nx = left ? cx - 160 : cx + 56;
-  const ny = cy - 40;
   parts.push(jelly(cx, cy - 64));
-  parts.push(
-    `<text x="${nx}" y="${ny}" class="jhand" transform="rotate(${left ? -8 : 8} ${nx} ${ny})">Next up!</text>` +
-      (left
-        ? `<path d="M${nx + 70},${ny + 14} C ${nx + 92},${ny + 60} ${cx - 90},${ny + 70} ${cx - 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
-          `<path d="M${cx - 58},${cy - 2} L${cx - 41},${cy + 7} L${cx - 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`
-        : `<path d="M${nx + 40},${ny + 14} C ${nx + 20},${ny + 60} ${cx + 90},${ny + 70} ${cx + 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
-          `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`),
-  );
+  parts.push(nextUp(cx, cy));
   return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet">${parts.join('')}</svg>`, height: H, focusY: cy, current };
 }
 
@@ -634,18 +671,8 @@ export function mirrorMapSvg(p: JourneyProgress, flags: Record<string, MapFlag> 
   if (hall) parts.push(hallDoor(p));
   // "Next up!" and your reflection hopping on the current jar
   const [cx, cy] = posOf(MIRROR[Math.max(0, k0)]);
-  const left = cx > W / 2;
-  const nx = left ? cx - 160 : cx + 56;
-  const ny = cy - 40;
   parts.push(`<g transform="translate(0,${cy - 64})"><g class="jhop">${reflectedJelly(cx, 0)}</g></g>`);
-  parts.push(
-    `<text x="${nx}" y="${ny}" class="jhand" transform="rotate(${left ? -8 : 8} ${nx} ${ny})">Next up!</text>` +
-      (left
-        ? `<path d="M${nx + 70},${ny + 14} C ${nx + 92},${ny + 60} ${cx - 90},${ny + 70} ${cx - 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
-          `<path d="M${cx - 58},${cy - 2} L${cx - 41},${cy + 7} L${cx - 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`
-        : `<path d="M${nx + 40},${ny + 14} C ${nx + 20},${ny + 60} ${cx + 90},${ny + 70} ${cx + 42},${cy + 6}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" filter="url(#jmk)"/>` +
-          `<path d="M${cx + 58},${cy - 2} L${cx + 41},${cy + 7} L${cx + 50},${cy + 22}" fill="none" stroke="${C.white}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`),
-  );
+  parts.push(nextUp(cx, cy));
   return { svg: `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMin meet" class="jmirror">${parts.join('')}</svg>`, height: H, focusY: cy, current };
 }
 

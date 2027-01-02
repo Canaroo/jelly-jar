@@ -27,6 +27,8 @@ export class Trio extends Container {
   private slotH = 0;
   private size = 0;
   panelH = 0;
+  /** This card's place, for what's shown there instead (the Candy Kitchen's orders): x, y, w, h, room kept at the bottom, a row or a column. */
+  box: [number, number, number, number, number, boolean] = [0, 0, 0, 0, 0, true];
   private panelW = 0;
   /** Top-left of each specimen's unit box. */
   private pos: { px: number; py: number }[] = [];
@@ -55,6 +57,7 @@ export class Trio extends Container {
     if (panelRowH) {
       const slotW = w / 3;
       this.panelH = panelRowH;
+      this.box = [x0, y0, w, panelRowH, padB, true];
       // `padB`: room kept along the card's bottom (the par meter sits there); the Jellies share the rest
       const rowH = panelRowH - padB;
       this.size = Math.min(slotW * 0.56, rowH * 0.74);
@@ -84,6 +87,7 @@ export class Trio extends Container {
     this.slotH = cell * 1.95;
     this.panelH = cell * 0.55 + this.slotH * 3 + cell * 0.1;
     this.size = Math.min(w * 0.78, this.slotH * 0.68);
+    this.box = [x0, y0, w, this.panelH, 0, false];
     this.slots.forEach((_, i) => {
       this.pos[i] = { px: x0 + w / 2 - this.size / 2, py: y0 + cell * 0.55 + i * this.slotH + this.slotH * 0.06 };
     });

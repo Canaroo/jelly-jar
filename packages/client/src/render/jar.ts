@@ -1,12 +1,14 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, rollTime, MERGE_FRAMES, RATTLE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
 import { scoreTier, Fx } from './fx';
 import { Trio } from './trio';
 import { OppView } from './opp';
+import { Bodies, type Body, type Rest } from './bodies';
 import { EchoView } from './echo';
+import { MergeLadder, OrdersView, drawCandy } from './candy';
 import { hitstopFor, popPose } from './pop';
 import { renderRes } from './resolution';
 import { INK, OUTLINE, OUTLINE_W, PALETTE, drawHalf, drawJelly, easeOutBack, mix, pillShape, placeUnit, santaHat, star, type Look, type Mood } from './jelly';
@@ -322,6 +324,8 @@ export class JarView extends Container {
   private shakeAt = -9;
   private shakeDur = 0;
   private jigAmp = 0;
+  private rattleAt = -9;
+  private jarX = 0;
   private jigAt = -9;
   /** Santa hats to draw once every cell is down: x, y, sx, sy, rot, ay, key, side, squashed. */
   private hats: number[][] = [];
@@ -442,7 +446,7 @@ export class JarView extends Container {
     this.nextLabel.anchor.set(0.5, 0);
     this.worldTab.addChild(this.worldTabG, this.worldTabText);
     this.worldTabText.anchor.set(0.5, 0.5);
-    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.opp, this.echo, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.giftPill, this.bubble);
+    this.addChild(this.jarLayer, this.worldTab, this.side, this.nextLabel, this.trio, this.orders, this.ladder, this.opp, this.echo, this.flyG, this.fx.popups, this.streakFlame, this.streakBadge, this.garbBadge, this.tickPill, this.twistPill, this.giftPill, this.bubble);
     this.echo.visible = this.giftPill.visible = false;
     this.giftPillText.anchor.set(0, 0.5);
     this.giftPill.addChild(this.giftPillBg, this.giftPillText);
@@ -472,6 +476,234 @@ export class JarView extends Container {
   private worldTab = new Container();
   private worldTabG = new Graphics();
   private worldTabText = new Text({ text: '', style: { fontFamily: DISPLAY_FONT, fontWeight: '700', fontSize: 13, fill: OUTLINE } });
+
+  /** The Candy Kitchen: its orders, in place of the Jelly counts. */
+  readonly orders = new OrdersView();
+  /** What merges into what, on the jar's lid (beside the jar in landscape) the whole time. */
+  private ladder = new MergeLadder();
+  private ladderOn = false;
+  private setLadder(on: boolean): void {
+    if (on === this.ladderOn) return;
+    this.ladderOn = this.ladder.visible = on;
+    if (this.size.w) this.layout(this.size.w, this.size.h, this.topBar);
+  }
+
+  /** The Candy Kitchen's merge guide is on the jar's lid (portrait). */
+  get guideOnLid(): boolean {
+    return this.ladderOn && !!this.lip;
+  }
+
+  private layoutOrders(): void {
+    this.orders.layout(...this.trio.box);
+  }
+
+  /** Jellies and pill halves a Jawbreaker is rolling over (until `at` they're still waiting for it). */
+  private pancakes: { x: number; y: number; color: Color; at: number; jelly: boolean }[] = [];
+  /** How far round each Jawbreaker has turned: with the ground it covers, and then it rocks back face up. */
+  private spin = new Map<number, { x: number; a: number; v: number; t: number }>();
+  private spinOf(id: number, b: Body, t: number): number {
+    let s = this.spin.get(id);
+    if (!s) this.spin.set(id, (s = { x: b.x, a: 0, v: 0, t }));
+    const dt = Math.min(0.05, t - s.t);
+    s.a += (b.x - s.x) / 1.5;
+    if (Math.abs(b.vx) < 1.5) {
+      const up = Math.round(s.a / (Math.PI * 2)) * Math.PI * 2;
+      s.v += ((up - s.a) * 60 - s.v * 7) * dt;
+      s.a += s.v * dt;
+    } else s.v = 0;
+    s.x = b.x;
+    s.t = t;
+    return s.a;
+  }
+
+  /** How big a merge's new candy is, `k` of the way through (0 at first, 1 at the end, when it pops into place). */
+  private swellAt(k: number): number {
+    const u = (k - 0.3) / 0.7;
+    return u <= 0 ? 0 : 0.5 + 0.54 * u * (2 - u);
+  }
+
+  /** How far through its growing the merge is (0-1); the eating comes after. */
+  private growOf(game: Game): number {
+    const m = game.cooking?.merge;
+    return m?.into ? Math.min(1, (game.clearProgress * feast(m).total) / MERGE_FRAMES) : game.clearProgress;
+  }
+
+  /** Bite `i` of a feast: how far the tongue is out, and how far it has pulled its Jelly in (1: swallowed). */
+  private biteAt(f: Feast, i: number, frame: number): { out: number; pull: number } {
+    const u = (frame - f.first - f.step * i) / f.reach;
+    const pull = Math.max(0, Math.min(1, (u - 0.4) / 0.6));
+    return { out: Math.max(0, Math.min(1, u / 0.32)), pull: pull * pull };
+  }
+
+  /** What the Drop would set off where it is now: worked out again only when it moves (or the jar changes). */
+  private ahead: DropPreview = { lean: [], rolls: [], eaten: [] };
+  private aheadKey = '';
+  private aheadAt = -9;
+  private lookAhead(game: Game, t: number): void {
+    const a = game.phase === 'falling' ? game.active : null;
+    const key = a ? `${game.drops},${game.version},${a.x},${a.rot}` : '';
+    if (key === this.aheadKey) return;
+    this.aheadKey = key;
+    const was = this.ahead.eaten.length;
+    this.ahead = a ? previewDrop(game) : { lean: [], rolls: [], eaten: [] };
+    if (!was) this.aheadAt = t;
+  }
+
+  /** The Candy Kitchen's loose pieces as bodies with weight (bodies.ts). */
+  private bodies = new Bodies();
+  private moveBodies(game: Game, t: number, dt: number): void {
+    // loose pieces rattle about while the jar is shaken
+    const ra = t - this.rattleAt;
+    if (ra >= 0 && ra < RATTLE_FRAMES / FPS) this.bodies.rattle(Math.cos(ra * 44) * 60 * dt);
+    const rests: Rest[] = [];
+    const walls: { x: number; y: number }[] = [];
+    for (const q of candies(game.board)) rests.push({ key: q.id, x: q.x + q.size / 2, y: q.y + q.size / 2, w: q.size, h: q.size, round: true });
+    game.board.cells.forEach((cell, i) => {
+      if (!cell || cell.candy) return;
+      const x = i % W;
+      const y = Math.floor(i / W);
+      if (cell.kind === 'jelly') walls.push({ x: x + 0.5, y: y + 0.5 });
+      else if (cell.link === 'R') rests.push({ key: cell, x: x + 1, y: y + 0.5, w: 2, h: 1, round: false });
+      else if (cell.link === 'U') rests.push({ key: cell, x: x + 0.5, y: y + 1, w: 1, h: 2, round: false });
+      else if (!cell.link) rests.push({ key: cell, x: x + 0.5, y: y + 0.5, w: 1, h: 1, round: false });
+    });
+    const m = game.cooking?.merge;
+    const r = m?.into ? this.swellAt(this.growOf(game)) : 0;
+    const swell = m?.into && r > 0 ? { x: m.into.x + m.into.size / 2, y: m.into.y + m.into.size / 2, r: (m.into.size / 2) * r } : null;
+    this.bodies.onHit = (x, y, power, round) => this.rippleFrom([{ x: x - 0.5, y: y - 0.5 }], new Set(), (round ? 0.1 : 0.05) * power);
+    this.bodies.update(rests, walls, swell, m ? [m.a.id, m.b.id] : [], t, dt);
+  }
+
+  /** The Candy Kitchen's candies: falling, merging (the two rush together and the new one swells up) and leaving for the orders. */
+  private renderCandy(g: Graphics, game: Game, t: number): void {
+    const c = this.cell;
+    const k = this.growOf(game);
+    const cook = game.cooking;
+    const all = candies(game.board);
+    const matched = new Set(cook ? [] : game.clearingCells.map((p) => p.y * W + p.x));
+    const middle = (q: { x: number; y: number; size: number }) => ({ x: (q.x + q.size / 2) * c, y: (VISIBLE_H - q.y - q.size / 2) * c });
+    /** Where a candy's body is now, px. */
+    const where = (q: Candy) => {
+      const b = this.bodies.get(q.id);
+      return b ? { x: b.x * c, y: (VISIBLE_H - b.y) * c } : middle(q);
+    };
+    // where a Jawbreaker would roll to, and the way it would go
+    for (const r of this.ahead.rolls) {
+      const from = all.find((q) => q.id === r.id);
+      if (!from) continue;
+      const end = middle({ x: r.x, y: r.y, size: 3 });
+      const own = mix(PALETTE[r.color], 0xffffff, 0.35);
+      g.circle(end.x, end.y, c * 1.42).fill({ color: own, alpha: 0.16 }).stroke({ width: Math.max(2, c * 0.07), color: own, alpha: 0.75 });
+      for (let i = 0; i < 3; i++) {
+        const u = (t * 1.3 + i / 3) % 1;
+        const ax = where(from).x + r.dir * c * (1.55 + u * 0.9);
+        const s = c * 0.2;
+        g.poly([ax - r.dir * s * 0.6, where(from).y - s, ax + r.dir * s * 0.7, where(from).y, ax - r.dir * s * 0.6, where(from).y + s])
+          .fill({ color: 0xffffff, alpha: Math.sin(u * Math.PI) })
+          .stroke({ width: 2, color: OUTLINE, alpha: Math.sin(u * Math.PI), join: 'round' });
+      }
+    }
+    // flattened by a rolling Jawbreaker: a pancake, then a puff
+    this.pancakes = this.pancakes.filter((p) => t - p.at < 0.55);
+    for (const p of this.pancakes) {
+      const a = Math.max(0, t - p.at);
+      const sq = Math.min(1, a / 0.07);
+      const gone = Math.max(0, (a - 0.35) / 0.2);
+      placeUnit(g, p.x * c, (VISIBLE_H - p.y - 1) * c, c, 1 + 0.45 * sq, 1 - 0.8 * sq, 0, 0.5, 1);
+      if (p.jelly) drawJelly(g, p.color, c, t, gone, 'terror', p.x, undefined, 1 - gone);
+      else drawHalf(g, p.color, null, c, 1 - gone, 0, false, 'rest');
+      g.resetTransform();
+    }
+    for (const id of this.spin.keys()) if (!all.some((q) => q.id === id)) this.spin.delete(id);
+    for (const q of all) {
+      const b = this.bodies.get(q.id);
+      if (!b || cook?.ship?.candy.id === q.id) continue;
+      const m = where(q);
+      // it's about to merge: it leans and strains toward where it would grow
+      const lean = this.ahead.lean.find((l) => l.id === q.id);
+      if (lean) {
+        const tug = (0.5 + 0.5 * Math.sin(t * 9)) * 0.12 + 0.05;
+        const ux = lean.x - b.x;
+        const uy = lean.y - b.y;
+        const d = Math.max(0.5, Math.hypot(ux, uy));
+        m.x += (ux / d) * tug * c;
+        m.y -= (uy / d) * tug * c;
+        g.circle(m.x, m.y, q.size * c * (0.56 + 0.03 * Math.sin(t * 9))).fill({ color: 0xffbe00, alpha: 0.55 });
+      }
+      const age = t - b.born;
+      const pop = age < 0.6 ? 1 + 0.26 * Math.exp(-age * 7) * Math.cos(age * 24) : 1;
+      // a Gumdrop caught up in a match swells with the pills beside it
+      const hit = matched.has(q.y * W + q.x);
+      const s = q.size * c * pop * (hit ? 1 + 0.18 * k : 1);
+      const rot = hit ? Math.sin(t * 50 + q.id) * 0.07 * k : q.size === 3 ? this.spinOf(q.id, b, t) : b.rot;
+      const moving = Math.abs(b.vx) + Math.abs(b.vy) > 1.2;
+      // a Gumdrop rocks on its foot; the round ones turn about their middle
+      placeUnit(g, m.x - s / 2, m.y - s / 2 + (b.sq * s) / 2, s, 1 + b.sq * 0.75, 1 - b.sq, rot, 0.5, q.size === 1 ? 0.85 : 0.5);
+      drawCandy(g, q.size, q.color, s / 2, s / 2, s, { t, seed: q.id, happy: hit || !!lean, worried: !hit && !lean && moving });
+      g.resetTransform();
+    }
+    if (cook?.merge) {
+      const { a, b, into } = cook.merge;
+      const pa = where(a);
+      const pb = where(b);
+      const to = into ? middle(into) : { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
+      const e = k * k * (3 - 2 * k);
+      const shake = into ? 0 : Math.sin(t * 70) * c * 0.06 * k;
+      for (const [q, m] of [[a, pa], [b, pb]] as const) {
+        const go = into ? Math.min(1, e * 2.2) : e * 0.35;
+        if (into && go >= 1) continue;
+        drawCandy(g, q.size, q.color, m.x + (to.x - m.x) * go + shake, m.y + (to.y - m.y) * go, q.size * c * (into ? 1 - 0.12 * go : 1 + 0.14 * k), { t, seed: q.id, gulp: into ? 0.3 : k, happy: !into && k > 0.5 });
+      }
+      const r = this.swellAt(k);
+      if (into && r > 0) {
+        const f = feast(cook.merge);
+        const now = game.clearProgress * f.total;
+        const own = PALETTE[into.color];
+        let fed = 0;
+        let bump = 0;
+        let open = 0;
+        // its tongue, in its own color, out to each Jelly in turn and back with it
+        f.ring.forEach((p, i) => {
+          const b = this.biteAt(f, i, now);
+          if (b.pull >= 1) {
+            fed++;
+            bump += Math.exp(-(now - f.first - f.step * i - f.reach) / 4);
+            return;
+          }
+          if (!b.out) return;
+          open = Math.max(open, b.out);
+          // it sticks to the near side of the Jelly, so the face stays in view
+          const jx = (p.x + 0.5) * c - to.x;
+          const jy = (VISIBLE_H - p.y - 0.5) * c - to.y;
+          const far = Math.max(0, b.out * (1 - b.pull) - (c * 0.42 * (1 - b.pull)) / Math.hypot(jx, jy));
+          const tx = to.x + jx * far;
+          const ty = to.y + jy * far;
+          const mx = (to.x + tx) / 2 + (ty - to.y) * 0.12 * Math.sin(now * 0.6 + i);
+          const my = (to.y + ty) / 2 - (tx - to.x) * 0.12 * Math.sin(now * 0.6 + i);
+          g.moveTo(to.x, to.y).quadraticCurveTo(mx, my, tx, ty).stroke({ width: c * 0.34, color: OUTLINE, cap: 'round' });
+          g.circle(tx, ty, c * 0.29).fill({ color: OUTLINE });
+          g.moveTo(to.x, to.y).quadraticCurveTo(mx, my, tx, ty).stroke({ width: c * 0.22, color: mix(own, 0xffffff, 0.25), cap: 'round' });
+          g.circle(tx, ty, c * 0.22).fill({ color: mix(own, 0xffffff, 0.25) });
+        });
+        // fatter with every one it swallows
+        const fat = 1 + Math.min(0.3, 0.045 * fed) + Math.min(0.14, 0.12 * bump);
+        const full = f.ring.length > 0 && now >= f.done;
+        drawCandy(g, into.size, into.color, to.x, to.y, into.size * c * r * fat, {
+          t, seed: into.id, gulp: open || (k < 1 && cook.merge.gobbled.length ? Math.sin(k * Math.PI) : Math.min(0.5, bump * 0.5)), happy: full || (k > 0.8 && !f.ring.length),
+        });
+      }
+    }
+    if (cook?.ship) {
+      // up and out of the jar to its place on the card
+      const { candy, order } = cook.ship;
+      const m = middle(candy);
+      const to = this.orders.spot(order, game.orders.length);
+      const u = Math.max(0, (k - 0.25) / 0.75);
+      const e = u * u;
+      const hop = Math.sin(Math.min(1, k / 0.25) * Math.PI) * c * 0.35;
+      drawCandy(g, candy.size, candy.color, m.x + (to.x - m.x) * e, m.y + (to.y - m.y) * e - hop, candy.size * c * (1 - 0.72 * e), { t, seed: candy.id, happy: true });
+    }
+  }
 
   /** Duet Hall (4.3+): the jars played before this one, replaying tiny beside the Jelly counts. */
   readonly echo = new EchoView();
@@ -548,6 +780,7 @@ export class JarView extends Container {
     if (this.topBar) {
       const e = this.dieCut().e;
       this.lip = { y: -(BAR_GAP * c + e) / 2 + 1, h: BAR_GAP * c - e + 4 };
+      if (this.ladderOn) this.ladder.layout(0, this.lip.y - this.lip.h / 2 - 1, viewW, this.lip.h + 2);
     } else this.lip = null;
     if (this.topBar) {
       const y0 = -(BAR_H + BAR_GAP) * c;
@@ -559,23 +792,30 @@ export class JarView extends Container {
       const room = this.parRoom && !this.versus;
       const parH = room ? Math.round(Math.max(22, BAR_H * c * 0.3)) : 0;
       this.trio.layout(tx, y0, tw, c, BAR_H * c, parH);
+      this.layoutOrders();
       this.parRect = room ? { x: tx + 6, y: y0 + BAR_H * c - parH - 4, w: tw - 12, h: parH } : null;
       this.statsRect = { x: viewW - sw * c, y: y0, w: sw * c, h: BAR_H * c };
       this.opp.layout(this.statsRect.x, y0, this.statsRect.w, this.statsRect.h, false);
     } else {
       this.trio.layout(jarW + c * 0.5, c * 2.75, c * 2.1, c);
+      this.layoutOrders();
       this.statsRect = null;
       this.parRect = this.parRoom && !this.versus ? { x: jarW + c * 0.5, y: c * 2.75 + this.trio.panelH + c * 0.2, w: c * 2.1, h: Math.max(40, c * 1.1) } : null;
       if (this.echoN) {
         const ey = this.parRect ? this.parRect.y + this.parRect.h + c * 0.25 : c * 2.75 + this.trio.panelH + c * 0.4;
         this.echo.layout(jarW + c * 0.5, ey, c * 2.1, Math.max(c * 2, Math.min(c * (this.echoN > 1 ? 2.4 : 4.2), jarH - ey)));
       }
+      if (this.ladderOn) {
+        const ly = (this.parRect ? this.parRect.y + this.parRect.h : c * 2.75 + this.trio.panelH) + c * 0.25;
+        this.ladder.layout(jarW + c * 0.5, ly, c * 2.1, jarH - ly);
+      }
       const oy = c * 2.75 + this.trio.panelH + c * 0.4;
       this.opp.layout(jarW + c * 0.5, oy, c * 2.1, Math.min(c * (this.versus > 1 ? 8.5 : 6.2), jarH - oy), true);
     }
     // jiggle pivots around the jar's bottom-center
     this.jarLayer.pivot.set(jarW / 2, jarH);
-    this.jarLayer.position.set(viewW / 2, jarH);
+    this.jarX = viewW / 2;
+    this.jarLayer.position.set(this.jarX, jarH);
     this.onLayout?.();
 
     // the jar as a die-cut sticker (3.2+), like every card and button: a hard ink shadow, ink, a white margin, ink
@@ -704,11 +944,19 @@ export class JarView extends Container {
     this.shakeMag = 0;
     this.shakeDur = 0;
     this.jigAmp = 0;
+    this.rattleAt = -9;
     this.sideVersion = -1;
     this.vis = null;
     this.snapNext = true;
     this.scheduled = [];
     this.trio.reset(game);
+    this.trio.visible = !game.kitchen;
+    this.orders.visible = game.kitchen;
+    this.bodies.clear();
+    this.spin.clear();
+    this.pancakes = [];
+    this.setLadder(game.kitchen);
+    if (game.kitchen) this.layoutOrders();
     this.introDelay.clear();
     this.plipped = 0;
     this.idleSince = this.now;
@@ -930,6 +1178,7 @@ export class JarView extends Container {
             this.shine.set(p.y * W + p.x, this.now + 0.06);
           }
           this.rippleFrom(e.cells, locked, 0.085);
+          if (game.kitchen) this.bodies.kick(e.cells.reduce((n, p) => n + p.x + 0.5, 0) / e.cells.length, Math.min(...e.cells.map((p) => p.y)), 2.4);
           // B: "oof" for a Jelly that a Drop just landed on
           let oofColor: Color | null = null;
           for (const p of e.cells) {
@@ -1131,6 +1380,100 @@ export class JarView extends Container {
           this.letGo = { at: this.now, drops: e.cells.map((p) => ({ x: p.x, color: game.board.get(p.x, p.y)?.color ?? 0 })) };
           this.rippleFrom(e.cells, new Set(), 0.07);
           this.jiggle(0.045);
+          break;
+        case 'candyMade':
+          this.ladder.hop(0, this.now);
+          for (const q of e.candies) {
+            this.fx.ring(this.px(q.x) + c / 2, this.py(q.y) + c / 2, PALETTE[q.color], c * 0.2, c * 1.1, c * 0.1, 0.35);
+            this.fx.burst(this.px(q.x) + c / 2, this.py(q.y) + c / 2, 0xffffff, c, 6, 0.7);
+          }
+          break;
+        case 'candyMerge': {
+          this.ladder.hop(e.a.size, this.now);
+          const spot = e.into ?? { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2, size: 3, color: e.b.color };
+          const cx = (spot.x + spot.size / 2) * c;
+          const cy = (VISIBLE_H - spot.y - spot.size / 2) * c;
+          const cols = [PALETTE[e.a.color], PALETTE[e.b.color], 0xffffff, 0xffe27a];
+          const size = e.into?.size ?? 4;
+          const own = PALETTE[spot.color];
+          const f = feast(e);
+          // everything it has to say is said at the candy itself
+          const sayY = Math.max(c * 1.3, cy - c * (size * 0.5 + 0.45));
+          this.later(e.into ? 0.28 : 0.72, () => {
+            this.fx.ring(cx, cy, own, c * 0.5, c * (size + 0.8), c * 0.14, 0.4);
+            this.kick(size * 1.5, size * 3);
+            this.bodies.kick(spot.x + spot.size / 2, spot.y + spot.size / 2, e.into ? 1.6 + size * 1.3 : 12, e.into ? size + 1.6 : 7);
+            this.jiggle(0.02 * size);
+            if (!e.into || size === 3) this.fx.wordPopup(e.into ? `${CANDY_NAMES[e.into.size]}!` : 'GRAND POP!', mid, VISIBLE_H * c * 0.3, c * (e.into ? 0.98 : 1.15), [own, 0xffffff], 1.2, 'cheer', e.into ? 0 : 1);
+            if (!e.into) {
+              this.fx.flash(0xfff3c4, 0.4, 0.4);
+              this.fx.ring(cx, cy, 0xffffff, c, c * 9, c * 0.3, 0.7);
+            }
+          });
+          const under = e.jellies - f.ring.length;
+          f.ring.forEach((p, i) => {
+            const col = PALETTE[game.board.get(p.x, p.y)?.color ?? 0];
+            this.later((f.first + f.step * i + f.reach) / FPS, () => {
+              this.fx.burst(cx, cy, col, c, 5, 0.7);
+              if (i < f.ring.length - 1) this.fx.popup(String(under + i + 1), cx, sayY, 0xffffff, c * (0.8 + 0.03 * i), 'bite');
+            });
+          });
+          this.later(e.into ? f.done / FPS : 0.72, () => {
+            if (e.into && e.jellies) {
+              this.fx.popup(`Ate ${e.jellies}!`, Math.max(c * 1.4, Math.min((W - 1.4) * c, cx)), sayY, 0xffffff, c * Math.min(1.15, 0.85 + 0.03 * e.jellies), 'bite');
+              this.fx.ring(cx, cy, own, c * size * 0.5, c * (size + 2), c * 0.2, 0.45);
+              this.kick(2 + e.jellies, 4 + e.jellies);
+              this.jiggle(Math.min(0.09, 0.03 + 0.008 * e.jellies));
+              this.bodies.kick(cx / c, VISIBLE_H - cy / c, 2 + e.jellies * 0.5, size + 2);
+            }
+            this.fx.burstConfetti(cx, cy, 8 + size * 5 + e.jellies * 3, cols, 0.8 + size * 0.14);
+            if (e.points) this.fx.scorePop(e.points, cx, Math.max(c * 0.6, sayY - c * 0.85), false);
+          });
+          break;
+        }
+        case 'roll':
+          this.bodies.roll(e.id, e.dir, e.columns);
+          this.fx.popup('Roll!', mid, VISIBLE_H * c * 0.3, 0xffffff, c * 0.8, 'bite');
+          break;
+        case 'flatten': {
+          // squashed as the ball's edge comes down on them, not when the rules take them
+          const wait = rollTime(e.step - 0.55) - rollTime(e.step - 1);
+          for (const p of e.cells) {
+            const px = (p.x + 0.5) * c;
+            const py = (VISIBLE_H - p.y - 0.3) * c;
+            this.pancakes.push({ x: p.x, y: p.y, color: p.color, at: this.now + wait, jelly: p.kind === 'jelly' });
+            this.later(wait + 0.03, () => this.fx.burst(px, py, PALETTE[p.color], c, 6, 0.8));
+          }
+          this.later(wait, () => this.kick(3, 4));
+          break;
+        }
+        case 'rollEnd': {
+          const q = e.candy;
+          const ex = (q.x + 1.5) * c;
+          const ey = (VISIBLE_H - q.y - 1.5) * c;
+          this.later(0.01, () => {
+            // bonk: whatever it ran into feels it
+            this.kick(7, 9);
+            this.jiggle(0.05);
+            this.bodies.kick(q.x + 1.5, q.y + 1.5, 5, 4);
+            this.fx.ring(ex + e.dir * c * 1.4, ey, 0xffffff, c * 0.2, c * 1.4, c * 0.14, 0.3);
+            if (!e.jellies) return;
+            const sayY = Math.max(c * 1.3, ey - c * 1.95);
+            this.fx.popup(`Flattened ${e.jellies}!`, Math.max(c * 2.2, Math.min((W - 2.2) * c, ex)), sayY, 0xffffff, c * 0.8, 'bite');
+            this.fx.scorePop(e.points, ex, Math.max(c * 0.6, sayY - c * 0.85), false);
+          });
+          break;
+        }
+        case 'orderFilled': {
+          this.later(0.5, () => {
+            this.orders.filled(e.order, this.now);
+            this.fx.wordPopup(e.left ? 'Order up!' : 'All done!', mid, VISIBLE_H * c * 0.22, c * 0.85, [0xffe27a, 0xffffff], 1.1, 'cheer', 0.5);
+          });
+          break;
+        }
+        case 'rattle':
+          this.rattleAt = this.now;
+          this.fx.wordPopup('Shake it!', mid, VISIBLE_H * c * 0.3, c * 0.95, [0xff7ad9, 0xffffff, 0x7cf0ff], 1, 'cheer');
           break;
         case 'giftIn':
           this.rippleFrom(e.cells, new Set(), 0.07);
@@ -1821,6 +2164,12 @@ export class JarView extends Container {
     const ja = t - this.jigAt;
     const jig = this.jigAmp * Math.exp(-ja * 7) * Math.cos(ja * 26);
     this.jarLayer.scale.set(this.stretch * (1 + jig * 0.6), 1 - jig);
+    // Shake the Jar: grabbed and rattled side to side, harder and harder, until everything comes loose
+    const ra = t - this.rattleAt;
+    const rs = RATTLE_FRAMES / FPS;
+    const grip = ra < 0 || ra > rs + 0.5 ? 0 : ra < rs ? 0.45 + 0.55 * (ra / rs) : Math.exp(-(ra - rs) * 9);
+    this.jarLayer.rotation = Math.sin(ra * 44) * 0.022 * grip;
+    this.jarLayer.position.x = this.jarX + Math.sin(ra * 44 + 0.7) * c * 0.13 * grip;
 
     // liquid tint + danger glow
     const tg = this.tintG.clear();
@@ -2020,6 +2369,11 @@ export class JarView extends Container {
     this.zoomSpots.length = 0;
 
     const clearing = new Set(game.clearingCells.map((p) => p.y * W + p.x));
+    if (game.kitchen) {
+      this.moveBodies(game, t, dt);
+      this.lookAhead(game, t);
+    }
+    const doomed = new Set(game.kitchen ? this.ahead.eaten.map((p) => p.y * W + p.x) : []);
     const cp = game.clearProgress;
     // 3.9+: a plain pop follows popPose (impact, swell, hold, burst); a Toon blast and the final bow keep their own
     const pose = game.phase === 'clearing' && !game.finaleNow && !this.toonFire ? popPose(cp, T.swell) : null;
@@ -2045,7 +2399,25 @@ export class JarView extends Container {
     if (tf && dreadKind === 'copy') tf.repainted.forEach((p, i) => repaint.set(p.y * W + p.x, { was: p.was, at: this.splatAt(i) }));
 
     let appeared = 0;
+    const merge = game.cooking?.merge;
+    const eaten = new Set(merge?.gobbled.map((p) => p.y * W + p.x));
+    const into = merge?.into ?? null;
+    const meal = merge && into ? feast(merge) : null;
+    const mealAt = meal ? cp * meal.total : 0;
+    const bite = new Map(meal?.ring.map((p, i) => [p.y * W + p.x, i]));
+    const eatTo = into ? { x: (into.x + into.size / 2) * c, y: (VISIBLE_H - into.y - into.size / 2) * c } : null;
     const g = this.cells.clear();
+    if (meal?.ring.length && into) {
+      // its bite: the cells around it light up in its own color until it's done
+      const a = Math.min(1, mealAt / 12) * Math.min(1, Math.max(0, (meal.total - mealAt) / 10));
+      const x0 = Math.max(0, into.x - 1);
+      const x1 = Math.min(W, into.x + into.size + 1);
+      const y0 = Math.max(0, into.y - 1);
+      const y1 = into.y + into.size + 1;
+      g.roundRect(x0 * c + 2, (VISIBLE_H - y1) * c + 2, (x1 - x0) * c - 4, (y1 - y0) * c - 4, c * 0.6)
+        .fill({ color: PALETTE[into.color], alpha: 0.34 * a })
+        .stroke({ width: Math.max(2, c * 0.08), color: mix(PALETTE[into.color], 0xffffff, 0.5), alpha: 0.9 * a });
+    }
     for (let y = 0; y < VISIBLE_H; y++) {
       for (let x = 0; x < W; x++) {
         const cell = game.board.get(x, y);
@@ -2054,7 +2426,7 @@ export class JarView extends Container {
         const px = this.px(x);
         const py = this.py(y);
         const isClearing = clearing.has(key);
-        if (cell.toon) continue; // drawn on its own below
+        if (cell.toon || cell.candy) continue; // drawn on its own below
 
         let sx = 1;
         let sy = 1;
@@ -2063,6 +2435,47 @@ export class JarView extends Container {
         let dy = 0;
         let rot = 0;
         let waveAge = -1;
+
+        const nth = bite.get(key);
+        if (nth !== undefined && meal && eatTo) {
+          // waiting its turn it can only tremble; then the tongue has it, and in it goes
+          const b = this.biteAt(meal, nth, mealAt);
+          if (b.pull >= 1) continue;
+          sx = sy = 1 - 0.7 * b.pull;
+          dx = (eatTo.x - (px + c / 2)) * b.pull + Math.sin(t * 52 + key * 2) * c * 0.035;
+          dy = (eatTo.y - (py + c / 2)) * b.pull;
+          rot = b.pull * 1.6 * (x % 2 ? 1 : -1) + Math.sin(t * 41 + key) * 0.06;
+          ay = 0.5;
+        } else if (eaten.has(key)) {
+          // right where it grows: swallowed as it does (or swelling up before a Grand Pop)
+          const e = this.growOf(game) ** 1.6;
+          if (eatTo) {
+            if (e >= 1) continue;
+            sx = sy = Math.max(0.02, 1 - e);
+            dx = (eatTo.x - (px + c / 2)) * e;
+            dy = (eatTo.y - (py + c / 2)) * e;
+            rot = e * 2.4 * (x % 2 ? 1 : -1);
+          } else {
+            sx = sy = 1 + 0.15 * e;
+            rot = Math.sin(t * 55 + key) * 0.1 * e;
+          }
+          ay = 0.5;
+        }
+
+        if (grip > 0 && ra < rs && cell.kind === 'jelly') {
+          // hanging on for dear life while the jar is shaken
+          dx += Math.sin(ra * 44 + 2.4 + key) * c * 0.09 * grip;
+          dy -= Math.abs(Math.sin(ra * 30 + key * 1.3)) * c * 0.1 * grip;
+          rot += Math.sin(ra * 38 + key) * 0.16 * grip;
+        }
+
+        if (doomed.has(key)) {
+          // it would be eaten if the Drop landed now: it trembles on a bright patch
+          const k = Math.min(1, (t - this.aheadAt) / 0.15);
+          g.roundRect(px + c * 0.02, py + c * 0.02, c * 0.96, c * 0.96, c * 0.3).fill({ color: 0xffffff, alpha: (0.5 + 0.18 * Math.sin(t * 9)) * k });
+          dx += Math.sin(t * 46 + key * 2) * c * 0.03 * k;
+          rot += Math.sin(t * 38 + key) * 0.06 * k;
+        }
 
         // level intro pop-in
         if (inIntro && cell.kind === 'jelly') {
@@ -2122,7 +2535,15 @@ export class JarView extends Container {
               if (below?.kind === 'jelly') this.oof.set((y - 1) * W + x, t);
             }
           }
-          if (fv.y > y) dy -= (fv.y - y) * c;
+          const body = game.kitchen && cell.kind !== 'jelly' ? this.bodies.get(cell.link === 'L' ? game.board.get(x - 1, y) : cell.link === 'D' ? game.board.get(x, y - 1) : cell) : null;
+          if (body) {
+            dx += (body.x - body.tx) * c;
+            dy -= (body.y - body.ty) * c;
+            rot += body.rot;
+            sy *= 1 - body.sq;
+            sx *= 1 + body.sq * 0.7;
+            ay = 1;
+          } else if (fv.y > y) dy -= (fv.y - y) * c;
           else if (fv.k > 0) {
             const a = t - fv.land;
             if (a > 0.4) fv.k = 0;
@@ -2319,6 +2740,8 @@ export class JarView extends Container {
           else if (fw && fwAge >= 0 && fwAge < 1.3) mood = 'sad';
           else if (byColor[cell.color] === 1 || key === loneKey) mood = 'panic';
           else if (danger) mood = 'glee';
+          else if (nth !== undefined || (ra >= 0 && ra < rs + 0.25)) mood = 'terror';
+          else if (doomed.has(key)) mood = 'panic';
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';
           else if (heat > 0.7 && Math.sin(t * 0.7 + key * 1.7) > 0.2) mood = 'worried';
@@ -2971,9 +3394,16 @@ export class JarView extends Container {
     }
     this.renderIncoming(fx, game, t, dt, jarH);
     this.renderGifts(fx, game, t);
+    if (game.kitchen) this.renderCandy(fx, game, t);
 
     this.drawSide(game, t);
-    this.trio.update(t, beatPulse, danger, lost);
+    if (game.kitchen) {
+      this.orders.update(game, t);
+      const n = [0, 0, 0];
+      for (const q of candies(game.board)) n[q.size - 1]++;
+      this.ladder.update(n, t);
+    }
+    else this.trio.update(t, beatPulse, danger, lost);
     if (this.versus) this.opp.update(t);
     if (this.echoN) this.echo.update();
   }

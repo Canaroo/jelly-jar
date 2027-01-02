@@ -1,5 +1,5 @@
-import { DUET, JOURNEY, MIRROR, RAINBOW } from '@jelly/core';
-import { duetStars, journeyStars, loadJourney, mirrorStars, rainbowStars, type JourneyProgress } from './profile';
+import { DUET, JOURNEY, KITCHEN, MIRROR, RAINBOW } from '@jelly/core';
+import { duetStars, journeyStars, kitchenStars, loadJourney, mirrorStars, rainbowStars, type JourneyProgress } from './profile';
 
 /**
  * The Journey Champion title on this device (3.24+, see champion.ts): kept apart from the party's DOM code so it
@@ -12,18 +12,23 @@ const KEY = 'jellyjar.champion';
  * The titles, lowest first: Journey Champion (10-5 cleared), Golden Champion (all 150 Journey stars), and from 3.33
  * Rainbow Ribbon's two: Rainbow Legend (R-5 cleared) and Prismatic Legend (all 15 Rainbow stars).
  */
-export type ChampKind = 'champ' | 'gold' | 'legend' | 'prism' | 'mirror' | 'monarch' | 'duo' | 'harmony';
+export type ChampKind = 'champ' | 'gold' | 'legend' | 'prism' | 'mirror' | 'monarch' | 'duo' | 'harmony' | 'chef' | 'maestro';
 export const RAINBOW_KINDS: readonly ChampKind[] = ['legend', 'prism'];
 export const isRainbowKind = (k: ChampKind | null | undefined): boolean => k === 'legend' || k === 'prism';
 /** Mirror Manor's two (4.0+): Mirror Master (M10-5 cleared) and Mirror Monarch (all 150 Mirror stars). */
 export const isMirrorKind = (k: ChampKind | null | undefined): boolean => k === 'mirror' || k === 'monarch';
 /** Duet Hall's two (4.3+): Dynamic Duo (the Grand Trio cleared) and Perfect Harmony (all 33 Duet stars). */
 export const isDuetKind = (k: ChampKind | null | undefined): boolean => k === 'duo' || k === 'harmony';
+/**
+ * The Candy Kitchen's two (4.4+): Candy Chef (K10-5 cleared) and Sugar Maestro (all 150 Kitchen stars). They're a track
+ * of their own: earned without finishing the Journey, and worn beside its badge, never instead of it.
+ */
+export const isKitchenKind = (k: ChampKind | null | undefined): boolean => k === 'chef' || k === 'maestro';
 /** Rainbow Legend earned, whatever title is worn now (the rainbow jar rim stays a choice once Mirror titles outrank it). */
 export const rainbowEarned = (c = loadChampion()): boolean => !!c?.legendAt;
 
 export interface Champion {
-  /** When the Journey was first finished (ms). */
+  /** When the Journey was first finished (ms; 0: not yet, only Candy Kitchen titles so far). */
   at: number;
   /** When every stage first had 3 stars (ms). */
   goldAt?: number;
@@ -36,6 +41,9 @@ export interface Champion {
   /** When Duet Hall's finale was first cleared, and when all its stars were first had (ms, 4.3+). */
   duoAt?: number;
   harmonyAt?: number;
+  /** When the Candy Kitchen's last stage was first cleared, and when all its stars were first had (ms, 4.4+). */
+  chefAt?: number;
+  maestroAt?: number;
   /** Best totals seen since: stars and the sum of the stage bests. */
   stars: number;
   score: number;
@@ -55,7 +63,10 @@ export const mirrorScore = (p: JourneyProgress): number => MIRROR.reduce((n, s) 
 export const duetFinished = (p: JourneyProgress): boolean => !!p[DUET[DUET.length - 1].id];
 export const duetPerfect = (p: JourneyProgress): boolean => duetStars(p) >= DUET.length * 3;
 export const duetScore = (p: JourneyProgress): number => DUET.reduce((n, s) => n + (p[s.id]?.score ?? 0), 0);
-const KINDS: readonly ChampKind[] = ['champ', 'gold', 'legend', 'prism', 'mirror', 'monarch', 'duo', 'harmony'];
+export const kitchenFinished = (p: JourneyProgress): boolean => !!p[KITCHEN[KITCHEN.length - 1].id];
+export const kitchenPerfect = (p: JourneyProgress): boolean => kitchenStars(p) >= KITCHEN.length * 3;
+export const kitchenScore = (p: JourneyProgress): number => KITCHEN.reduce((n, s) => n + (p[s.id]?.score ?? 0), 0);
+const KINDS: readonly ChampKind[] = ['chef', 'maestro', 'champ', 'gold', 'legend', 'prism', 'mirror', 'monarch', 'duo', 'harmony'];
 const isKind = (v: unknown): v is ChampKind => KINDS.includes(v as ChampKind);
 
 export function loadChampion(): Champion | null {
@@ -71,6 +82,8 @@ export function loadChampion(): Champion | null {
       monarchAt: typeof v.monarchAt === 'number' ? v.monarchAt : undefined,
       duoAt: typeof v.duoAt === 'number' ? v.duoAt : undefined,
       harmonyAt: typeof v.harmonyAt === 'number' ? v.harmonyAt : undefined,
+      chefAt: typeof v.chefAt === 'number' ? v.chefAt : undefined,
+      maestroAt: typeof v.maestroAt === 'number' ? v.maestroAt : undefined,
       stars: Number(v.stars) || 0,
       score: Number(v.score) || 0,
       pending: isKind(v.pending) ? v.pending : undefined,
@@ -90,26 +103,44 @@ function saveChampion(c: Champion): void {
 
 /** The badge you wear: null until you've finished the Journey. */
 export const championKind = (c = loadChampion()): ChampKind | null =>
-  c ? (c.harmonyAt ? 'harmony' : c.duoAt ? 'duo' : c.monarchAt ? 'monarch' : c.mirrorAt ? 'mirror' : c.prismAt ? 'prism' : c.legendAt ? 'legend' : c.goldAt ? 'gold' : 'champ') : null;
+  c?.at ? (c.harmonyAt ? 'harmony' : c.duoAt ? 'duo' : c.monarchAt ? 'monarch' : c.mirrorAt ? 'mirror' : c.prismAt ? 'prism' : c.legendAt ? 'legend' : c.goldAt ? 'gold' : 'champ') : null;
+
+/** The Candy Kitchen badge you wear (4.4+): null until you've finished it. */
+export const kitchenKind = (c = loadChampion()): ChampKind | null => (c?.maestroAt ? 'maestro' : c?.chefAt ? 'chef' : null);
 
 /** When a title was earned (ms). */
-export const earnedAt = (c: Champion, kind: ChampKind): number => ({ champ: c.at, gold: c.goldAt, legend: c.legendAt, prism: c.prismAt, mirror: c.mirrorAt, monarch: c.monarchAt, duo: c.duoAt, harmony: c.harmonyAt })[kind] ?? c.at;
+export const earnedAt = (c: Champion, kind: ChampKind): number => ({ champ: c.at, gold: c.goldAt, legend: c.legendAt, prism: c.prismAt, mirror: c.mirrorAt, monarch: c.monarchAt, duo: c.duoAt, harmony: c.harmonyAt, chef: c.chefAt, maestro: c.maestroAt })[kind] ?? c.at;
 
 /**
  * After a Journey clear (and when the map opens, which also catches players who finished before 3.24): records a
  * newly earned title and returns the party that's due, if any (kept as pending until it's shown).
  */
 export function checkChampion(p = loadJourney(), now = Date.now()): ChampKind | null {
-  const c = loadChampion();
+  const c: Champion = loadChampion() ?? { at: 0, stars: 0, score: 0 };
   const stars = journeyStars(p);
   const score = journeyScore(p);
-  if (!c) {
-    if (!journeyFinished(p)) return null;
+  // the Candy Kitchen (4.4+): its last stage cleared, then all its stars, whether or not the Journey is finished
+  let { chefAt, maestroAt } = c;
+  let cooked = c.pending;
+  if (!chefAt && kitchenFinished(p)) {
+    chefAt = now;
+    cooked = 'chef';
+  }
+  if (chefAt && !maestroAt && kitchenPerfect(p)) {
+    maestroAt = now;
+    cooked = 'maestro';
+  }
+  if (!c.at) {
+    if (!journeyFinished(p)) {
+      if (chefAt) saveChampion({ ...c, chefAt, maestroAt, pending: cooked });
+      return cooked ?? null;
+    }
     const kind: ChampKind = journeyPerfect(p) ? 'gold' : 'champ';
-    saveChampion({ at: now, goldAt: kind === 'gold' ? now : undefined, stars, score, pending: kind });
+    saveChampion({ at: now, goldAt: kind === 'gold' ? now : undefined, chefAt, maestroAt, stars, score, pending: kind });
     return kind;
   }
-  let { goldAt, legendAt, prismAt, mirrorAt, monarchAt, duoAt, harmonyAt, pending } = c;
+  let { goldAt, legendAt, prismAt, mirrorAt, monarchAt, duoAt, harmonyAt } = c;
+  let pending = cooked;
   if (!goldAt && journeyFinished(p) && journeyPerfect(p)) {
     goldAt = now;
     pending = 'gold';
@@ -141,7 +172,7 @@ export function checkChampion(p = loadJourney(), now = Date.now()): ChampKind | 
     harmonyAt = now;
     pending = 'harmony';
   }
-  saveChampion({ ...c, goldAt, legendAt, prismAt, mirrorAt, monarchAt, duoAt, harmonyAt, stars: Math.max(c.stars, stars), score: Math.max(c.score, score), pending });
+  saveChampion({ ...c, goldAt, legendAt, prismAt, mirrorAt, monarchAt, duoAt, harmonyAt, chefAt, maestroAt, stars: Math.max(c.stars, stars), score: Math.max(c.score, score), pending });
   return pending ?? null;
 }
 

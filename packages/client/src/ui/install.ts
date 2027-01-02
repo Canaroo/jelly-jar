@@ -30,10 +30,18 @@ addEventListener('appinstalled', () => {
   changed();
 });
 
+const openedFromIcon = (): boolean => {
+  try {
+    return sessionStorage.getItem('jellyjar.app') === '1';
+  } catch {
+    return false; // storage blocked: it used to stop the home screen halfway (4.4)
+  }
+};
+
 function runningInstalled(): boolean {
   return (
     justInstalled ||
-    sessionStorage.getItem('jellyjar.app') === '1' || // opened from the home-screen icon (see fullScreenApp)
+    openedFromIcon() || // opened from the home-screen icon (see fullScreenApp)
     matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true
   );

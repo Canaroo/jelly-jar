@@ -1,7 +1,7 @@
 import { bindHowTo, howToHtml } from './howto';
 import { POINTS_SEEN, pointsHtml, type PointsInfo } from './points';
 import { boingLetter, hideHomeHint, homeHint, menuBackdrop } from './menubg';
-import { ALL_STAGES, JOURNEY, SHAKE_MIN_POPS, stageLabelOf, type SpeedSetting, type ToonKind } from '@jelly/core';
+import { ALL_STAGES, JOURNEY, KITCHEN, SHAKE_MIN_POPS, stageLabelOf, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { stageInfo } from './stages';
 import { APP_VERSION } from '../update';
 import { reducedMotion } from '../tuning';
@@ -18,6 +18,8 @@ import {
   shareScore,
   checkpoints,
   journeyStars,
+  kitchenStars,
+  nextKitchen,
   loadJourney,
   nextStage,
   type RunSave,
@@ -206,6 +208,10 @@ export interface MenuHandlers {
   onVersus?: () => void;
   /** Open the Journey map (2.0+: the main Play button). */
   onJourney?: () => void;
+  /** The Candy Kitchen Journey's map (4.4+). */
+  onKitchen?: () => void;
+  /** Its stages someone passed you on. */
+  beatenKitchen?: () => number;
   /** Play a short sample of a music style (null: stop the sample). */
   onPreview?: (style: 'original' | 'fever' | null) => void;
   /** A Drop in the menu backdrop was tapped and popped. */
@@ -266,16 +272,16 @@ async function doShare(e: ScoreEntry): Promise<void> {
 
 let scoresTab: 'world' | 'mine' = 'world';
 /** The Scores hub's mode (3.1+): Journey first, since it's the main mode. */
-let scoresMode: 'journey' | 'endless' = 'journey';
+let scoresMode: 'journey' | 'kitchen' | 'endless' = 'journey';
 
 /**
  * The Scores hub's Journey tab (3.1+): your stars, then every stage you've cleared with its stars, your best and
  * your world place (as last read). Stages someone passed you on come first, each one tap from its stage sheet.
  */
-function journeyPane(): string {
+function journeyPane(stages = JOURNEY, where = 'Journey'): string {
   const jp = loadJourney();
-  const played = JOURNEY.filter((st) => jp[st.id]);
-  if (!played.length) return '<p class="note empty">Clear your first Journey stage and it lands here.</p>';
+  const played = stages.filter((st) => jp[st.id]);
+  if (!played.length) return `<p class="note empty">Clear your first ${where} stage and it lands here.</p>`;
   const beaten = new Map(beatenAlerts().map((a) => [a.stage, a]));
   const stars = played.reduce((n, st) => n + jp[st.id].stars, 0);
   const order = [...played.filter((st) => beaten.has(st.id)), ...played.filter((st) => !beaten.has(st.id))];
@@ -291,7 +297,7 @@ function journeyPane(): string {
       return `<li class="${a ? 'beat' : ''}"><button data-stage="${st.index}" aria-label="Stage ${st.label}: open it on the map">${a ? jelly(C.red, 'patch', '', 'js-bj') : `<span class="js-id">${st.label}</span>`}<span class="who"><b>${a ? `Stage ${st.label}` : fmtN(b.score)}</b>${where}</span><span class="js-stars">${st3}</span><span class="js-rank">${rank ? `${icon('globe')}#${rank}` : ''}</span></button></li>`;
     })
     .join('');
-  return `<div class="js-sum"><span class="ic-stars">${icon('star')}</span><b>${stars}</b> of ${JOURNEY.length * 3} stars<span class="js-dot"></span><b>${played.length}</b> of ${JOURNEY.length} stages</div><ol class="scores jscores">${rows}</ol><p class="note">Tap a stage to play it. World places are from your last look at each board.</p>`;
+  return `<div class="js-sum"><span class="ic-stars">${icon('star')}</span><b>${stars}</b> of ${stages.length * 3} stars<span class="js-dot"></span><b>${played.length}</b> of ${stages.length} stages</div><ol class="scores jscores">${rows}</ol><p class="note">Tap a stage to play it. World places are from your last look at each board.</p>`;
 }
 const board: { period: Period; speed: SpeedSetting | null } = { period: 'week', speed: null };
 
@@ -350,11 +356,11 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       const best = bestScore();
       // 3.17+: Play opens the mode picker, so its badge counts both modes' beaten boards
       const go = h.onJourney
-        ? `<span class="b-main">Play</span><span class="b-sub">Journey or Endless</span>`
+        ? `<span class="b-main">Play</span><span class="b-sub">Journey, Kitchen or Endless</span>`
         : run
           ? `<span class="b-main">Continue</span><span class="b-sub">Level ${run.level + 1}, ${stageInfo(run.level).theme.name}</span>`
           : `<span class="b-main">Play</span><span class="b-sub">Pick your speed and music</span>`;
-      const nBeaten = h.onJourney ? (h.beaten?.() ?? 0) + (h.beatenEndless?.() ?? 0) : 0;
+      const nBeaten = h.onJourney ? (h.beaten?.() ?? 0) + (h.beatenKitchen?.() ?? 0) + (h.beatenEndless?.() ?? 0) : 0;
       show(`
         <div class="home">
           <button class="me-chip" data-go="settings">
@@ -406,7 +412,10 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
     } else if (view === 'modes') {
       // 3.17: Play asks which way to play, and says what each one is (Endless used to look like a side button)
       const jp = loadJourney();
-      const started = Object.keys(jp).length > 0;
+      const started = JOURNEY.some((st) => jp[st.id]);
+      const cooking = KITCHEN.some((st) => jp[st.id]);
+      const kStars = kitchenStars(jp);
+      const kSub = `${cooking ? `Next up: stage ${ALL_STAGES[nextKitchen(jp)].label}` : 'New! Start at stage K1-1'}${kStars ? ` · ${icon('star', 'b-star')}${kStars}/${KITCHEN.length * 3}` : ''}`;
       const js = ALL_STAGES[nextStage(jp)];
       const jStars = journeyStars(jp);
       const best = bestScore();
@@ -422,10 +431,15 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         ${sheetHead('Pick a mode')}
         <div class="mode-pick">
           <button class="mode-big mb-j" id="mb-j">
-            ${!started && !run && !best ? '<span class="mb-tag">Start here</span>' : ''}
+            ${!started && !cooking && !run && !best ? '<span class="mb-tag">Start here</span>' : ''}
             <span class="mb-top"><span class="mb-ico">${icon('map')}</span><span><b>Journey${badge(h.beaten?.() ?? 0, 'beaten stages')}</b><small>${jSub}</small></span></span>
             <span class="mb-what">${JOURNEY.length} hand-made stages. Each one has a goal and a Drop par. Clear it to earn up to 3 stars and unlock the next.</span>
             <span class="mb-chips"><i>Puzzles</i><i>Stars</i><i>Play at your pace</i></span>
+          </button>
+          <button class="mode-big mb-k" id="mb-k">
+            <span class="mb-top"><span class="mb-ico">${icon('chef')}</span><span><b>Candy Kitchen Journey${badge(h.beatenKitchen?.() ?? 0, 'beaten stages')}</b><small>${kSub}</small></span></span>
+            <span class="mb-what">${KITCHEN.length} stages of cooking. Match to make candy, merge it bigger, and let it gobble up the Jellies.</span>
+            <span class="mb-chips"><i>Merge</i><i>Roll</i><i>Shake</i></span>
           </button>
           <button class="mode-big mb-e" id="mb-e">
             <span class="mb-top"><span class="mb-ico">${icon('flame')}</span><span><b>Endless${badge(h.beatenEndless?.() ?? 0, 'beaten boards')}</b><small>${eSub}</small></span></span>
@@ -439,6 +453,10 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       panel.querySelector('#mb-j')!.addEventListener('click', () => {
         saveSettings(s);
         h.onJourney?.();
+      });
+      panel.querySelector('#mb-k')!.addEventListener('click', () => {
+        saveSettings(s);
+        h.onKitchen?.();
       });
       panel.querySelector('#mb-e')!.addEventListener('click', () => {
         if (!(run && h.onContinue)) return render('new'); // a new run always starts by picking speed and music
@@ -559,12 +577,13 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
         : '<p class="note empty">Nothing here yet. Finish an Endless run and it lands here!</p>';
       const hasJ = !!h.onJourney;
       if (!hasJ) scoresMode = 'endless';
-      const nBeat = hasJ ? beatenAlerts().length : 0;
+      const nBeat = h.beaten?.() ?? 0;
+      const nBeatK = h.beatenKitchen?.() ?? 0;
       const nBeatE = h.beatenEndless?.() ?? 0;
       const badge = (n: number) => (n ? `<span class="seg-badge" aria-label="${n} beaten">${jelly(C.red, 'patch', '', 'seg-bj')}${n}</span>` : '');
       show(`
         ${sheetHead('Scores')}
-        ${hasJ ? `<div class="seg seg2 tabs modes"><button data-mode="journey">Journey${badge(nBeat)}</button><button data-mode="endless">Endless${badge(nBeatE)}</button></div>` : ''}
+        ${hasJ ? `<div class="seg seg3 tabs modes"><button data-mode="journey">Journey${badge(nBeat)}</button><button data-mode="kitchen">Kitchen${badge(nBeatK)}</button><button data-mode="endless">Endless${badge(nBeatE)}</button></div>` : ''}
         <div id="mode-pane" class="scores-hub"></div>
         <button class="btn" data-go="home">Back</button>
       `);
@@ -572,8 +591,8 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       const bindShare = (el: HTMLElement) => el.querySelectorAll<HTMLButtonElement>('[data-share]').forEach((b) => b.addEventListener('click', () => void doShare(list[Number(b.dataset.share)])));
       const showMode = () => {
         panel.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === scoresMode));
-        if (scoresMode === 'journey') {
-          modePane.innerHTML = journeyPane();
+        if (scoresMode !== 'endless') {
+          modePane.innerHTML = scoresMode === 'kitchen' ? journeyPane(KITCHEN, 'Candy Kitchen') : journeyPane();
           modePane.querySelectorAll<HTMLButtonElement>('[data-stage]').forEach((b) =>
             b.addEventListener('click', () => {
               saveSettings(s);
@@ -606,7 +625,7 @@ export function showMenu(settings: Settings, run: RunSave | null, h: MenuHandler
       };
       panel.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
         b.addEventListener('click', () => {
-          scoresMode = b.dataset.mode as 'journey' | 'endless';
+          scoresMode = b.dataset.mode as typeof scoresMode;
           showMode();
         }),
       );
@@ -1101,6 +1120,8 @@ export interface StageResult {
   champ?: ChampKind | null;
   /** Duet Hall (4.3+): which jar this was (0-based) of how many, and the jars before it. */
   duet?: { jar: number; of: number; before: number[] } | null;
+  /** A Candy Kitchen stage (4.4+): how many of its orders were filled. */
+  orders?: { done: number; of: number } | null;
 }
 
 /**
@@ -1130,7 +1151,7 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
   const J = 'ABC';
   // a Duet's score is all its jars: the ones before get a line each, then this one's own
   const before = du?.before.reduce((a, v) => a + v, 0) ?? 0;
-  const rows = r.won ? [...(du?.before.map((v, i) => ({ label: `Jar ${J[i]}`, value: v, cls: 'djar' })) ?? []), ...tallyRows(r.score - before, r.bonus)] : [];
+  const rows = r.won ? [...(du?.before.map((v, i) => ({ label: `Jar ${J[i]}`, value: v, cls: 'djar' })) ?? []), ...tallyRows(r.score - before, r.bonus).map((x) => (r.orders && x.label === 'Popping' ? { ...x, label: 'Candy' } : x))] : [];
   // the stars stamp in once the score has counted up
   const tallyLen = reduceMotion() ? 0 : rows.length ? 0.25 + rows.length * 0.62 : 0.7;
   const starAt = (i: number) => tallyLen + 0.15 + i * 0.35;
@@ -1140,11 +1161,12 @@ export function showStageResult(r: StageResult, h: { onNext: () => void; onRetry
     ${r.won ? `<div class="rstars" aria-label="${r.stars} of 3 stars">${starsHtml}</div>` : ''}
     <div class="result-score"><small>${r.won ? 'Score' : 'This try'}</small><b>${r.score.toLocaleString()}</b></div>
     ${r.won ? tallyHtml(rows) + pointsLink(r.points) : r.quit ? '' : poppedHtml(r.popped)}
+    ${r.won && r.orders ? `<p>Bonus orders filled: <b>${r.orders.done} of ${r.orders.of}</b></p>` : ''}
     ${r.won && r.stars < 3 ? starGoalsHtml(r.score, r.targets, starAt(r.stars) + 0.2) : ''}
     <p>${r.won ? (r.newBest && r.oldStars ? '<b>New best on this stage!</b>' : r.oldStars ? `Your best: ${r.best.toLocaleString()}` : '<b>First clear!</b>') : r.quit ? 'Your stars are safe.' : r.outOfDrops ? `The Drop Budget ran out. ${lossLine(r.popped)}` : lossLine(r.popped)}</p>
     ${r.won && leaderboardOn() ? `<div class="rrank"><div class="rr-wait">${icon('globe')}Checking the world board…</div></div>` : ''}
     ${needName ? `<div class="field"><label for="rname"><span>Your name, for the world top 50</span></label><input id="rname" class="text" type="text" maxlength="${NAME_MAX}" placeholder="Player" autocomplete="nickname" /></div>` : ''}
-    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it', mirror: 'Mirror Master! Claim your badge', monarch: 'Every Mirror star! Claim it', duo: 'Dynamic Duo! Claim your badge', harmony: 'Every Duet star! Claim it' }[r.champ]}</button>` : ''}
+    ${r.won && r.champ ? `<button class="btn next champ" id="rchamp">${icon('crown')}${{ champ: 'You finished the Journey!', gold: 'Perfect! Claim your gold badge', legend: 'Rainbow Legend! Claim your badge', prism: 'Every Rainbow star! Claim it', mirror: 'Mirror Master! Claim your badge', monarch: 'Every Mirror star! Claim it', duo: 'Dynamic Duo! Claim your badge', harmony: 'Every Duet star! Claim it', chef: 'Candy Chef! Claim your badge', maestro: 'Every Kitchen star! Claim it' }[r.champ]}</button>` : ''}
     ${r.won && r.next ? `<button class="btn next" id="rnext">${icon('play')}Next: ${r.next}</button><div class="row2"><button class="btn" id="rretry">${icon('retry')}${du ? `Redo ${J[du.jar]}` : 'Retry'}</button><button class="btn" id="rmap">${icon('map')}Map</button></div>` : `<button class="btn primary" id="rretry">${icon('retry')}Retry ${du ? `Jar ${J[du.jar]}` : stageLabelOf(r.id)}</button><button class="btn" id="rmap">${icon('map')}Map</button>`}
     ${du && du.jar > 0 ? `<div class="row2">${Array.from({ length: du.jar }, (_, i) => `<button class="btn dredo-b" data-jar="${i}">${icon('gift')}Redo Jar ${J[i]}</button>`).join('')}</div><p class="note">Better gifts, or a better ${J[du.jar]}? Your best total is safe either way.</p>` : ''}
   `);
@@ -1249,19 +1271,20 @@ export function showPracticePause(settings: Settings, onResume: () => void, onFr
   });
 }
 
-export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo): void {
+export function showStagePause(settings: Settings, id: string, onResume: () => void, onRetry: () => void, onMap: () => void, onChange: (s: Settings) => void, points?: PointsInfo, onGuide?: () => void): void {
   const st = ALL_STAGES.find((x) => x.id === id);
   show(`
     <h1 class="tab">Paused</h1>
-    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.duet ? `<small>${st.duet.jars.length > 2 ? 'Trio' : 'Duet'}</small>` : st?.rainbow ? `<small>Rainbow stage</small>` : st?.mirrorOf !== undefined ? `<small>Mirror ${st.world + 1}</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
+    <div class="stage-id"><span class="sid-no">${stageLabelOf(id)}</span><span class="sid-text"><b>${stageLabel(id).name}</b>${st?.duet ? `<small>${st.duet.jars.length > 2 ? 'Trio' : 'Duet'}</small>` : st?.rainbow ? `<small>Rainbow stage</small>` : st?.mirrorOf !== undefined ? `<small>Mirror ${st.world + 1}</small>` : st?.kitchen ? `<small>Candy Kitchen</small>` : st?.twist ? `<small>Special stage</small>` : `<small>World ${st ? st.world + 1 : ''}</small>`}</span></div>
     ${togglesHtml(settings)}
     <button class="btn primary" id="resume">${icon('play')}Resume</button>
     <div class="row2"><button class="btn" id="pretry">${icon('retry')}Restart</button><button class="btn" id="pmap">${icon('map')}Map</button></div>
-    ${points ? `<button class="btn pt-btn" id="ppoints">${icon('book')}How points work</button>` : ''}
+    ${points ? `<button class="btn pt-btn" id="ppoints">${icon('book')}How points work</button>` : onGuide ? `<button class="btn pt-btn" id="pguide">${icon('book')}How the Kitchen works</button>` : ''}
     <p class="note">Your stars are safe if you leave.</p>
   `);
   overlay.classList.add('sheet');
   bindToggles(settings, onChange);
+  panel.querySelector('#pguide')?.addEventListener('click', () => onGuide!());
   panel.querySelector('#ppoints')?.addEventListener('click', () => showPoints(points!, () => showStagePause(settings, id, onResume, onRetry, onMap, onChange, points), 'Back'));
   panel.querySelector('#resume')!.addEventListener('click', () => {
     hideOverlay();

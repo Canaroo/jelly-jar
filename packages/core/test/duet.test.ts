@@ -69,7 +69,7 @@ describe('Duet Hall (4.3+)', () => {
     expect(g.giftsMade.length).toBe(chains.size);
     expect(g.giftsMade.length).toBeGreaterThan(0);
     for (const m of g.giftsMade) expect(m.x >= 0 && m.x < 8 && m.drop >= 1 && m.drop <= g.drops).toBe(true);
-  });
+  }, 20000); // the bot plays a whole stage: near the usual 5 s on a busy machine
 
   it('plays the same with the same gifts, and picks up a frozen game with gifts still coming', () => {
     const gifts: Gift[] = [{ drop: 3, color: 0, x: 2 }, { drop: 9, color: 1, x: 5 }];

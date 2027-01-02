@@ -1,3 +1,4 @@
+import { ordersText } from './kitchen';
 import { jarName, type JourneyStage } from '@jelly/core';
 import { stageTheme, type StageInfo } from './stages';
 import { C } from '../tokens';
@@ -29,16 +30,19 @@ export function showStageCard(info: StageInfo, holdSec: number, par = 0): void {
  * Journey: "STAGE 4-3 · Lime Fizz", with the special stage's twist and (4.2+) what each star takes and your best so
  * far. It stays up until leaveStageCard: main.ts holds the round for a tap, so nobody starts without the goals.
  */
-export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }, duet?: { jar: number; banked: number; gifts: number }): void {
+export function showJourneyCard(st: JourneyStage, jellies: number, par: number, best?: { score: number; stars: number }, duet?: { jar: number; banked: number; gifts: number }, orders = ''): void {
   const speed = { low: 'Slow', med: 'Medium', hi: 'Fast' }[st.speed];
   const twist = st.twist ? `<span class="lap">★ ${st.twist.name}</span>` : '';
   const jars = st.duet?.jars.length ?? 0;
-  const kicker = duet ? `${jars > 2 ? 'TRIO' : 'DUET'} · JAR ${jarName(duet.jar)}` : st.rainbow ? 'RAINBOW STAGE' : st.mirrorOf !== undefined ? 'MIRROR STAGE' : st.twist ? 'SPECIAL STAGE' : 'STAGE';
+  const kicker = st.kitchen ? 'CANDY KITCHEN' : duet ? `${jars > 2 ? 'TRIO' : 'DUET'} · JAR ${jarName(duet.jar)}` : st.rainbow ? 'RAINBOW STAGE' : st.mirrorOf !== undefined ? 'MIRROR STAGE' : st.twist ? 'SPECIAL STAGE' : 'STAGE';
   // a Drop Budget's par is its limit: the card says so instead of offering a bonus
   const parText = st.twist?.kind === 'dropBudget' ? 'your whole budget' : 'finish in fewer for a bonus';
   const meta = [`${jellies} Jellies`, st.twist?.kind === 'relay' ? '3 jars' : `${speed} speed`];
+  if (st.kitchen) meta.splice(1, 1); // pictures over words: the jar, the stars and the bonus
   // a Duet's stars are for all its jars together, so the card says what's in the bank and what each jar is for
-  const line = !duet
+  const line = st.kitchen
+    ? `<span class="kt-bonus" role="img" aria-label="Bonus: ${ordersText(st.kitchen.rules.orders)}"><b>Bonus</b>${orders}${st.kitchen.rules.orders.some((o) => o.size === 4) ? '<small>Grand Pop</small>' : st.kitchen.rules.orders.every((o) => o.color === null) ? '<small>any color</small>' : ''}</span>`
+    : !duet
     ? bestLine(st.targets, best)
     : [
         duet.jar > 0 ? `${duet.banked.toLocaleString('en-US')} so far, ${duet.gifts} ${duet.gifts === 1 ? 'gift' : 'gifts'} coming` : `Stars are for ${jars > 2 ? 'all three jars' : 'both jars'} together`,
@@ -50,7 +54,7 @@ export function showJourneyCard(st: JourneyStage, jellies: number, par: number, 
       .map((g) => `<div class="${g.got ? 'got' : ''}" aria-label="${g.stars} star${g.stars > 1 ? 's' : ''}: ${g.text}${g.got ? ', earned' : ''}"><span aria-hidden="true">${'★'.repeat(g.stars)}</span><b>${g.text}</b></div>`)
       .join('')}</div>
     ${line ? `<div class="gbest">${line}</div>` : ''}
-    ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>: ${parText}</div>` : ''}`;
+    ${par > 0 ? `<div class="gpar"><b>Par ${par} Drops</b>${st.kitchen ? '' : `: ${parText}`}</div>` : ''}`;
   showCard(kicker, st.label, st.duet ? st.duet.name : stageTheme(st).name, meta, null, twist, par, goals);
 }
 
@@ -73,9 +77,9 @@ function showCard(kicker: string, num: string, name: string, meta: string[], hol
     <div class="name">${e(name)}</div>
     <div class="meta">${meta.map((m) => `<span>${e(m)}</span>`).join('')}${extra}</div>
     ${goals || (par > 0 ? `<div class="par"><span class="par-k">Par</span><span class="par-n">${par}</span><span class="par-u">${par === 1 ? 'Drop' : 'Drops'}</span><span class="par-t">Clear the jar in fewer for a bonus</span></div>` : '')}
-    ${par > 0 ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}
+    ${par > 0 && kicker !== 'CANDY KITCHEN' ? `<button class="pts" type="button"><b>?</b><u>How points work</u></button>` : ''}
     ${holdSec === null ? '<button class="go" type="button">Start</button>' : ''}`;
-  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : /^(DUET|TRIO) /.test(kicker) ? 'duet' : '';
+  card.className = kicker === 'RAINBOW STAGE' ? 'rainbow' : kicker === 'MIRROR STAGE' ? 'mirror' : /^(DUET|TRIO) /.test(kicker) ? 'duet' : kicker === 'CANDY KITCHEN' ? 'kitchen' : '';
   void card.offsetWidth; // restart the entrance animation
   if (holdSec === null) return;
   timers.push(window.setTimeout(() => card.classList.add('out'), Math.max(0.6, holdSec - 0.3) * 1000));
@@ -114,6 +118,11 @@ const TWIST_ICON: Record<string, string> = {
   chameleon: icon('chameleon'),
   relay: icon('relay'),
   trio: icon('gift') + icon('gift'),
+  headStart: icon('candy') + icon('candy'),
+  bowling: icon('bowl'),
+  fullShake: icon('shakejar'),
+  bonbonBox: icon('candy') + icon('moon'),
+  grandKitchen: icon('chef') + icon('bowl'),
 };
 const CONFETTI = [C.red, C.blue, C.yellow, C.pink, C.mint90, C.white];
 
@@ -133,7 +142,8 @@ export function showSpecialCard(st: JourneyStage, holdSec: number, onDone: () =>
   const e = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   special = document.createElement('div');
   special.id = 'specialcard';
-  if (st.duet) special.className = 'duet';
+  if (st.kitchen) special.className = 'kitchen';
+  else if (st.duet) special.className = 'duet';
   else if (st.rainbow) special.className = 'rainbow';
   else if (st.mirrorOf !== undefined) special.className = 'mirror';
   special.setAttribute('role', 'status');

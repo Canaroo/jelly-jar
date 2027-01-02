@@ -234,6 +234,15 @@ describe('Journey stage boards (2.0+)', () => {
     await assertFails(postBest('ona', { stage: 'D-10', score: 360001 }));
     await assertSucceeds(postBest('pam', { stage: 'D-11', score: 540000 }));
     await assertFails(postBest('quin', { stage: 'D-12', score: 100 }));
+    // 4.4: the Candy Kitchen Journey, whose bites score more: worlds 1-3 slow, 4-7 medium, 8-10 fast
+    await assertSucceeds(postBest('ria', { stage: 'K1-1', score: 300000 }));
+    await assertFails(postBest('sam', { stage: 'K3-5', score: 300001 }));
+    await assertSucceeds(postBest('tia', { stage: 'K7-2', score: 600000 }));
+    await assertFails(postBest('uma', { stage: 'K4-1', score: 600001 }));
+    await assertSucceeds(postBest('vic', { stage: 'K10-5', score: 1200000 }));
+    await assertFails(postBest('wes', { stage: 'K8-1', score: 1200001 }));
+    await assertFails(postBest('xia', { stage: 'K11-1', score: 100 }));
+    await assertFails(postBest('yan', { stage: 'K-1', score: 100 }));
     await assertFails(postBest('ned', { stage: 'M11-1', score: 100 }));
     await assertFails(postBest('olga', { stage: 'M1-6', score: 100 }));
     await assertFails(postBest('carol', { stage: '6-4', score: 120001 })); // added to World 6: medium, not fast

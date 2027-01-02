@@ -15,7 +15,7 @@ export function stepGravity(board: Board, jellies = false): boolean {
   for (let y = 1; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const c = board.get(x, y);
-      if (!c || (c.kind === 'jelly' && !jellies)) continue;
+      if (!c || c.candy || (c.kind === 'jelly' && !jellies)) continue;
       switch (c.link) {
         case 'L': // handled by the left half
         case 'D': // handled by the bottom half

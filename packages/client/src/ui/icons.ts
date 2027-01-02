@@ -35,6 +35,8 @@ export const WEAR = {
   speed: `<path d="M-30 -6 h-8 M-28 2 h-10 M-30 10 h-6" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>`,
   phones: `<path d="M-20 -4 a20 20 0 0 1 40 0" fill="none" stroke="${INK}" stroke-width="3.5"/><rect x="-25" y="-6" width="8" height="13" rx="3" fill="${C.blue}" stroke="${INK}" stroke-width="2.5"/><rect x="17" y="-6" width="8" height="13" rx="3" fill="${C.blue}" stroke="${INK}" stroke-width="2.5"/>`,
   crown: `<path d="M-12 -16 l-2 -11 l7 6 l7 -9 l7 9 l7 -6 l-2 11z" fill="${C.gold}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/>`,
+  // a chef's hat (4.4+): three puffs over a band
+  chef: `<path d="M-11 -15 v-7 a7 7 0 0 1 1 -13 a9 8 0 0 1 20 0 a7 7 0 0 1 1 13 v7 q-11 4 -22 0z" fill="${C.white}" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><path d="M-11 -20 q11 4 22 0" fill="none" stroke="${INK}" stroke-width="1.8"/>`,
 };
 
 /** A whole Jelly as its own SVG. */
@@ -48,6 +50,9 @@ export function jellySwitch(color: string): string {
 }
 
 const ICONS = {
+  chef: `<path d="M7 24 v-7 a6 6 0 0 1 -1 -11 a8.5 6.5 0 0 1 16 0 a6 6 0 0 1 -1 11 v7z" fill="${W}" ${S}/><path d="M7 19.5 h14 M12 16 v-3 M16 16 v-3" fill="none" ${S}/>`,
+  bowl: `<circle cx="11" cy="17" r="8.5" fill="${C.blue}" ${S}/><path d="M2.5 17 q4 -6 8.5 0 t8.5 0" fill="none" stroke="${W}" stroke-width="2.6"/><path d="M22 4 q4 0 2.6 5 q-.6 3 1 7 q1.4 6 -1.6 8 h-4 q-3 -2 -1.6 -8 q1.6 -4 1 -7 q-1.4 -5 2.6 -5z" fill="${W}" ${S}/>`,
+  shakejar: `<rect x="6" y="8" width="16" height="17" rx="5" fill="${C.pink}" ${S}/><rect x="8" y="3" width="12" height="5" rx="2" fill="${C.gold}" ${S}/><path d="M2.5 11 v7 M25.5 11 v7" ${S}/>`,
   gift: `<rect x="4" y="12" width="20" height="13" rx="2" fill="${C.pink}" ${S}/><rect x="2.5" y="8" width="23" height="6" rx="2" fill="${C.red}" ${S}/><path d="M14 8 v17" stroke="${C.gold}" stroke-width="4"/><path d="M14 8 C8 8 6 2 10 2 C13 2 14 6 14 8 C14 6 15 2 18 2 C22 2 20 8 14 8z" fill="${C.gold}" ${S}/>`,
   note: `<path d="M10 22 V6 l12 -3 v15" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><ellipse cx="7" cy="22" rx="5" ry="4" fill="${C.pink}" ${S}/><ellipse cx="19" cy="19" rx="5" ry="4" fill="${C.pink}" ${S}/>`,
   flame: `<path d="M14 3 C20 10 24 13 24 19 a10 9 0 0 1 -20 0 c0 -5 3 -7 5 -10 c1 3 2 4 4 5 c0 -4 0 -7 1 -11z" fill="${C.orange66}" ${S}/><path d="M14 15 c3 3 5 4 5 7 a5 4 0 0 1 -10 0 c0 -2 2 -3 2 -5 c1 1 2 1 3 -2z" fill="${C.yellow}"/>`,

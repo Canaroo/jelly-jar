@@ -1,14 +1,14 @@
-import { DUET_STAGES, JOURNEY_STAGES, JOURNEY_WORLDS, MIRROR_STAGES, RAINBOW_STAGES } from '@jelly/core';
+import { DUET_STAGES, JOURNEY_STAGES, JOURNEY_WORLDS, KITCHEN_STAGES, KITCHEN_WORLDS, MIRROR_STAGES, RAINBOW_STAGES } from '@jelly/core';
 import { C } from '../tokens';
 import { webBase } from '../net/net';
 import { reducedMotion } from '../tuning';
 import { icon, jellyG, WEAR } from './icons';
 import { prizeJelly } from './podium';
-import { NAME_MAX, cleanName, duetStars, journeyStars, loadJourney, loadName, mirrorStars, rainbowStars, saveName } from './profile';
-import { championKind, clearPending, duetScore, earnedAt, isDuetKind, isMirrorKind, isRainbowKind, journeyScore, loadChampion, mirrorScore, pendingChampion, rainbowScore, type Champion, type ChampKind } from './championStore';
+import { NAME_MAX, cleanName, duetStars, journeyStars, kitchenStars, loadJourney, loadName, mirrorStars, rainbowStars, saveName } from './profile';
+import { championKind, clearPending, duetScore, earnedAt, isDuetKind, isKitchenKind, isMirrorKind, isRainbowKind, journeyScore, kitchenKind, kitchenScore, loadChampion, mirrorScore, pendingChampion, rainbowScore, type Champion, type ChampKind } from './championStore';
 
 export * from './championStore';
-import { DUET_COLORS, DUET_GOLD, DUET_THEME, MIRROR_COLORS, MIRROR_DEEP, MIRROR_SILVER, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
+import { DUET_COLORS, DUET_GOLD, DUET_THEME, KITCHEN_THEMES, MIRROR_COLORS, MIRROR_DEEP, MIRROR_SILVER, RAINBOW_COLORS, RAINBOW_THEME, THEMES, mirrorTheme } from './stages';
 import { toast } from './toast';
 
 /**
@@ -21,7 +21,7 @@ import { toast } from './toast';
  * world): "finished" is always "the last stage there is, cleared", never a fixed stage id.
  */
 
-export const BADGE_NAME: Record<ChampKind, string> = { champ: 'Journey Champion', gold: 'Golden Champion', legend: 'Rainbow Legend', prism: 'Prismatic Legend', mirror: 'Mirror Master', monarch: 'Mirror Monarch', duo: 'Dynamic Duo', harmony: 'Perfect Harmony' };
+export const BADGE_NAME: Record<ChampKind, string> = { champ: 'Journey Champion', gold: 'Golden Champion', legend: 'Rainbow Legend', prism: 'Prismatic Legend', mirror: 'Mirror Master', monarch: 'Mirror Monarch', duo: 'Dynamic Duo', harmony: 'Perfect Harmony', chef: 'Candy Chef', maestro: 'Sugar Maestro' };
 
 // ------------------------------------------------------------------------------------------------ the badge
 
@@ -47,10 +47,12 @@ export function badgeSvg(kind: ChampKind, cls = 'ch-bdg', xmlns = false): string
   // Mirror Master (4.0+): a silver looking-glass rosette with lilac and mint tails, a silver Jelly looking out of it;
   // Mirror Monarch: the same, its silver catching the light
   // Dynamic Duo (4.3+): a footlight-gold rosette with your red tail and your reflection's blue one; Perfect Harmony glints
+  // Candy Chef (4.4+): a peppermint swirl with a Jelly in a chef's hat; Sugar Maestro: the same swirl in gold
+  const kt = isKitchenKind(kind);
   const du = isDuetKind(kind);
   const mi = isMirrorKind(kind);
   const rb = isRainbowKind(kind);
-  const gold = kind === 'gold' || rb || mi || du;
+  const gold = kind === 'gold' || kind === 'maestro' || rb || mi || du;
   const rim = du ? 'url(#bdg-dgd)' : mi ? 'url(#bdg-msv)' : rb ? 'url(#bdg-rbw)' : gold ? C.gold : C.pink;
   const rimDeep = du ? DUET_THEME.top : mi ? C.indigo61 : rb ? RAINBOW_COLORS[5] : gold ? C.gold70 : C.pink49;
   const tailA = du ? C.red : mi ? MIRROR_COLORS[2] : rb ? RAINBOW_COLORS[5] : gold ? C.gold78 : C.red;
@@ -66,21 +68,25 @@ export function badgeSvg(kind: ChampKind, cls = 'ch-bdg', xmlns = false): string
     scallop += i === 0 ? `M${x},${y}` : `A4.6,4.6 0 0 1 ${x},${y}`;
   }
   const stars = gold ? [-11, 0, 11].map((x) => `<path d="${starD(x, 25.5 + (x === 0 ? -1 : 0), 4.2)}" fill="${C.white}" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>`).join('') : '';
-  return `<svg class="${cls}${kind === 'prism' ? ' prism' : kind === 'monarch' || kind === 'harmony' ? ' mglint' : ''}" viewBox="-30 -32 60 68"${xmlns ? ' xmlns="http://www.w3.org/2000/svg" width="240" height="272"' : ''} aria-hidden="true">${defs}
+  // the swirl: eight curved stripes round the rosette
+  const mint = kt
+    ? Array.from({ length: 8 }, (_, i) => `<path transform="rotate(${i * 45} 0 -4)" d="M0 -4 Q9 -15 3 -27 A23 23 0 0 1 12 -24 Q16 -13 0 -4Z" fill="${kind === 'maestro' ? C.white : C.red}"/>`).join('')
+    : '';
+  return `<svg class="${cls}${kind === 'prism' ? ' prism' : kind === 'monarch' || kind === 'harmony' || kind === 'maestro' ? ' mglint' : ''}" viewBox="-30 -32 60 68"${xmlns ? ' xmlns="http://www.w3.org/2000/svg" width="240" height="272"' : ''} aria-hidden="true">${defs}
     <path d="M-12 8 L-20 33 L-13 29 L-9 35 L-2 12 Z" fill="${tailA}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M12 8 L20 33 L13 29 L9 35 L2 12 Z" fill="${tailB}" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/>
     ${gold ? `<rect x="-18" y="19" width="36" height="13" rx="4" fill="${du ? DUET_THEME.top : mi ? C.indigo36 : rb ? RAINBOW_THEME.top : C.red}" stroke="${INK}" stroke-width="2.2"/>${stars}` : ''}
-    <path d="${scallop}Z" fill="${rim}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="${scallop}Z" fill="${kind === 'chef' ? C.white : rim}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>${mint}
     <circle cx="0" cy="-4" r="16.5" fill="${rimDeep}" stroke="${INK}" stroke-width="1.6"/>
     <circle cx="0" cy="-4" r="14.5" fill="${mi ? C.blue92 : C.cream}" stroke="${INK}" stroke-width="2"/>
-    ${du ? `<g transform="translate(-5.5 0) scale(.3)">${jellyG(C.red, 'grin', WEAR.crown)}</g><g transform="translate(6 0) scale(-.3 .3)">${jellyG(C.blue, 'grin', WEAR.crown)}</g>` : `<g transform="translate(0 -1) scale(${mi ? '-.42 .42' : '.42'})">${jellyG(mi ? C.blue : rb ? C.pink : gold ? C.yellow : C.blue, 'grin', WEAR.crown)}</g>`}
+    ${du ? `<g transform="translate(-5.5 0) scale(.3)">${jellyG(C.red, 'grin', WEAR.crown)}</g><g transform="translate(6 0) scale(-.3 .3)">${jellyG(C.blue, 'grin', WEAR.crown)}</g>` : `<g transform="translate(0 -1) scale(${mi ? '-.42 .42' : '.42'})">${jellyG(mi ? C.blue : rb ? C.pink : kt ? C.red : gold ? C.yellow : C.blue, 'grin', kt ? WEAR.chef : WEAR.crown)}</g>`}
     <path d="M-9 -15 q3 -3 7 -3.5" fill="none" stroke="${C.white}" stroke-width="2" stroke-linecap="round" opacity=".8"/>
   </svg>`;
 }
 
-/** The badge with its title, for a name chip (home, the map). */
-export function badgeChip(kind: ChampKind | null = championKind()): string {
-  return kind ? `<span class="me-badge" title="${BADGE_NAME[kind]}" aria-label="${BADGE_NAME[kind]}">${badgeSvg(kind, 'mb-svg')}</span>` : '';
+/** Your badges with their titles, beside your name on home: the Journey's, and the Candy Kitchen's (4.4+). */
+export function badgeChip(): string {
+  return [championKind(), kitchenKind()].map((kind) => kind ? `<span class="me-badge" title="${BADGE_NAME[kind]}" aria-label="${BADGE_NAME[kind]}">${badgeSvg(kind, 'mb-svg')}</span>` : '').join('');
 }
 
 // ------------------------------------------------------------------------------------------------ the party
@@ -99,6 +105,7 @@ const fmtDate = (ms: number) => new Date(ms).toLocaleDateString(undefined, { mon
 
 const PARTY = [C.red, C.blue, C.yellow, C.pink, C.mint, C.green81, C.orange73, C.plum80];
 const RAINBOW_PARTY = [...RAINBOW_COLORS, C.white];
+const KITCHEN_PARTY = [C.red, C.white, C.pink, C.mint, C.gold, C.blue];
 const DUET_PARTY = [...DUET_COLORS, C.gold];
 /** The map has already shown Duet Hall's reveal (journey.ts). */
 const duetSeen = () => {
@@ -138,6 +145,7 @@ interface KindText {
 const RB_STARS = RAINBOW_STAGES * 3;
 const MR_STARS = MIRROR_STAGES * 3;
 const DU_STARS = DUET_STAGES * 3;
+const KT_STARS = KITCHEN_STAGES * 3;
 const KIND_TEXT: Record<ChampKind, KindText> = {
   champ: { kicker: `All ${JOURNEY_WORLDS} worlds cleared`, title: 'Journey<br>complete!', card: 'Journey complete!', aria: 'Journey complete', file: 'jelly-jar-champion.png' },
   gold: { kicker: `Every stage, all ${JOURNEY_STAGES * 3} stars`, title: 'Perfect<br>Journey!', card: 'Perfect Journey!', aria: 'Golden Champion', file: 'jelly-jar-golden-champion.png' },
@@ -147,6 +155,8 @@ const KIND_TEXT: Record<ChampKind, KindText> = {
   monarch: { kicker: `All ${MR_STARS} Mirror stars`, title: 'Mirror<br>Monarch!', card: 'Mirror Monarch!', aria: 'Mirror Monarch', file: 'jelly-jar-mirror-monarch.png' },
   duo: { kicker: 'The Grand Trio, cleared', title: 'Dynamic<br>Duo!', card: 'Dynamic Duo!', aria: 'Dynamic Duo', file: 'jelly-jar-dynamic-duo.png' },
   harmony: { kicker: `All ${DU_STARS} Duet stars`, title: 'Perfect<br>Harmony!', card: 'Perfect Harmony!', aria: 'Perfect Harmony', file: 'jelly-jar-perfect-harmony.png' },
+  chef: { kicker: `All ${KITCHEN_WORLDS} kitchens cleared`, title: 'Candy<br>Chef!', card: 'Candy Chef!', aria: 'Candy Chef', file: 'jelly-jar-candy-chef.png' },
+  maestro: { kicker: `All ${KT_STARS} Kitchen stars`, title: 'Sugar<br>Maestro!', card: 'Sugar Maestro!', aria: 'Sugar Maestro', file: 'jelly-jar-sugar-maestro.png' },
 };
 const GOLD_PARTY = [C.gold, C.yellow, C.gold91, C.gold97, C.white, C.orange78];
 
@@ -163,7 +173,7 @@ export function closeChampion(): void {
 }
 
 /** The party. `kind` defaults to the badge you have (a replay from the map's trophy). */
-export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pendingChampion() ?? championKind()): void {
+export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pendingChampion() ?? championKind() ?? kitchenKind()): void {
   const c = loadChampion();
   if (!c || !kind) return;
   clearPending();
@@ -172,11 +182,12 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
   const mi = isMirrorKind(kind);
   const rb = isRainbowKind(kind);
   const du = isDuetKind(kind);
-  const gold = kind === 'gold' || rb || mi || du; // the grand party: more fireworks
+  const kt = isKitchenKind(kind);
+  const gold = kind === 'gold' || kind === 'maestro' || rb || mi || du; // the grand party: more fireworks
   const tx = KIND_TEXT[kind];
   const name = cleanName(loadName());
-  const stars = du ? duetStars(p) : mi ? mirrorStars(p) : rb ? rainbowStars(p) : Math.max(c.stars, journeyStars(p));
-  const score = du ? duetScore(p) : mi ? mirrorScore(p) : rb ? rainbowScore(p) : Math.max(c.score, journeyScore(p));
+  const stars = kt ? kitchenStars(p) : du ? duetStars(p) : mi ? mirrorStars(p) : rb ? rainbowStars(p) : Math.max(c.stars, journeyStars(p));
+  const score = kt ? kitchenScore(p) : du ? duetScore(p) : mi ? mirrorScore(p) : rb ? rainbowScore(p) : Math.max(c.score, journeyScore(p));
   // the crowd: one Jelly per world colour, cheering from the sides; in Mirror Manor's party it's a hall of mirrors,
   // each one showing your own Jelly's reflection cheering back (blue: red, seen in the mirror)
   const fans = (side: 'l' | 'r') =>
@@ -190,7 +201,7 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
       })
       .join('');
   host = Object.assign(document.createElement('div'), { id: 'champ' });
-  host.className = du ? 'ch-gold ch-duet' : mi ? 'ch-gold ch-mirror' : rb ? 'ch-gold ch-rainbow' : gold ? 'ch-gold' : '';
+  host.className = kt ? `ch-kitchen${gold ? ' ch-gold' : ''}` : du ? 'ch-gold ch-duet' : mi ? 'ch-gold ch-mirror' : rb ? 'ch-gold ch-rainbow' : gold ? 'ch-gold' : '';
   host.setAttribute('role', 'dialog');
   host.setAttribute('aria-modal', 'true');
   host.setAttribute('aria-label', tx.aria);
@@ -204,18 +215,20 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
         ${rb ? '<div class="ch-arch" aria-hidden="true"></div>' : mi ? '<div class="ch-glass" aria-hidden="true"></div>' : ''}
         <div class="ch-crowd l">${fans('l')}</div>
         <div class="ch-hero">
-          ${prizeJelly(1, 'ch-jelly', rb)}
+          ${prizeJelly(1, 'ch-jelly', rb, kt)}
           <div class="ch-plinth"><b>1</b><span class="ch-pname">${esc(name || 'You')}</span></div>
         </div>
         <div class="ch-crowd r">${fans('r')}</div>
       </div>
       <div class="ch-badge">
         ${badgeSvg(kind)}
-        <div class="ch-bt"><small>${kind === 'champ' ? 'Badge earned' : 'Badge upgraded'}</small><b>${BADGE_NAME[kind]}</b><span class="ch-bname">${esc(name || 'Add your name below')}</span><span class="ch-date">${fmtDate(earnedAt(c, kind))}</span></div>
+        <div class="ch-bt"><small>${kind === 'champ' || kind === 'chef' ? 'Badge earned' : 'Badge upgraded'}</small><b>${BADGE_NAME[kind]}</b><span class="ch-bname">${esc(name || 'Add your name below')}</span><span class="ch-date">${fmtDate(earnedAt(c, kind))}</span></div>
       </div>
       <div class="ch-stats">
         ${
-          du
+          kt
+            ? `<div><b>★ ${stars}</b><small>of ${KT_STARS} Kitchen stars</small></div><div><b>${score.toLocaleString()}</b><small>Kitchen points</small></div><div><b>${KITCHEN_STAGES}</b><small>stages cleared</small></div>`
+            : du
             ? `<div><b>★ ${stars}</b><small>of ${DU_STARS} Duet stars</small></div><div><b>${score.toLocaleString()}</b><small>Duet points</small></div><div><b>${DUET_STAGES}</b><small>duets danced</small></div>`
             : mi
             ? `<div><b>★ ${stars}</b><small>of ${MR_STARS} Mirror stars</small></div><div><b>${score.toLocaleString()}</b><small>Mirror points</small></div><div><b>${MIRROR_STAGES}</b><small>mirrored stages</small></div>`
@@ -225,6 +238,7 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
         }
       </div>
       ${kind === 'champ' && stars < JOURNEY_STAGES * 3 ? `<p class="ch-next">Get 3 stars on every stage to turn your badge gold.</p>` : ''}
+      ${kind === 'chef' && stars < KT_STARS ? `<p class="ch-next">Get all ${KT_STARS} Kitchen stars to become a Sugar Maestro.</p>` : ''}
       ${(kind === 'champ' || kind === 'gold') && !rainbowSeen() ? `<p class="ch-next ch-secret">Psst! A secret rainbow path just appeared at the top of the map…</p>` : ''}
       ${kind === 'legend' && stars < RB_STARS ? `<p class="ch-next">Get all ${RB_STARS} Rainbow stars to make your badge shimmer.</p>` : ''}
       ${(kind === 'legend' || kind === 'prism') && !mirrorSeen() ? `<p class="ch-next ch-secret ch-msecret">Psst! A magic mirror just appeared at the end of the rainbow…</p>` : ''}
@@ -259,7 +273,7 @@ export function showChampion(h: ChampHandlers = {}, kind: ChampKind | null = pen
     h.onClose?.();
   });
   h.onCheer?.(kind);
-  stopFx = runFx(host.querySelector<HTMLCanvasElement>('.ch-fx')!, du ? DUET_PARTY : mi ? MIRROR_PARTY : rb ? RAINBOW_PARTY : gold ? GOLD_PARTY : PARTY, gold, h.onBoom);
+  stopFx = runFx(host.querySelector<HTMLCanvasElement>('.ch-fx')!, kt ? KITCHEN_PARTY : du ? DUET_PARTY : mi ? MIRROR_PARTY : rb ? RAINBOW_PARTY : gold ? GOLD_PARTY : PARTY, gold, h.onBoom);
 }
 
 // ------------------------------------------------------------------------------------------------ fireworks
@@ -448,6 +462,8 @@ function drawConfetto(ctx: CanvasRenderingContext2D, p: Spark): void {
 
 export function champText(kind: ChampKind, name: string, stars: number): string {
   const who = name || 'I';
+  if (kind === 'maestro') return `${who} got all ${KT_STARS} stars in Jelly Jar's Candy Kitchen Journey. Sugar Maestro! Can you match it?`;
+  if (kind === 'chef') return `${who} cooked through all ${KITCHEN_WORLDS} kitchens of Jelly Jar's Candy Kitchen Journey. Candy Chef, with ${stars} of ${KT_STARS} stars! Can you beat that?`;
   if (kind === 'harmony') return `${who} got all ${DU_STARS} stars in Jelly Jar's hidden Duet Hall, playing in perfect harmony with... themselves. Can you even find it?`;
   if (kind === 'duo') return `${who} found Jelly Jar's hidden Duet Hall and teamed up with their own past self to clear it. Dynamic Duo! Can you even find it?`;
   if (kind === 'monarch') return `${who} got all ${MR_STARS} stars in Jelly Jar's hidden Mirror Manor, the whole Journey through the looking-glass. Mirror Monarch! Can you even find it?`;
@@ -491,8 +507,9 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   const mi = isMirrorKind(kind);
   const rb = isRainbowKind(kind);
   const du = isDuetKind(kind);
-  const gold = kind === 'gold' || rb || mi || du;
-  const sky = du ? DUET_THEME : mi ? mirrorTheme(THEMES.length - 1) : rb ? RAINBOW_THEME : THEMES[THEMES.length - 1];
+  const kt = isKitchenKind(kind);
+  const gold = kind === 'gold' || kind === 'maestro' || rb || mi || du;
+  const sky = kt ? KITCHEN_THEMES[KITCHEN_THEMES.length - 1] : du ? DUET_THEME : mi ? mirrorTheme(THEMES.length - 1) : rb ? RAINBOW_THEME : THEMES[THEMES.length - 1];
   const tx = KIND_TEXT[kind];
   await Promise.all([document.fonts?.load('700 80px Fredoka'), document.fonts?.load('400 80px "Permanent Marker"')].map((p) => p?.catch(() => {})));
   const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -592,7 +609,7 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   ctx.fillStyle = C.white;
   fitText(ctx, tx.card, W / 2, 260, 980, 118, (px) => `400 ${px}px "Permanent Marker", cursive`);
   // the crowned Jelly on the plinth
-  const jellySvg = prizeJelly(1, '', rb).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="561" ');
+  const jellySvg = prizeJelly(1, '', rb, kt).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="520" height="561" ');
   const [jel, bdg] = await Promise.all([svgImage(jellySvg), svgImage(badgeSvg(kind, '', true))]).catch(() => [null, null] as const);
   const plinthY = 830;
   if (jel) ctx.drawImage(jel, W / 2 - 260, plinthY - 520, 520, 561);
@@ -622,7 +639,7 @@ export async function champCard(kind: ChampKind, name: string, stars: number, c:
   fitText(ctx, BADGE_NAME[kind], 330, by + 50, 620, 62, (px) => `700 ${px}px Fredoka, sans-serif`);
   ctx.fillStyle = C.white;
   ctx.lineWidth = 8;
-  fitText(ctx, `★ ${stars} of ${du ? `${DU_STARS} Duet` : mi ? `${MR_STARS} Mirror` : rb ? `${RB_STARS} Rainbow` : JOURNEY_STAGES * 3} stars · ${fmtDate(earnedAt(c, kind))}`, 330, by + 112, 620, 40, (px) => `600 ${px}px Fredoka, sans-serif`);
+  fitText(ctx, `★ ${stars} of ${kt ? `${KT_STARS} Kitchen` : du ? `${DU_STARS} Duet` : mi ? `${MR_STARS} Mirror` : rb ? `${RB_STARS} Rainbow` : JOURNEY_STAGES * 3} stars · ${fmtDate(earnedAt(c, kind))}`, 330, by + 112, 620, 40, (px) => `600 ${px}px Fredoka, sans-serif`);
   // the address
   ctx.textAlign = 'center';
   ctx.lineWidth = 7;

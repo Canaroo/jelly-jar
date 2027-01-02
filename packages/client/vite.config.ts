@@ -34,6 +34,30 @@ function versionFiles(): Plugin {
   };
 }
 
+/** The preview (VITE_KITCHEN=1, see src/preview.ts): the whole game in one HTML file, so it can be shared as a single page. */
+function onePage(): Plugin {
+  return {
+    name: 'jelly-one-page',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const html = bundle['index.html'];
+      if (html?.type !== 'asset') return;
+      let page = String(html.source);
+      for (const f of Object.values(bundle)) {
+        if (f.type === 'chunk') {
+          page = page.replace(/<script type="module"[^>]*><\/script>/, '');
+          page = page.replace('</body>', () => `<script type="module">${f.code.replaceAll('__VITE_PRELOAD__', 'void 0').replaceAll('</script', '<\\/script')}</script></body>`);
+        } else if (f.fileName.endsWith('.css')) page = page.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${f.source}</style>`);
+      }
+      html.source = page
+        .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>/g, '')
+        .replace(/<title>.*<\/title>/, '<title>Candy Kitchen</title><meta name="claude:search" content="A preview of Jelly Jar, a falling-block puzzle game about candy, with its new Candy Kitchen Journey: fifty stages across ten cartoon kitchens. Match four to make a gumdrop, merge candies into bigger ones, roll jawbreakers and clear every jelly for up to three stars. Made for phones.">');
+      for (const k of Object.keys(bundle)) if (k !== 'index.html') delete bundle[k];
+    },
+  };
+}
+
 /** Runs the room relay inside the Vite dev/preview server on /ws: one port, one address for phones. */
 function relay(): Plugin {
   return {
@@ -54,9 +78,12 @@ function relay(): Plugin {
     return {
     // relative paths: the same build works at a site's root (local server) or in a folder (GitHub Pages /jelly-jar/)
     base: './',
-    plugins: [relay(), versionFiles()],
+    plugins: [relay(), ...(env.VITE_KITCHEN === '1' ? [onePage()] : [versionFiles()])],
     // list of every built file: the service worker caches all of them for offline play
-    build: { manifest: 'asset-manifest.json' },
+    build:
+      env.VITE_KITCHEN === '1'
+        ? { outDir: 'dist-kitchen', copyPublicDir: false, assetsInlineLimit: 1e6, modulePreload: false, rollupOptions: { output: { inlineDynamicImports: true } } }
+        : { manifest: 'asset-manifest.json' },
     // the Android project holds a copy of the build: don't reload the page when cap sync rewrites it
     server: { watch: { ignored: ['**/android/**', '**/ios/**'] } },
     define: {
