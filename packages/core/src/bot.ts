@@ -68,7 +68,7 @@ function runValue(len: number, jellies: number, need: number): number {
 }
 
 /** Kitchen experiments: `plan` false plays the Candy Kitchen blind, just making matches as in the main game; `candy` is how much it prizes candy. */
-export const botStyle = { plan: true, candy: 1 };
+export const botStyle = { plan: true, candy: 1, shakeAt: H - 8 };
 
 /** The Candy Kitchen: candy is worth the Jellies it's near, and like candies are worth having close together. */
 function kitchenValue(g: Game): number {
@@ -196,8 +196,8 @@ export function playLevel(game: Game, opts: BotOptions = {}, maxDrops = 400): Bo
     const plan = choosePlan(game);
     const hs = heights(game);
     const rush = game.rushReady && (opts.rushEarly || Math.max(...hs) >= H - 8);
-    // the kitchen bot tips the jar when it's ready and the stack is getting high
-    const tip = game.tipReady && Math.max(...hs) >= H - 8;
+    // the kitchen bot shakes the jar when it's ready and the stack is at `shakeAt` rows
+    const tip = game.canRattle && Math.max(...hs) >= botStyle.shakeAt;
     if (!runToNextDrop(game, tip ? null : plan, rush || tip, opts.think ?? 0)) break;
     if (tip) continue;
     drops++;

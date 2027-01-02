@@ -325,7 +325,7 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
   100% { transform: scale(1); box-shadow: 0 3px 0 var(--ink), 0 0 0 14px transparent; }
 }
 
-/* The Candy Kitchen (trial): its menu, picture guide and the Tip the Jar button */
+/* The Candy Kitchen (trial): its menu, picture guide and the Shake the Jar button */
 .kt-pic { display: flex; align-items: flex-end; justify-content: center; gap: 4px; height: 104px; }
 .kt-pic img { height: 54%; }
 .kt-pic img:nth-child(2) { height: 100%; }
@@ -354,42 +354,40 @@ body.topbar #pause-btn:active { background: color-mix(in srgb, var(--white) 8%, 
 .kt-bonus b { margin-right: 3px; }
 .kt-bonus img { height: 34px; }
 .kt-bonus img.s3 { height: 42px; }
-/* Tip the Jar: a sticker jar with a face, in the lollipop's corner. It dozes while the syrup rises, then wakes up,
-   leans the way the jar would tip and bounces until it's used. */
-#rushbtn.tipper .lolli, #rushbtn.tipper .shake-tag { display: none; }
-.tipcan { position: absolute; inset: -4px; transform-origin: 50% 92%; }
-.tipcan svg { overflow: visible; filter: drop-shadow(0 3px 0 var(--ink)); }
-.tipcan .t-glass { fill: var(--cream); }
-.tipcan .t-level { transform: translateY(calc(44px - var(--meter, 0) * 35px)); transition: transform 320ms cubic-bezier(0.34, 1.6, 0.5, 1); }
-.tipcan .t-syrup { fill: var(--pink); animation: tipslosh 2.4s linear infinite; }
-.tipcan .t-shine { fill: none; stroke: var(--white); stroke-width: 3; stroke-linecap: round; opacity: 0.9; }
-.tipcan .t-line { fill: none; stroke: var(--ink); stroke-width: 2.6; }
-.tipcan .t-lid { fill: var(--gold-91); stroke: var(--ink); stroke-width: 2.6; }
-.tipcan .t-face path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
-.tipcan .t-face .w { fill: var(--white); stroke: var(--ink); stroke-width: 1.4; }
-.tipcan .t-face .p, .tipcan .t-face .m { fill: var(--ink); }
-.tipcan .t-awake { display: none; }
-.tipcan .ts-a { fill: var(--pink); }
-.tipcan .ts-b { fill: var(--white); }
-#rushbtn.tipper.ready .tipcan { --to: 1; inset: -9px; animation: tiplean 1s ease-in-out infinite; }
-#rushbtn.tipper.ready.left .tipcan { --to: -1; }
-#rushbtn.tipper.ready .t-syrup { fill: url(#tipstripe); }
-#rushbtn.tipper.ready .t-sleep { display: none; }
-#rushbtn.tipper.ready .t-awake { display: inline; }
-#rushbtn.tipper.ready .t-awake .p { transform: translateX(calc(var(--to) * 1.5px)); }
-.tipcan .t-spark { position: absolute; width: 11px; height: 11px; opacity: 0; background: var(--gold-90); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-.tipcan .t-spark:nth-of-type(1) { left: -8%; top: 8%; }
-.tipcan .t-spark:nth-of-type(2) { right: -10%; top: 30%; background: var(--white); animation-delay: 0.35s !important; }
-.tipcan .t-spark:nth-of-type(3) { left: -4%; bottom: 4%; animation-delay: 0.7s !important; }
-#rushbtn.tipper.ready .t-spark { animation: lollispark 1.1s ease-out infinite; }
-#rushbtn.tipper .rush-tag { opacity: 0.75; background: var(--cream); }
-#rushbtn.tipper.ready .rush-tag { opacity: 1; background: var(--gold-91); font-size: 15px; padding: 2px 10px; animation: tiptag 1s ease-in-out infinite; }
-@keyframes tiplean { 0%, 100% { transform: rotate(calc(var(--to) * 5deg)); } 50% { transform: rotate(calc(var(--to) * 24deg)) scale(1.06); } }
-@keyframes tipslosh { to { transform: translateX(22px); } }
-@keyframes tiptag { 0%, 100% { scale: 1; } 50% { scale: 1.1; } }
+/* Shake the Jar: a sticker jar with a face, in the lollipop's corner. It dozes while the syrup rises, then wakes up
+   and rattles in little bursts until it's used. */
+#rushbtn.shaker .lolli, #rushbtn.shaker .shake-tag { display: none; }
+.sjar { position: absolute; inset: -4px; transform-origin: 50% 92%; }
+.sjar svg { overflow: visible; filter: drop-shadow(0 3px 0 var(--ink)); }
+.sjar .t-glass { fill: var(--cream); }
+.sjar .t-level { transform: translateY(calc(44px - var(--meter, 0) * 35px)); transition: transform 320ms cubic-bezier(0.34, 1.6, 0.5, 1); }
+.sjar .t-syrup { fill: var(--pink); animation: sjslosh 2.4s linear infinite; }
+.sjar .t-shine { fill: none; stroke: var(--white); stroke-width: 3; stroke-linecap: round; opacity: 0.9; }
+.sjar .t-line { fill: none; stroke: var(--ink); stroke-width: 2.6; }
+.sjar .t-lid { fill: var(--gold-91); stroke: var(--ink); stroke-width: 2.6; }
+.sjar .t-face path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.sjar .t-face .w { fill: var(--white); stroke: var(--ink); stroke-width: 1.4; }
+.sjar .t-face .p, .sjar .t-face .m { fill: var(--ink); }
+.sjar .t-awake { display: none; }
+.sjar .ts-a { fill: var(--pink); }
+.sjar .ts-b { fill: var(--white); }
+#rushbtn.shaker.ready .sjar { inset: -9px; animation: sjrattle 1.5s ease-in-out infinite; }
+#rushbtn.shaker.ready .t-syrup { fill: url(#sjstripe); }
+#rushbtn.shaker.ready .t-sleep { display: none; }
+#rushbtn.shaker.ready .t-awake { display: inline; }
+.sjar .t-spark { position: absolute; width: 11px; height: 11px; opacity: 0; background: var(--gold-90); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+.sjar .t-spark:nth-of-type(1) { left: -8%; top: 8%; }
+.sjar .t-spark:nth-of-type(2) { right: -10%; top: 30%; background: var(--white); animation-delay: 0.35s !important; }
+.sjar .t-spark:nth-of-type(3) { left: -4%; bottom: 4%; animation-delay: 0.7s !important; }
+#rushbtn.shaker.ready .t-spark { animation: lollispark 1.1s ease-out infinite; }
+#rushbtn.shaker .rush-tag { font-family: var(--display), Fredoka, system-ui, sans-serif; opacity: 0.75; background: var(--cream); }
+#rushbtn.shaker.ready .rush-tag { opacity: 1; background: var(--gold-91); font-size: 15px; padding: 2px 10px; animation: sjtag 1s ease-in-out infinite; }
+@keyframes sjrattle { 0%, 46%, 100% { transform: rotate(0) scale(1.03); } 6%, 18%, 30% { transform: translateX(-3px) rotate(-13deg) scale(1.08); } 12%, 24%, 36% { transform: translateX(3px) rotate(13deg) scale(1.08); } }
+@keyframes sjslosh { to { transform: translateX(22px); } }
+@keyframes sjtag { 0%, 100% { scale: 1; } 50% { scale: 1.1; } }
 @media (prefers-reduced-motion: reduce) {
-  #rushbtn.tipper.ready .tipcan { animation: none; transform: rotate(calc(var(--to) * 16deg)); }
-  .tipcan .t-syrup, .tipcan .t-spark, #rushbtn.tipper.ready .rush-tag { animation: none !important; }
+  #rushbtn.shaker.ready .sjar { animation: none; }
+  .sjar .t-syrup, .sjar .t-spark, #rushbtn.shaker.ready .rush-tag { animation: none !important; }
 }
 
 /* Sugar Rush meter (solo), since 3.2 a sticker lollipop: cream candy, ink outline, a pink fill sweeping round
@@ -581,7 +579,7 @@ body.topbar:not(.dock) #rushbtn.active.final3 .rush-time:not(.beat) { animation:
 @keyframes lipshake { 0%, 100% { transform: rotate(0); } 25% { transform: translateX(-2px) rotate(-4deg); } 75% { transform: translateX(2px) rotate(4deg); } }
 body.topbar:not(.dock) #rushbtn.under:not(.hidden) { opacity: 1; }
 body.topbar:not(.dock) #rushbtn.under .lolli,
-body.topbar:not(.dock) #rushbtn.under:not(.ready) .tipcan,
+body.topbar:not(.dock) #rushbtn.under:not(.ready) .sjar,
 body.topbar:not(.dock) #rushbtn.under .shake-tag,
 body.topbar:not(.dock) #rushbtn.under:not(.active) .rush-tag { opacity: 0.3; }
 body.topbar:not(.dock) #rushbtn.ready.under .lolli,

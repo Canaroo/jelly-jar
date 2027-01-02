@@ -5,7 +5,7 @@ import { choosePlan, inputFor } from '../src/bot';
 const jelly = (color: Color): Cell => ({ kind: 'jelly', color, link: null });
 const half = (color: Color): Cell => ({ kind: 'half', color, link: null });
 const candy = (id: number, x: number, y: number, size: CandySize, color: Color): Candy => ({ id, x, y, size, color });
-const rules = (o: Partial<KitchenRules> = {}): KitchenRules => ({ orders: [{ size: 3, color: 0, need: 9 }], tip: true, ...o });
+const rules = (o: Partial<KitchenRules> = {}): KitchenRules => ({ orders: [{ size: 3, color: 0, need: 9 }], shake: true, ...o });
 /** A kitchen game on a hand-made jar, with its first Drop in. */
 function play(setup: (b: Board) => void, r = rules()): Game {
   const board = new Board();
@@ -211,24 +211,62 @@ describe('the Candy Kitchen', () => {
     expect(findOrder(board, [{ size: 2, color: null, need: 1, done: 0 }])).toMatchObject({ order: 0, candy: { id: 1 } });
   });
 
-  it('Tip the Jar slides what is loose to the side the Drop is on, holds the Jellies, and gives the Drop back', () => {
+  it('Shake the Jar drops everything, Jellies too, keeps their order, and gives the Drop back', () => {
     const g = play((b) => {
-      b.set(4, 0, half(0));
-      putCandy(b, candy(1, 6, 0, 1, 1));
-      b.set(1, 0, jelly(2));
+      b.set(1, 5, jelly(2));
+      b.set(1, 2, jelly(1));
+      b.set(1, 6, half(0));
+      b.set(4, 3, jelly(0));
+      putCandy(b, candy(1, 4, 4, 2, 1)); // a Bonbon held up by one Jelly
     });
-    const before = { a: g.active!.a, b: g.active!.b, drops: g.drops };
+    const before = { a: g.active!.a, b: g.active!.b, drops: g.drops, jellies: g.jellies };
     g.step({ cmds: ['rush'], soft: false });
-    expect(g.tips).toBe(0); // not full yet
-    g.tipMeter = 1;
-    while (g.tipDir > 0) g.step({ cmds: ['left'], soft: false });
+    expect(g.rattles).toBe(0); // not full yet
+    g.rattleMeter = 1;
+    const seen = g.step({ cmds: ['rush'], soft: false });
+    for (let i = 0; i < 600 && g.phase !== 'falling'; i++) seen.push(...g.step({ cmds: [], soft: false }));
+    expect([0, 1, 2].map((y) => [g.board.get(1, y)?.kind, g.board.get(1, y)?.color])).toEqual([['jelly', 1], ['jelly', 2], ['half', 0]]);
+    expect(g.board.get(4, 0)?.kind).toBe('jelly');
+    expect(candies(g.board)[0].y).toBe(0); // off the lone Jelly's side and down
+    expect(g.board.get(7, 0)?.kind).toBe('jelly');
+    expect({ a: g.active!.a, b: g.active!.b, drops: g.drops, jellies: g.jellies }).toEqual(before);
+    expect(g.rattleMeter).toBe(0);
+    const land = seen.find((e) => e.type === 'squishLand');
+    expect(land).toMatchObject({ rows: 11 });
+    expect((land as { cells: unknown[] }).cells).toHaveLength(4);
+    // from here on they hold still again
+    expect(g.canRattle).toBe(false);
+  });
+
+  it('a shake with nothing in the air is not spent', () => {
+    const g = play((b) => {
+      for (let y = 0; y < 12; y++) b.set(7, y, jelly((y % 3) as Color));
+    });
+    g.rattleMeter = 1;
     g.step({ cmds: ['rush'], soft: false });
+    expect([g.rattles, g.rattleMeter, g.phase]).toEqual([0, 1, 'falling']);
+  });
+
+  it('a shake can set off matches and merges, and can win the stage', () => {
+    const board = new Board();
+    [0, 1, 2, 3].forEach((x) => board.set(x, x * 2, jelly(1)));
+    const g = new Game({ level: 0, speed: 'low', seed: 7, board, kitchen: rules() });
     run(g, () => g.phase === 'falling');
-    expect(g.board.get(1, 0)?.kind).toBe('jelly');
-    expect(g.board.get(2, 0)).toMatchObject({ kind: 'half', color: 0 });
-    expect(candies(g.board)).toMatchObject([{ x: 3, y: 0 }]);
-    expect({ a: g.active!.a, b: g.active!.b, drops: g.drops }).toEqual(before);
-    expect(g.tipMeter).toBe(0);
+    g.rattleMeter = 1;
+    g.step({ cmds: ['rush'], soft: false });
+    run(g, () => g.phase === 'won');
+    expect(g.jellies).toBe(0);
+  });
+
+  it('plays the same from a snapshot taken mid-shake', () => {
+    const g = new Game(kitchenOptions(KITCHEN[2]));
+    run(g, () => g.phase === 'falling');
+    g.rattleMeter = 1;
+    g.step({ cmds: ['rush'], soft: false });
+    for (let i = 0; i < 40; i++) g.step({ cmds: [], soft: false });
+    const h = Game.restore(JSON.parse(JSON.stringify(g.snapshot())))!;
+    for (let i = 0; i < 900; i++) for (const q of [g, h]) q.step({ cmds: i % 50 === 0 ? ['hard'] : [], soft: false });
+    expect(h.snapshot()).toEqual(g.snapshot());
   });
 
   it('plays the same from a snapshot', () => {

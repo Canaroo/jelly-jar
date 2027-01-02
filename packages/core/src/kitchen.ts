@@ -15,6 +15,7 @@ import type { Cell, Color, Pos } from './types';
  *  - Two touching Jawbreakers go off in a Grand Pop.
  *  - A Gumdrop still counts as its color in a match (the match leaves a fresh one). Bigger candy is never part of one.
  *  - Orders are a bonus: a candy one asks for leaves the jar for double points.
+ *  - Shake the Jar, once its meter is full: every Jelly comes loose and the whole jar settles.
  * Everything here is plain grid rules, no physics and no luck, so the same moves always give the same jar.
  */
 export type CandySize = 1 | 2 | 3;
@@ -30,8 +31,8 @@ export interface Order {
 
 export interface KitchenRules {
   orders: { size: CandySize; color: Color | null; need: number }[];
-  /** Tip the Jar is in this stage. */
-  tip: boolean;
+  /** Shake the Jar is in this stage. */
+  shake: boolean;
 }
 
 /** What a candy is worth to an order, before the chain and the speed's multiplier. */
@@ -45,16 +46,17 @@ export const BITE_POINTS = 20;
 export const bitePoints = (jellies: number, into: CandySize | 4): number => BITE_POINTS * jellies * jellies * (into - 1);
 /** A filled order pays this many times the candy's points. */
 export const ORDER_MULT = 2;
-/** Tip the Jar: how much of the meter a merge fills (bigger merges more), and a plain match. */
-export const TIP_PER_MERGE = 0.3;
-export const TIP_PER_MATCH = 0.1;
+/** Shake the Jar: how much of the meter a merge fills (bigger merges more), and a plain match. */
+export const RATTLE_PER_MERGE = 0.3;
+export const RATTLE_PER_MATCH = 0.1;
 /** Frames a merge, an order leaving and a Grand Pop are shown for. */
 export const MERGE_FRAMES = 24;
 /** After things move, a beat for them to land and settle before the next match or merge. */
 export const REST_FRAMES = 12;
 export const SHIP_FRAMES = 34;
 export const GRAND_FRAMES = 44;
-export const TIP_FRAMES = 5;
+/** How long the jar is shaken before everything drops. */
+export const RATTLE_FRAMES = 36;
 
 /** A candy in the jar: (x, y) is its bottom-left cell. */
 export interface Candy {
@@ -333,36 +335,6 @@ export function candyGravity(board: Board): boolean {
     if (c.y > 0 && Array.from({ length: c.size }, (_, i) => board.isFree(c.x + i, c.y - 1)).every(Boolean)) {
       for (const p of candyCells(c)) board.set(p.x, p.y, null);
       putCandy(board, { ...c, y: c.y - 1 });
-      moved = true;
-    }
-  }
-  return moved;
-}
-
-/** Tip the Jar: everything loose (candy and pieces; Jellies hold on) slides one column toward `dir` if there's room. */
-export function tipStep(board: Board, dir: -1 | 1): boolean {
-  let moved = false;
-  for (let k = 0; k < W; k++) {
-    const x = dir < 0 ? k : W - 1 - k;
-    for (let y = 0; y < H; y++) {
-      const c = board.get(x, y);
-      if (!c || c.kind === 'jelly') continue;
-      // gather the whole piece; each is moved once, from its leading edge
-      let cells: Pos[];
-      if (c.candy) {
-        const me = candies(board).find((q) => q.id === c.candy)!;
-        if (y !== me.y || x !== (dir < 0 ? me.x : me.x + me.size - 1)) continue;
-        cells = candyCells(me);
-      } else if (c.link === 'U') cells = [{ x, y }, { x, y: y + 1 }];
-      else if (c.link === 'D') continue;
-      else if (c.link === (dir < 0 ? 'R' : 'L')) cells = [{ x, y }, { x: x - dir, y }];
-      else if (c.link) continue;
-      else cells = [{ x, y }];
-      const mine = new Set(cells.map((p) => p.y * W + p.x));
-      if (!cells.every((p) => mine.has(p.y * W + p.x + dir) && p.x + dir >= 0 && p.x + dir < W ? true : board.isFree(p.x + dir, p.y))) continue;
-      const held: (Cell | null)[] = cells.map((p) => board.get(p.x, p.y));
-      for (const p of cells) board.set(p.x, p.y, null);
-      cells.forEach((p, i) => board.set(p.x + dir, p.y, held[i]));
       moved = true;
     }
   }

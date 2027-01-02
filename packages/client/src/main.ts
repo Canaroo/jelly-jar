@@ -7,7 +7,7 @@ import { Application, Graphics, Rectangle } from 'pixi.js';
 import { CRASH_MAX_POPS, sugarCrashBase, DANGER_ROW, FINALE_FRAMES, PAR_CAP, PAR_POINTS, SPEEDS, FPS, Game, ALL_STAGES, duetOptions, jarName, journeyOptions, starsFor, RUSH_COOLDOWN_DROPS, RUSH_FRAMES, Rng, SHAKE_MIN_POPS, TOON_KINDS, TOON_MIN_LEVEL, VISIBLE_H, W, dropCells, toonBag, type ActiveDrop, type Cmd, type Color, type GameEvent, type JourneyStage, type SpeedSetting, type ToonKind } from '@jelly/core';
 import { KITCHEN, addKitchen, feast, kitchenOptions } from '@jelly/core';
 import { drawCandy } from './render/candy';
-import { TIP_JAR, ordersHtml, showKitchenGuide, showKitchenMenu } from './ui/kitchen';
+import { SHAKE_JAR, ordersHtml, showKitchenGuide, showKitchenMenu } from './ui/kitchen';
 import { drawToon } from './render/toon';
 import { ROUND_BREAK_MS, encodeBoard, winsNeeded, type RoomState, type ServerMsg } from '@jelly/protocol';
 import { NATIVE, Net, hostedRelay, serverLabel, warmRelay } from './net/net';
@@ -1909,15 +1909,15 @@ function onGameEvents(events: GameEvent[]): void {
         audio.toonEarned();
         haptic('chain');
         break;
-      case 'tipReady':
+      case 'rattleReady':
         audio.rushReady();
         haptic('clear');
-        if (!seen('jellyjar.seen.tip')) tip('Tip the Jar is ready! It slides everything loose toward the side your Drop is on.', 7);
+        if (!seen('jellyjar.seen.rattle')) tip('Shake the Jar is ready! Every Jelly comes loose and the whole jar settles.', 7);
         break;
-      case 'tip':
-        audio.hardDrop(8);
-        audio.boing(0.06);
-        haptic('garbageLand');
+      case 'rattle':
+        for (let i = 0; i < 6; i++) setTimeout(() => audio.boing(0.03 + i * 0.008), i * 95);
+        audio.jellyOoh(3);
+        haptic('chain');
         break;
       case 'attack':
         if (mode === 'versus') {
@@ -2127,8 +2127,8 @@ rushBtn.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   if (!game || paused || rushBtn.classList.contains('hidden')) return;
   if (game.kitchen) {
-    if (game.tipReady) rushPending = true;
-    else tip('Merging candy fills Tip the Jar', 3);
+    if (game.canRattle) rushPending = true;
+    else tip(game.rattleReady ? 'Nothing would fall right now, so save your shake' : 'Merging candy fills Shake the Jar', 3);
     return;
   }
   if (game.rushReady) rushPending = true;
@@ -2199,34 +2199,32 @@ let rushHeldSince = 0;
 const RUSH_HELD_SHOW_MS = 300;
 /** The Rush second last shown (the final countdown ticks once per second). */
 let rushSecs = -1;
-/** The Candy Kitchen's Tip the Jar, in Sugar Rush's place: a little jar with a face. It dozes while it fills, then wakes and leans the way the jar would tip. */
-let tipCan: HTMLElement | null = null;
-function updateTipButton(g: Game, inIntro: boolean): void {
-  if (!tipCan) {
-    tipCan = document.createElement('span');
-    tipCan.className = 'tipcan';
-    tipCan.innerHTML = TIP_JAR;
-    rushBtn.prepend(tipCan);
-    rushBtn.classList.add('tipper');
-    rushBtn.title = 'Tip the Jar (R)';
+/** The Candy Kitchen's Shake the Jar, in Sugar Rush's place: a little jar with a face. It dozes while it fills, then wakes and rattles. */
+let shakeJar: HTMLElement | null = null;
+function updateShakeJar(g: Game, inIntro: boolean): void {
+  if (!shakeJar) {
+    shakeJar = document.createElement('span');
+    shakeJar.className = 'sjar';
+    shakeJar.innerHTML = SHAKE_JAR;
+    rushBtn.prepend(shakeJar);
+    rushBtn.classList.add('shaker');
+    rushBtn.title = 'Shake the Jar (R)';
   }
-  const on = g.tipOn && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
-  const left = g.tipDir < 0;
-  const state = `${on} ${g.tipReady} ${left}`;
+  const on = g.rattleOn && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
+  const state = `${on} ${g.rattleReady}`;
   if (state !== rushShown) {
     rushShown = state;
     rushBtn.classList.toggle('hidden', !on);
-    rushBtn.classList.toggle('ready', g.tipReady);
-    rushBtn.classList.toggle('left', left);
-    rushTag.textContent = !g.tipReady ? 'TIP' : left ? '◀ TIP!' : 'TIP! ▶';
-    rushBtn.setAttribute('aria-label', g.tipReady ? `Tip the jar ${left ? 'left' : 'right'}` : 'Tip the Jar meter');
+    rushBtn.classList.toggle('ready', g.rattleReady);
+    rushTag.textContent = g.rattleReady ? 'SHAKE!' : 'SHAKE';
+    rushBtn.setAttribute('aria-label', g.rattleReady ? 'Shake the jar' : 'Shake the Jar meter');
   }
-  rushBtn.style.setProperty('--meter', g.tipMeter.toFixed(3));
+  rushBtn.style.setProperty('--meter', g.rattleMeter.toFixed(3));
 }
 
 function updateRushButton(inIntro: boolean): void {
   const g = game;
-  if (g?.kitchen) return updateTipButton(g, inIntro);
+  if (g?.kitchen) return updateShakeJar(g, inIntro);
   const live = !!g && mode === 'solo' && g.rushEnabled && !inIntro && g.phase !== 'won' && g.phase !== 'lost' && g !== abandoned;
   const state = !live ? 'hidden' : g!.rushing ? 'active' : g!.rushReady ? 'ready' : g!.rushCooldown > 0 ? 'recharging' : 'filling';
   if (state !== rushShown) {

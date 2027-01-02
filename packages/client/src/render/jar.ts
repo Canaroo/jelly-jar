@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, MERGE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, MERGE_FRAMES, RATTLE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -324,8 +324,8 @@ export class JarView extends Container {
   private shakeAt = -9;
   private shakeDur = 0;
   private jigAmp = 0;
-  private tipAt = -9;
-  private tipTo = 0;
+  private rattleAt = -9;
+  private jarX = 0;
   private jigAt = -9;
   /** Santa hats to draw once every cell is down: x, y, sx, sy, rot, ay, key, side, squashed. */
   private hats: number[][] = [];
@@ -533,6 +533,9 @@ export class JarView extends Container {
   /** The Candy Kitchen's loose pieces as bodies with weight (bodies.ts). */
   private bodies = new Bodies();
   private moveBodies(game: Game, t: number, dt: number): void {
+    // loose pieces rattle about while the jar is shaken
+    const ra = t - this.rattleAt;
+    if (ra >= 0 && ra < RATTLE_FRAMES / FPS) this.bodies.rattle(Math.cos(ra * 44) * 60 * dt);
     const rests: Rest[] = [];
     const walls: { x: number; y: number }[] = [];
     for (const q of candies(game.board)) rests.push({ key: q.id, x: q.x + q.size / 2, y: q.y + q.size / 2, w: q.size, h: q.size, round: true });
@@ -764,7 +767,8 @@ export class JarView extends Container {
     }
     // jiggle pivots around the jar's bottom-center
     this.jarLayer.pivot.set(jarW / 2, jarH);
-    this.jarLayer.position.set(viewW / 2, jarH);
+    this.jarX = viewW / 2;
+    this.jarLayer.position.set(this.jarX, jarH);
     this.onLayout?.();
 
     // the jar as a die-cut sticker (3.2+), like every card and button: a hard ink shadow, ink, a white margin, ink
@@ -893,7 +897,7 @@ export class JarView extends Container {
     this.shakeMag = 0;
     this.shakeDur = 0;
     this.jigAmp = 0;
-    this.tipAt = -9;
+    this.rattleAt = -9;
     this.sideVersion = -1;
     this.vis = null;
     this.snapNext = true;
@@ -1385,11 +1389,9 @@ export class JarView extends Container {
           });
           break;
         }
-        case 'tip':
-          this.tipAt = this.now;
-          this.tipTo = e.dir;
-          this.kick(5, 16);
-          this.fx.wordPopup(e.dir < 0 ? '◀ Tip!' : 'Tip! ▶', mid, VISIBLE_H * c * 0.3, c * 0.95, [0x7cf0ff, 0xffffff], 1, 'cheer');
+        case 'rattle':
+          this.rattleAt = this.now;
+          this.fx.wordPopup('Shake it!', mid, VISIBLE_H * c * 0.3, c * 0.95, [0xff7ad9, 0xffffff, 0x7cf0ff], 1, 'cheer');
           break;
         case 'giftIn':
           this.rippleFrom(e.cells, new Set(), 0.07);
@@ -2080,10 +2082,12 @@ export class JarView extends Container {
     const ja = t - this.jigAt;
     const jig = this.jigAmp * Math.exp(-ja * 7) * Math.cos(ja * 26);
     this.jarLayer.scale.set(this.stretch * (1 + jig * 0.6), 1 - jig);
-    // Tip the Jar: over it leans, holds while things slide, then rocks back upright
-    const ta = t - this.tipAt;
-    const lean = ta < 0.16 ? ta / 0.16 : ta < 0.6 ? 1 : ta < 2 ? Math.exp(-(ta - 0.6) * 5) * Math.cos((ta - 0.6) * 11) : 0;
-    this.jarLayer.rotation = this.tipTo * 0.045 * lean;
+    // Shake the Jar: grabbed and rattled side to side, harder and harder, until everything comes loose
+    const ra = t - this.rattleAt;
+    const rs = RATTLE_FRAMES / FPS;
+    const grip = ra < 0 || ra > rs + 0.5 ? 0 : ra < rs ? 0.45 + 0.55 * (ra / rs) : Math.exp(-(ra - rs) * 9);
+    this.jarLayer.rotation = Math.sin(ra * 44) * 0.022 * grip;
+    this.jarLayer.position.x = this.jarX + Math.sin(ra * 44 + 0.7) * c * 0.13 * grip;
 
     // liquid tint + danger glow
     const tg = this.tintG.clear();
@@ -2376,6 +2380,13 @@ export class JarView extends Container {
           ay = 0.5;
         }
 
+        if (grip > 0 && ra < rs && cell.kind === 'jelly') {
+          // hanging on for dear life while the jar is shaken
+          dx += Math.sin(ra * 44 + 2.4 + key) * c * 0.09 * grip;
+          dy -= Math.abs(Math.sin(ra * 30 + key * 1.3)) * c * 0.1 * grip;
+          rot += Math.sin(ra * 38 + key) * 0.16 * grip;
+        }
+
         if (doomed.has(key)) {
           // it would be eaten if the Drop landed now: it trembles on a bright patch
           const k = Math.min(1, (t - this.aheadAt) / 0.15);
@@ -2647,7 +2658,7 @@ export class JarView extends Container {
           else if (fw && fwAge >= 0 && fwAge < 1.3) mood = 'sad';
           else if (byColor[cell.color] === 1 || key === loneKey) mood = 'panic';
           else if (danger) mood = 'glee';
-          else if (nth !== undefined) mood = 'terror';
+          else if (nth !== undefined || (ra >= 0 && ra < rs + 0.25)) mood = 'terror';
           else if (doomed.has(key)) mood = 'panic';
           else if (worried.has(key)) mood = 'worried';
           else if (reliefAge < 1.3) mood = 'relieved';

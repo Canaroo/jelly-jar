@@ -14,12 +14,12 @@ export const ordersText = (os: readonly Pick<Order, 'size' | 'color' | 'need'>[]
 export const ordersHtml = (pic: Picture, os: readonly Pick<Order, 'size' | 'color' | 'need'>[]): string =>
   os.flatMap((q, k) => Array.from({ length: q.need }, (_, i) => `<img class="s${q.size}" src="${pic(q.size, q.color ?? (((i + k) % 3) as Color))}" alt="" />`)).join('');
 
-/** The Tip the Jar button: a little jar whose syrup rises as the meter fills (--meter), with a face that wakes when it's full. */
-export const TIP_JAR = `<svg viewBox="0 0 48 48" aria-hidden="true">
-  <defs><clipPath id="tipclip"><rect x="8" y="12" width="32" height="32" rx="10"/></clipPath>
-  <pattern id="tipstripe" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ts-a" width="9" height="9"/><rect class="ts-b" width="4" height="9"/></pattern></defs>
+/** The Shake the Jar button: a little jar whose syrup rises as the meter fills (--meter), with a face that wakes when it's full. */
+export const SHAKE_JAR = `<svg viewBox="0 0 48 48" aria-hidden="true">
+  <defs><clipPath id="sjclip"><rect x="8" y="12" width="32" height="32" rx="10"/></clipPath>
+  <pattern id="sjstripe" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="ts-a" width="9" height="9"/><rect class="ts-b" width="4" height="9"/></pattern></defs>
   <rect class="t-glass" x="8" y="12" width="32" height="32" rx="10"/>
-  <g clip-path="url(#tipclip)"><g class="t-level"><path class="t-syrup" d="M-20 2 q5.5 -4 11 0 t11 0 t11 0 t11 0 t11 0 t11 0 t11 0 V60 H-20Z"/></g></g>
+  <g clip-path="url(#sjclip)"><g class="t-level"><path class="t-syrup" d="M-20 2 q5.5 -4 11 0 t11 0 t11 0 t11 0 t11 0 t11 0 t11 0 V60 H-20Z"/></g></g>
   <path class="t-shine" d="M13 20 v10"/>
   <rect class="t-line" x="8" y="12" width="32" height="32" rx="10"/>
   <rect class="t-lid" x="11" y="4" width="26" height="9" rx="3.5"/>
@@ -60,6 +60,7 @@ export function showKitchenGuide(pic: Picture, onDone: () => void, label: string
       <li><span class="kt-eq" aria-hidden="true">${img(1, 0)}<em>+</em>${img(1, 1)}<em>▶</em>${img(2, 1)}</span><p><b>Touch two to grow it.</b> Same size, any colors, and corners count. The newest one picks the color.</p></li>
       <li><span class="kt-eq" aria-hidden="true">${img(2, 1)}<em>+</em>${img(2, 2)}<em>▶</em>${img(3, 2)}</span><p><b>Growing candy eats every Jelly it touches,</b> any color. It pushes pills aside.</p></li>
       <li><p><b>Look before you drop:</b> candies about to merge glow and lean in, and the Jellies they would eat start to shake.</p></li>
+      <li><p><b>Shake the Jar</b> fills as you merge. Use it and every Jelly drops, so they’re packed in for a bigger bite.</p></li>
       <li><p><b>Clear every Jelly to win.</b> One big bite scores far more than little ones, and orders at the top are a bonus.</p></li>
     </ol>
     <button class="btn primary" id="kt-ok">${label}</button>

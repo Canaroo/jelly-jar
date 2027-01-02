@@ -77,6 +77,17 @@ export class Bodies {
     }
   }
 
+  /** The jar is being shaken: everything is thrown sideways, and hops. */
+  rattle(push: number): void {
+    let n = 0;
+    for (const b of this.all.values()) {
+      n++;
+      b.vx += push * (0.8 + 0.4 * (n % 2));
+      b.vr += push * (b.round ? 0.9 : 0.3);
+      if (b.y <= b.ty + 0.01 && Math.abs(push) > 0.6) b.vy += 1.6 + (n % 3) * 0.5;
+    }
+  }
+
   /** `walls`: Jellies, which hold still. `swell`: a candy growing now, pushing whatever it touches. */
   update(rests: Rest[], walls: readonly { x: number; y: number }[], swell: { x: number; y: number; r: number } | null, keep: readonly unknown[], now: number, dt: number): void {
     this.frame++;

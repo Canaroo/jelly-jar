@@ -66,8 +66,8 @@ import { DropQueue, type DropColors, type DropQueueSnapshot } from './randomizer
 import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
-  CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, TIP_FRAMES, TIP_PER_MATCH, TIP_PER_MERGE,
-  applyShove, candyCells, candyGravity, rollStep, findMerge, findOrder, gumdropSpots, putCandy, tipStep,
+  CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, RATTLE_FRAMES, RATTLE_PER_MATCH, RATTLE_PER_MERGE,
+  applyShove, candyCells, candyGravity, rollStep, findMerge, findOrder, gumdropSpots, putCandy,
   type Candy, type KitchenRules, type Merge, type Order,
 } from './kitchen';
 import {
@@ -157,8 +157,9 @@ export type GameEvent =
   /** Two candies are merging (`into`: null for a Grand Pop), gobbling `gobbled` (`jellies` of them Jellies). */
   | { type: 'candyMerge'; a: Candy; b: Candy; into: Candy | null; gobbled: Pos[]; jellies: number; chain: number; points: number }
   | { type: 'orderFilled'; candy: Candy; order: number; left: number; points: number }
-  | { type: 'tipReady' }
-  | { type: 'tip'; dir: -1 | 1 }
+  /** Shake the Jar (Candy Kitchen): its meter is full; the jar is being shaken (a `squishLand` follows). */
+  | { type: 'rattleReady' }
+  | { type: 'rattle' }
   | { type: 'won' }
   /** `outOfDrops`: a Drop Budget stage ran out of Drops (the jar didn't overflow). */
   | { type: 'lost'; outOfDrops?: boolean };
@@ -353,20 +354,21 @@ export class Game {
   gifts: Gift[] = [];
   giftsGot = 0;
   giftsMade: Gift[] = [];
-  /** The Candy Kitchen (trial): on, its orders, Tip the Jar's meter (0→1), and how many of each size (and Grand Pops) were made. */
+  /** The Candy Kitchen (trial): on, its orders, Shake the Jar's meter (0→1), and how many of each size (and Grand Pops) were made. */
   kitchen = false;
   orders: Order[] = [];
-  tipOn = false;
-  tipMeter = 0;
+  rattleOn = false;
+  rattleMeter = 0;
   candyMade = [0, 0, 0, 0];
   gobbled = 0;
-  tips = 0;
+  rattles = 0;
   private candyId = 1;
   /** The merge or order being shown; its effect on the board comes when its time is up. */
   cooking: { merge: Merge | null; ship: { candy: Candy; order: number } | null } | null = null;
   private landed: Pos[] = [];
   private matchLines: MatchLine[] = [];
-  private tipping: -1 | 0 | 1 = 0;
+  /** Where the Jellies were when the jar was shaken. */
+  private rattleFrom: number[] = [];
   /** Something moved since the jar last came to rest. */
   private unsettled = false;
   /** The Drop that was in play when the jar was tipped: it comes back to the top afterwards. */
@@ -458,7 +460,7 @@ export class Game {
     if (opts.kitchen) {
       this.kitchen = true;
       this.orders = opts.kitchen.orders.map((o) => ({ ...o, done: 0 }));
-      this.tipOn = opts.kitchen.tip;
+      this.rattleOn = opts.kitchen.shake;
     }
     // the first Drop is already in when a stage starts, so the soonest a gift can land is before the second
     this.gifts = (opts.gifts ?? []).map((g) => ({ ...g, drop: Math.max(2, g.drop) })).sort((a, b) => a.drop - b.drop);
@@ -668,7 +670,7 @@ export class Game {
     this.events = [];
     this.frame++;
     if (input.cmds.includes('rush')) {
-      if (this.kitchen) this.tipJar();
+      if (this.kitchen) this.rattleJar();
       else this.startRush();
       input = { ...input, cmds: input.cmds.filter((c) => c !== 'rush') };
     }
@@ -900,37 +902,58 @@ export class Game {
 
   // ---------------------------------------------------------------- resolve loop
 
-  /** Tip the Jar would go this way now: toward the side the Drop is on. */
-  get tipDir(): -1 | 1 {
-    return this.active && this.active.x + (this.active.rot % 2 ? 0.5 : 1) < W / 2 ? -1 : 1;
+  /** Shake the Jar has a full meter. */
+  get rattleReady(): boolean {
+    return this.rattleOn && this.rattleMeter >= 1;
   }
 
-  get tipReady(): boolean {
-    return this.tipOn && this.tipMeter >= 1;
+  /** Is any Jelly up in the air? If not, a shake would do nothing, so it isn't spent. */
+  get canRattle(): boolean {
+    return this.rattleReady && this.board.cells.some((c, i) => c?.kind === 'jelly' && i >= W && !this.board.cells[i - W]);
   }
 
-  /** Spend a full meter: everything loose slides to the side the Drop is on, then falls. The Drop goes back to the top. */
-  private tipJar(): void {
-    if (!this.tipReady || this.phase !== 'falling' || !this.active) return;
-    const dir = this.tipDir;
-    this.tipMeter = 0;
-    this.tips++;
+  /** Spend a full meter: every Jelly comes loose and the whole jar drops and settles. The Drop goes back to the top. */
+  private rattleJar(): void {
+    if (!this.canRattle || this.phase !== 'falling' || !this.active) return;
+    this.rattleMeter = 0;
+    this.rattles++;
     this.heldDrop = { ...this.active, x: SPAWN_X, y: SPAWN_Y, rot: 0 };
     this.active = null;
     this.landed = [];
     this.chain = 0;
     this.cycleJellies = 0;
-    this.tipping = dir;
+    this.squishFall = true;
+    this.rattleFrom = this.jellyKeys();
     this.phase = 'settling';
-    this.timer = TIP_FRAMES * 2;
+    this.timer = RATTLE_FRAMES;
     this.version++;
-    this.emit({ type: 'tip', dir });
+    this.emit({ type: 'rattle' });
   }
 
-  private fillTip(amount: number): void {
-    if (!this.tipOn || this.tipMeter >= 1) return;
-    this.tipMeter = Math.min(1, this.tipMeter + amount);
-    if (this.tipMeter >= 1) this.emit({ type: 'tipReady' });
+  private jellyKeys(): number[] {
+    return this.board.cells.flatMap((c, i) => (c?.kind === 'jelly' ? [i] : []));
+  }
+
+  /** The shake is over: which Jellies dropped, and how far. They never pass each other, so a column keeps its order. */
+  private rattleLanded(): void {
+    const now = this.jellyKeys();
+    this.squishRows = 0;
+    this.squishLand = [];
+    for (let x = 0; x < W; x++) {
+      const was = this.rattleFrom.filter((i) => i % W === x);
+      now.filter((i) => i % W === x).forEach((i, n) => {
+        if (i === was[n]) return;
+        this.squishLand.push({ x, y: Math.floor(i / W) });
+        this.squishRows = Math.max(this.squishRows, (was[n] - i) / W);
+      });
+    }
+    this.rattleFrom = [];
+  }
+
+  private fillRattle(amount: number): void {
+    if (!this.rattleOn || this.rattleMeter >= 1) return;
+    this.rattleMeter = Math.min(1, this.rattleMeter + amount);
+    if (this.rattleMeter >= 1) this.emit({ type: 'rattleReady' });
   }
 
   /** Candy points: more for each step of the chain it's part of. */
@@ -964,7 +987,7 @@ export class Game {
       this.gobbled += jellies;
       this.timer = this.clearTotal = feast(merge).total;
       const points = this.candyPoints(bitePoints(jellies, merge.into?.size ?? 4));
-      this.fillTip(TIP_PER_MERGE * (size - 1));
+      this.fillRattle(RATTLE_PER_MERGE * (size - 1));
       this.emit({ type: 'candyMerge', ...merge, jellies, chain: this.chain, points });
     }
     this.version++;
@@ -993,15 +1016,6 @@ export class Game {
 
   private stepSettle(): void {
     this.toonHold = false;
-    if (this.tipping) {
-      if (tipStep(this.board, this.tipping)) {
-        this.unsettled = true;
-        this.timer = TIP_FRAMES;
-        this.version++;
-        return;
-      }
-      this.tipping = 0;
-    }
     const fell = this.kitchen && candyGravity(this.board);
     if (stepGravity(this.board, this.squishFall) || fell) {
       this.timer = this.toonDropping ? TOON_FALL_FRAMES : FALL_FRAMES;
@@ -1010,6 +1024,13 @@ export class Game {
       this.emit({ type: 'fall' });
       return;
     }
+    if (this.squishFall) {
+      // landed: the Jellies are anchored again; any matches it made pop as the next step of the chain
+      this.squishFall = false;
+      if (this.kitchen) this.rattleLanded();
+      this.emit({ type: 'squishLand', cells: this.squishLand, rows: this.squishRows });
+      this.squishLand = [];
+    }
     if (this.unsettled) {
       this.unsettled = false;
       this.timer = REST_FRAMES;
@@ -1017,12 +1038,6 @@ export class Game {
     }
     this.toonDropping = false;
     this.toonFast = false;
-    if (this.squishFall) {
-      // landed: the Jellies are anchored again; any matches it made pop as the next step of the chain
-      this.squishFall = false;
-      this.emit({ type: 'squishLand', cells: this.squishLand, rows: this.squishRows });
-      this.squishLand = [];
-    }
     const m = findMatches(this.board, this.rushing ? RUSH_RUN : undefined);
     if (m.lines.length > 0) {
       this.chain++;
@@ -1043,7 +1058,7 @@ export class Game {
       this.cycleLines.push(...m.lines.map((l) => l.color));
       if (this.kitchen) {
         this.matchLines = m.lines;
-        this.fillTip(TIP_PER_MATCH * m.lines.length);
+        this.fillRattle(RATTLE_PER_MATCH * m.lines.length);
       }
       const last = m.lines[m.lines.length - 1];
       this.noteGift(last.color, last.cells[Math.floor(last.cells.length / 2)].x);
