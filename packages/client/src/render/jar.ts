@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, MERGE_FRAMES, RATTLE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
+import { DANGER_ROW, FINALE_FRAMES, FPS, RUSH_FRAMES, TOON_AFTER_FRAMES, TOON_FALL_FRAMES, TOON_FIRE_FRAMES, TOON_RUN, TOON_RUSH_RUN, SPAWN_X, TICK_HOVER_FRAMES, VISIBLE_H, W, FALL_FRAMES, dropCells, findToon, toonPreview, type Attack, type Cell, type Color, type Game, type GameEvent, type Pos, type ToonKind, CANDY_NAMES, candies, feast, previewDrop, rollTime, MERGE_FRAMES, RATTLE_FRAMES, type Candy, type DropPreview, type Feast } from '@jelly/core';
 import { SpeechBubble, TOON_ARRIVAL, pickFarewell, pickGreetings, pickLastWords, pickLine } from './bubble';
 import type { GhostStyle } from './fx';
 import { TOON_DOES, TOON_NAME, TOON_TINT, drawParachute, drawToon } from './toon';
@@ -497,8 +497,8 @@ export class JarView extends Container {
     this.orders.layout(...this.trio.box);
   }
 
-  /** Jellies a Jawbreaker just rolled over. */
-  private pancakes: { x: number; y: number; color: Color; at: number }[] = [];
+  /** Jellies and pill halves a Jawbreaker is rolling over (until `at` they're still waiting for it). */
+  private pancakes: { x: number; y: number; color: Color; at: number; jelly: boolean }[] = [];
   /** How far round each Jawbreaker has turned: with the ground it covers, and then it rocks back face up. */
   private spin = new Map<number, { x: number; a: number; v: number; t: number }>();
   private spinOf(id: number, b: Body, t: number): number {
@@ -606,12 +606,12 @@ export class JarView extends Container {
     // flattened by a rolling Jawbreaker: a pancake, then a puff
     this.pancakes = this.pancakes.filter((p) => t - p.at < 0.55);
     for (const p of this.pancakes) {
-      const a = t - p.at;
-      if (a < 0) continue;
+      const a = Math.max(0, t - p.at);
       const sq = Math.min(1, a / 0.07);
       const gone = Math.max(0, (a - 0.35) / 0.2);
       placeUnit(g, p.x * c, (VISIBLE_H - p.y - 1) * c, c, 1 + 0.45 * sq, 1 - 0.8 * sq, 0, 0.5, 1);
-      drawJelly(g, p.color, c, t, gone, 'terror', p.x, undefined, 1 - gone);
+      if (p.jelly) drawJelly(g, p.color, c, t, gone, 'terror', p.x, undefined, 1 - gone);
+      else drawHalf(g, p.color, null, c, 1 - gone, 0, false, 'rest');
       g.resetTransform();
     }
     for (const id of this.spin.keys()) if (!all.some((q) => q.id === id)) this.spin.delete(id);
@@ -1432,22 +1432,26 @@ export class JarView extends Container {
           break;
         }
         case 'roll':
+          this.bodies.roll(e.id, e.dir, e.columns);
           this.fx.popup('Roll!', mid, VISIBLE_H * c * 0.3, 0xffffff, c * 0.8, 'bite');
           break;
-        case 'flatten':
+        case 'flatten': {
+          // squashed as the ball's edge comes down on them, not when the rules take them
+          const wait = rollTime(e.step - 0.55) - rollTime(e.step - 1);
           for (const p of e.cells) {
             const px = (p.x + 0.5) * c;
             const py = (VISIBLE_H - p.y - 0.3) * c;
-            if (p.kind === 'jelly') this.pancakes.push({ x: p.x, y: p.y, color: p.color, at: this.now + 0.05 });
-            this.later(0.08, () => this.fx.burst(px, py, PALETTE[p.color], c, 6, 0.8));
+            this.pancakes.push({ x: p.x, y: p.y, color: p.color, at: this.now + wait, jelly: p.kind === 'jelly' });
+            this.later(wait + 0.03, () => this.fx.burst(px, py, PALETTE[p.color], c, 6, 0.8));
           }
-          this.kick(3, 4);
+          this.later(wait, () => this.kick(3, 4));
           break;
+        }
         case 'rollEnd': {
           const q = e.candy;
           const ex = (q.x + 1.5) * c;
           const ey = (VISIBLE_H - q.y - 1.5) * c;
-          this.later(0.12, () => {
+          this.later(0.01, () => {
             // bonk: whatever it ran into feels it
             this.kick(7, 9);
             this.jiggle(0.05);

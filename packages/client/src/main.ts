@@ -1917,11 +1917,8 @@ function onGameEvents(events: GameEvent[]): void {
         updateHud();
         break;
       case 'rollEnd':
-        // as the ball is seen to get there
-        setTimeout(() => {
-          audio.hardDrop(6);
-          haptic('garbageLand');
-        }, 110);
+        audio.hardDrop(6);
+        haptic('garbageLand');
         updateHud();
         break;
       case 'orderFilled':

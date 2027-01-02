@@ -1,4 +1,4 @@
-import { W } from '@jelly/core';
+import { ROLL_ACCEL, ROLL_PUSH, W, rollDistance } from '@jelly/core';
 
 /**
  * The Candy Kitchen's loose pieces as bodies with weight (drawing only). The rules say which cells a piece ends up in;
@@ -25,6 +25,8 @@ export interface Body {
   round: boolean;
   born: number;
   seen: number;
+  /** A Jawbreaker on a roll: where it set off, which way, how many columns, and for how long so far. */
+  roll?: { from: number; dir: -1 | 1; columns: number; t: number };
 }
 export interface Rest {
   key: unknown;
@@ -77,6 +79,12 @@ export class Bodies {
     }
   }
 
+  /** Set a Jawbreaker rolling: one smooth run, gathering speed the whole way, until what stops it. */
+  roll(key: unknown, dir: -1 | 1, columns: number): void {
+    const b = this.all.get(key);
+    if (b && columns) b.roll = { from: b.x, dir, columns, t: 0 };
+  }
+
   /** The jar is being shaken: everything is thrown sideways, and hops. */
   rattle(push: number): void {
     let n = 0;
@@ -117,26 +125,48 @@ export class Bodies {
       for (const b of live) busy = this.move(b) || busy;
       if (busy) this.collide(live, walls, swell);
     }
+    // drawn exactly where it is now, not where it was at the last whole step: at speed the difference shows as a stutter
+    for (const b of live) if (b.roll) b.x = b.roll.from + b.roll.dir * Math.min(rollDistance(b.roll.t + this.left), b.roll.columns);
   }
 
   private move(b: Body): boolean {
+    const r = b.roll;
+    if (r) {
+      r.t += STEP;
+      const gone = rollDistance(r.t);
+      b.vx = r.dir * (ROLL_PUSH + ROLL_ACCEL * r.t);
+      b.x = r.from + r.dir * Math.min(gone, r.columns);
+      if (gone >= r.columns) {
+        // bonk: squashed against what stopped it, it bounces back a little and comes to rest
+        b.roll = undefined;
+        b.vs -= Math.min(3, Math.abs(b.vx) * 0.3);
+        b.vx *= -0.2;
+      }
+      this.drop(b);
+      this.wobble(b);
+      return true;
+    }
     const off = b.tx - b.x;
     if (Math.abs(off) < 0.002 && b.y === b.ty && Math.abs(b.vx) + Math.abs(b.vy) < 0.03 && Math.abs(b.rot) + Math.abs(b.sq) < 0.003 && Math.abs(b.vr) + Math.abs(b.vs) < 0.05) {
       b.x = b.tx;
       b.vx = b.vy = b.rot = b.vr = b.sq = b.vs = 0;
       return false;
     }
-    // a Jawbreaker is heavy: it rolls right along with the rules (about 0.08 s behind), so it meets what it hits on time
-    const push = b.w === 3 ? off * 600 - b.vx * 48 : Math.max(-MAX_PUSH, Math.min(MAX_PUSH, off * SPRING)) - b.vx * DAMP;
-    b.vx += push * STEP;
+    b.vx += (Math.max(-MAX_PUSH, Math.min(MAX_PUSH, off * SPRING)) - b.vx * DAMP) * STEP;
     b.x += b.vx * STEP;
     if (b.x < b.w / 2 || b.x > W - b.w / 2) {
       b.x = Math.max(b.w / 2, Math.min(W - b.w / 2, b.x));
       b.vx *= -0.35;
     }
+    // still up on the edge it's tipping over: it has to get past it before it drops
+    this.drop(b, Math.max(0.12, Math.min(1, 1.5 - Math.abs(off) * 1.7)));
+    this.wobble(b);
+    return true;
+  }
+
+  /** Falling, landing and bouncing. */
+  private drop(b: Body, free = 1): void {
     if (b.y > b.ty || b.vy > 0) {
-      // still up on the edge it's tipping over: it has to get past it before it drops
-      const free = Math.max(0.12, Math.min(1, 1.5 - Math.abs(off) * 1.7));
       b.vy -= GRAVITY * free * STEP;
       b.y += b.vy * STEP;
     }
@@ -150,11 +180,14 @@ export class Bodies {
         if (speed > 6) this.onHit?.(b.x, b.y - b.h / 2, Math.min(1, speed / 22), b.round);
       } else b.vy = 0;
     }
+  }
+
+  /** Rocking upright, and springing back into shape. */
+  private wobble(b: Body): void {
     b.vr += (-95 * b.rot - 5.5 * b.vr + b.vx * (b.round ? 15 : 4)) * STEP;
     b.rot = Math.max(-1.2, Math.min(1.2, b.rot + b.vr * STEP));
     b.vs += (-420 * b.sq - 15 * b.vs) * STEP;
     b.sq = Math.max(-0.22, Math.min(0.32, b.sq + b.vs * STEP));
-    return true;
   }
 
   private collide(live: Body[], walls: readonly { x: number; y: number }[], swell: { x: number; y: number; r: number } | null): void {
@@ -184,8 +217,9 @@ export class Bodies {
         const nx = dx / d;
         const ny = dy / d;
         const deep = reach - d;
-        const mp = p.b ? 1 / (p.b.w * p.b.h) : 0;
-        const mq = q.b ? 1 / (q.b.w * q.b.h) : 0;
+        // a rolling Jawbreaker shoves things aside and isn't slowed by them
+        const mp = p.b && !p.b.roll ? 1 / (p.b.w * p.b.h) : 0;
+        const mq = q.b && !q.b.roll ? 1 / (q.b.w * q.b.h) : 0;
         const sum = mp + mq;
         if (!sum) continue;
         const closing = (p.b?.vx ?? 0) * nx + (p.b?.vy ?? 0) * ny - (q.b?.vx ?? 0) * nx - (q.b?.vy ?? 0) * ny;

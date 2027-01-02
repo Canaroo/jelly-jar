@@ -1,6 +1,7 @@
 import { Board } from './board';
 import { clearCells } from './match';
 import { H, W } from './constants';
+import { stepGravity } from './gravity';
 import type { MatchLine } from './match';
 import type { Cell, Color, Pos } from './types';
 import type { PoppedCell } from './game';
@@ -58,8 +59,12 @@ export const RATTLE_PER_MATCH = 0.1;
 export const MERGE_FRAMES = 24;
 /** After things move, a beat for them to land and settle before the next match or merge. */
 export const REST_FRAMES = 12;
-/** A rolling Jawbreaker takes this long over each column. */
-export const ROLL_FRAMES = 6;
+/** A Jawbreaker is nudged to this speed (columns a second), and gathers this much more every second it rolls. */
+export const ROLL_PUSH = 2;
+export const ROLL_ACCEL = 12;
+/** How far it has rolled after `t` seconds, in columns, and how long `n` columns take it. */
+export const rollDistance = (t: number): number => ROLL_PUSH * t + (ROLL_ACCEL * t * t) / 2;
+export const rollTime = (n: number): number => (Math.sqrt(ROLL_PUSH * ROLL_PUSH + 2 * ROLL_ACCEL * n) - ROLL_PUSH) / ROLL_ACCEL;
 export const SHIP_FRAMES = 34;
 export const GRAND_FRAMES = 44;
 /** How long the jar is shaken before everything drops. */
@@ -327,6 +332,18 @@ export function rollOn(board: Board, id: number, dir: -1 | 1): { cells: PoppedCe
   for (const p of candyCells(c)) board.set(p.x, p.y, null);
   putCandy(board, { ...c, x: c.x + dir });
   return { cells, jellies };
+}
+
+/** How many columns a Jawbreaker setting off now will roll, drops over edges and all. */
+export function rollLength(board: Board, id: number, dir: -1 | 1): number {
+  const b = new Board(board.cells.map((c) => (c ? { ...c } : null)));
+  for (let n = 0; ; ) {
+    let fell = candyGravity(b);
+    fell = stepGravity(b) || fell;
+    if (fell) continue;
+    if (!rollOn(b, id, dir)) return n;
+    n++;
+  }
 }
 
 /** The next merge the jar has ready, lowest first, or null. `nextId` names the new candy. */

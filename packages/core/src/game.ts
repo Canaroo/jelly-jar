@@ -67,7 +67,7 @@ import { Rng, mixSeed } from './rng';
 import type { MatchLine } from './match';
 import {
   CANDY_POINTS, bitePoints, feast, ORDER_MULT, REST_FRAMES, SHIP_FRAMES, RATTLE_FRAMES, RATTLE_PER_MATCH, RATTLE_PER_MERGE,
-  applyShove, candies, candyCells, candyGravity, findRoll, rollOn, slipStep, ROLL_FRAMES, findMerge, findOrder, gumdropSpots, putCandy,
+  applyShove, candies, candyCells, candyGravity, findRoll, rollOn, slipStep, rollLength, rollTime, findMerge, findOrder, gumdropSpots, putCandy,
   type Candy, type KitchenRules, type Merge, type Order,
 } from './kitchen';
 import {
@@ -160,9 +160,9 @@ export type GameEvent =
   /** Shake the Jar (Candy Kitchen): its meter is full; the jar is being shaken (a `squishLand` follows). */
   | { type: 'rattleReady' }
   /** A Jawbreaker sets off rolling, and comes to a stop at `candy`. */
-  | { type: 'roll'; id: number; dir: -1 | 1 }
-  /** It rolled over these (`n` Jellies so far on this roll). */
-  | { type: 'flatten'; cells: PoppedCell[]; n: number }
+  | { type: 'roll'; id: number; dir: -1 | 1; columns: number }
+  /** It rolled over these (`n` Jellies so far on this roll) entering its `step`th column. */
+  | { type: 'flatten'; cells: PoppedCell[]; n: number; step: number }
   | { type: 'rollEnd'; candy: Candy; dir: -1 | 1; jellies: number; points: number }
   | { type: 'rattle' }
   | { type: 'won' }
@@ -379,6 +379,9 @@ export class Game {
   /** The Jawbreaker rolling now, and the cells of the piece that just landed (it can send one rolling). */
   private rolling: { id: number; dir: -1 | 1 } | null = null;
   private nudge: Pos[] = [];
+  /** Columns it has rolled, and the frame it set off. */
+  private rolled = 0;
+  private rollFrom = 0;
   private flattened = 0;
   /** The Drop that was in play when the jar was tipped: it comes back to the top afterwards. */
   private heldDrop: ActiveDrop | null = null;
@@ -1046,8 +1049,10 @@ export class Game {
       if (flat) {
         this.jellies -= flat.jellies;
         this.flattened += flat.jellies;
-        if (flat.cells.length) this.emit({ type: 'flatten', cells: flat.cells, n: this.flattened });
-        this.timer = ROLL_FRAMES;
+        // its clock runs on while it drops off an edge, so it arrives when a ball with that much speed would
+        const due = Math.round(rollTime(++this.rolled) * FPS);
+        if (flat.cells.length) this.emit({ type: 'flatten', cells: flat.cells, n: this.flattened, step: this.rolled });
+        this.timer = Math.max(1, due - (this.frame - this.rollFrom));
         this.version++;
         return;
       }
@@ -1134,7 +1139,9 @@ export class Game {
       this.rolling = findRoll(this.board, this.nudge);
       this.nudge = [];
       if (this.rolling) {
-        this.emit({ type: 'roll', ...this.rolling });
+        this.rolled = 0;
+        this.rollFrom = this.frame + 1;
+        this.emit({ type: 'roll', ...this.rolling, columns: rollLength(this.board, this.rolling.id, this.rolling.dir) });
         this.timer = 1;
         return;
       }
